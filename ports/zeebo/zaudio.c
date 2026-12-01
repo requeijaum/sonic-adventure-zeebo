@@ -621,6 +621,8 @@ typedef struct {
     int looped;         /* repete até a nota acabar */
     unsigned char *buf2; /* efeito sustentado: o trecho de laço, em memória */
     int len2;
+    uint32 start_ms;    /* instante do IMEDIA_Play (para zADXT_GetTime) */
+    unsigned int rate;  /* Hz da faixa (44100 MP3; WAV lido do cabeçalho) */
 } ZNat;
 
 /* contadores do som: o relatorio de cada janela (zaudio_report) so imprime o que mudou */
@@ -697,6 +699,8 @@ static void nat_notify(void *user, AEEMediaCmdNotify *c)
 
         /* a faixa inteira acabou: o mesmo objeto passa ao laço */
         n->loop = 0;
+        n->done = 0;
+        n->looped = 1;
         for (i = 0; n->loopfile[i] != 0 && i < 47; i++) {
             n->fname[i] = n->loopfile[i];
         }
@@ -774,6 +778,8 @@ static int nat_start_file(ZNat *n, const char *file, const char *loopname, int g
         nat_free(n);
         return 0;
     }
+    n->start_ms = GETUPTIMEMS();
+    n->rate = 44100u;
     return 1;
 }
 
@@ -853,6 +859,12 @@ static int nat_start_voice(int flid)
     if (IMEDIA_Play(nat_voice.m) != AEE_SUCCESS) {
         nat_free(&nat_voice);
         return 0;
+    }
+    nat_voice.start_ms = GETUPTIMEMS();
+    nat_voice.rate = (unsigned int)(nat_voice.buf[24] | (nat_voice.buf[25] << 8) |
+                                    (nat_voice.buf[26] << 16) | ((unsigned)nat_voice.buf[27] << 24));
+    if (nat_voice.rate < 8000u || nat_voice.rate > 48000u) {
+        nat_voice.rate = 22050u;
     }
     return 1;
 }
@@ -1387,20 +1399,31 @@ void zaudio_play_file(const char *name)
 extern void ADXT_StartFname(ADXT adxt, char *fname) __attribute__((weak));
 extern void ADXT_StartAfs(ADXT adxt, Sint32 ptid, Sint32 flid) __attribute__((weak));
 extern void ADXT_Stop(ADXT adxt) __attribute__((weak));
+extern void ADXT_Destroy(ADXT adxt) __attribute__((weak));
 extern void ADXT_SetOutVol(ADXT adxt, Sint32 vol) __attribute__((weak));
+extern Sint32 ADXT_GetStat(ADXT adxt) __attribute__((weak));
+extern void ADXT_GetTime(ADXT adxt, Sint32 *ncount, Sint32 *tscale) __attribute__((weak));
 
 /* o jogo cria o ADXT da música e depois o da voz, e dá a cada um o volume
  * antes de tocar: o primeiro handle visto é a música, o segundo a voz */
 static ADXT h_music, h_voice;
+#ifndef ZAUDIO_OFF
+static int slot_state[2]; /* ADXT_STAT_STOP (0), PLAYING (3), PLAYEND (5) */
+static uint32 slot_start_ms[2];
+static unsigned int slot_rate[2];
+#endif
 
 static int slot_of(ADXT h)
 {
-    if (h_music == 0) {
+    if (h == 0) {
+        return 0;
+    }
+    if (h_music == 0 && h != h_voice) {
         h_music = h;
     } else if (h_voice == 0 && h != h_music) {
         h_voice = h;
     }
-    return h == h_voice && h != 0 ? 1 : 0;
+    return h == h_voice ? 1 : 0;
 }
 
 void zlog(const char *what, const char *name, int value);
@@ -1412,9 +1435,17 @@ void zADXT_StartFname(ADXT adxt, char *fname)
     (void)slot_of(adxt);
     zaudio_play_file((const char *)fname);
     t1 = GETUPTIMEMS();
+#ifdef ZAUDIO_OFF
     if (ADXT_StartFname != 0) {
         ADXT_StartFname(adxt, fname);
     }
+#else
+    /* Com AUDIO=1 o MP3 já toca no IMedia (ou no zmix): não aciona o ADXT_StartFname
+     * do CRI, evitando ler o .ADX no IFileMgr e decodificar ADX por software todo quadro */
+    slot_state[0] = (nat_music.m != 0 || zmix_stream_playing(0)) ? ADXT_STAT_PLAYING : ADXT_STAT_STOP;
+    slot_start_ms[0] = t1;
+    slot_rate[0] = nat_music.rate != 0 ? nat_music.rate : 44100u;
+#endif
     zlog("adxt", "play_file ms", (int)(t1 - t0));
     zlog("adxt", "start real ms", (int)(GETUPTIMEMS() - t1));
 }
@@ -1460,11 +1491,16 @@ void zADXT_StartAfs(ADXT adxt, Sint32 ptid, Sint32 flid)
             }
         }
     }
-#endif
+    (void)ptid;
+    slot_state[1] = (nat_voice.m != 0 || zmix_stream_playing(1)) ? ADXT_STAT_PLAYING : ADXT_STAT_STOP;
+    slot_start_ms[1] = GETUPTIMEMS();
+    slot_rate[1] = nat_voice.m != 0 && nat_voice.rate != 0 ? nat_voice.rate : 22050u;
+#else
     (void)ptid;
     if (ADXT_StartAfs != 0) {
         ADXT_StartAfs(adxt, ptid, flid);
     }
+#endif
 }
 
 void zADXT_SetOutVol(ADXT adxt, Sint32 vol)
@@ -1481,9 +1517,11 @@ void zADXT_SetOutVol(ADXT adxt, Sint32 vol)
         nat_volume(&nat_music);
     }
     zmix_stream_gain(slot_of(adxt), g);
+#ifdef ZAUDIO_OFF
     if (ADXT_SetOutVol != 0) {
         ADXT_SetOutVol(adxt, vol);
     }
+#endif
 }
 
 void zADXT_Stop(ADXT adxt)
@@ -1492,9 +1530,80 @@ void zADXT_Stop(ADXT adxt)
 
     zmix_stream_stop(slot);
     nat_free(slot == 1 ? &nat_voice : &nat_music);
+#ifndef ZAUDIO_OFF
+    slot_state[slot] = ADXT_STAT_STOP;
+#else
     if (ADXT_Stop != 0) {
         ADXT_Stop(adxt);
     }
+#endif
+}
+
+void zADXT_Destroy(ADXT adxt)
+{
+    if (adxt != 0) {
+        zADXT_Stop(adxt);
+        if (adxt == h_music) {
+            h_music = 0;
+        }
+        if (adxt == h_voice) {
+            h_voice = 0;
+        }
+    }
+    if (ADXT_Destroy != 0) {
+        ADXT_Destroy(adxt);
+    }
+}
+
+Sint32 zADXT_GetStat(ADXT adxt)
+{
+#ifdef ZAUDIO_OFF
+    return ADXT_GetStat != 0 ? ADXT_GetStat(adxt) : ADXT_STAT_STOP;
+#else
+    int slot = slot_of(adxt);
+    ZNat *n = slot == 1 ? &nat_voice : &nat_music;
+
+    if (slot_state[slot] == ADXT_STAT_PLAYING) {
+        if (n->m != 0) {
+            uint32 elapsed = GETUPTIMEMS() - slot_start_ms[slot];
+
+            if ((n->done && !n->loop && !n->looped) ||
+                (slot == 1 && elapsed > 45000u)) {
+                slot_state[slot] = ADXT_STAT_PLAYEND;
+            }
+        } else if (!zmix_stream_playing(slot)) {
+            slot_state[slot] = ADXT_STAT_PLAYEND;
+        }
+    }
+    return slot_state[slot];
+#endif
+}
+
+void zADXT_GetTime(ADXT adxt, Sint32 *ncount, Sint32 *tscale)
+{
+#ifdef ZAUDIO_OFF
+    if (ADXT_GetTime != 0) {
+        ADXT_GetTime(adxt, ncount, tscale);
+    } else {
+        if (ncount != 0) *ncount = 0;
+        if (tscale != 0) *tscale = 1;
+    }
+#else
+    int slot = slot_of(adxt);
+    Sint32 st = zADXT_GetStat(adxt);
+
+    if (st == ADXT_STAT_PLAYING || st == ADXT_STAT_PLAYEND) {
+        uint32 ms = GETUPTIMEMS() - slot_start_ms[slot];
+        unsigned int rate = slot_rate[slot] != 0 ? slot_rate[slot] : 44100u;
+        unsigned int smp = (ms / 1000u) * rate + ((ms % 1000u) * rate) / 1000u;
+
+        if (ncount != 0) *ncount = (Sint32)smp;
+        if (tscale != 0) *tscale = (Sint32)rate;
+    } else {
+        if (ncount != 0) *ncount = 0;
+        if (tscale != 0) *tscale = 1;
+    }
+#endif
 }
 
 /* relatorio da janela de 2 s (chamado por vprof_report): so o que mudou desde o anterior */

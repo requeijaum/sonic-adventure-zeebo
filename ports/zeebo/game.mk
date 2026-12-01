@@ -402,11 +402,14 @@ $(addprefix $(OUT)/obj/,$(REBASE_C:.c=.o)): $(OUT)/obj/%.o: $(RB)/.done
 # a música do jogo: o stream.c chama o ADXT do Sofdec, que sai pelo driver de
 # som (stubs). zaudio.c toca o mesmo ADX pelo IMedia: as chamadas do stream.c
 # passam por ele antes (zADXT_*)
-$(OUT)/obj/src/sound/stream_z.o: $(OUT)/obj/src/sound/stream.o
+$(OUT)/obj/src/sound/stream_z.o: $(OUT)/obj/src/sound/stream.o $(CURDIR)/game.mk
 	@arm-none-eabi-objcopy --redefine-sym ADXT_StartFname=zADXT_StartFname \
 	    --redefine-sym ADXT_StartAfs=zADXT_StartAfs \
 	    --redefine-sym ADXT_SetOutVol=zADXT_SetOutVol \
-	    --redefine-sym ADXT_Stop=zADXT_Stop $< $@
+	    --redefine-sym ADXT_Stop=zADXT_Stop \
+	    --redefine-sym ADXT_Destroy=zADXT_Destroy \
+	    --redefine-sym ADXT_GetStat=zADXT_GetStat \
+	    --redefine-sym ADXT_GetTime=zADXT_GetTime $< $@
 $(OUT)/obj/content.o: $(UPSTREAM)/build/gen/1st_read/content.c $(RB)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $<
