@@ -7,10 +7,19 @@ Uso:
 """
 import bisect
 import collections
+from dataclasses import dataclass, field
 import os
 import re
 import subprocess
 import sys
+
+
+@dataclass
+class TaskAgg:
+    incl: int = 0
+    self_ms: int = 0
+    calls: int = 0
+    scenes: set[str] = field(default_factory=set)
 
 STAGE_NAMES = {
     0: "Hedgehog Hammer", 1: "Emerald Coast", 2: "Windy Valley", 3: "Twinkle Park",
@@ -105,7 +114,7 @@ def main():
     ovl_tabs = load_ovl_syms(ovl_path)
 
     scenes = collections.OrderedDict()
-    tasks_global = collections.defaultdict(lambda: [0, 0, 0, set()])  # incl, self, calls, scenes
+    tasks_global: dict[str, TaskAgg] = collections.defaultdict(TaskAgg)
     tasks_by_scene = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0, 0]))
     cur_scene_key = None
 
@@ -181,11 +190,11 @@ def main():
                 fn_name = resolve_sym(sym_id, elf_tab, ovl_tabs)
                 full_k = f"[{kind}] {fn_name}"
                 g = tasks_global[full_k]
-                g[0] += incl
-                g[1] += self_ms
-                g[2] += calls
+                g.incl += incl
+                g.self_ms += self_ms
+                g.calls += calls
                 if cur_scene_key:
-                    g[3].add(cur_scene_key)
+                    g.scenes.add(cur_scene_key)
                     sc = tasks_by_scene[cur_scene_key][full_k]
                     sc[0] += incl
                     sc[1] += self_ms
@@ -217,18 +226,18 @@ def main():
     print("-" * 118)
     print(f"{'#':>2s} | {'Funcao C Resolvida':44s} | {'Self ms':>8s} | {'Incl ms':>8s} | {'Calls':>7s} | {'Self/Call':>9s} | {'Cenas onde domina'}")
     print("-" * 118)
-    ranked_self = sorted(tasks_global.items(), key=lambda kv: (kv[1][1], kv[1][0]), reverse=True)
-    for idx, (fn, (incl, self_m, calls, scs)) in enumerate(ranked_self[:25], 1):
-        spc = self_m / max(1, calls)
-        sc_str = ", ".join(sorted(scs))[:34]
-        print(f"{idx:2d} | {fn[:44]:44s} | {self_m:8d} | {incl:8d} | {calls:7d} | {spc:7.3f}ms | {sc_str}")
+    ranked_self = sorted(tasks_global.items(), key=lambda kv: (kv[1].self_ms, kv[1].incl), reverse=True)
+    for idx, (fn, g) in enumerate(ranked_self[:25], 1):
+        spc = g.self_ms / max(1, g.calls)
+        sc_str = ", ".join(sorted(g.scenes))[:34]
+        print(f"{idx:2d} | {fn[:44]:44s} | {g.self_ms:8d} | {g.incl:8d} | {g.calls:7d} | {spc:7.3f}ms | {sc_str}")
 
     print("\n3. TOP 20 FUNCOES DE TASK RAIZ POR CUSTO INCLUSIVO (CPU + 3D ZLIVE + GL)")
     print("-" * 118)
-    ranked_incl = sorted(tasks_global.items(), key=lambda kv: kv[1][0], reverse=True)
-    for idx, (fn, (incl, self_m, calls, scs)) in enumerate(ranked_incl[:20], 1):
-        sub_m = max(0, incl - self_m)
-        print(f"{idx:2d} | {fn[:44]:44s} | incl={incl:6d}ms (self={self_m:6d}ms + 3D/GL={sub_m:6d}ms) | calls={calls:7d}")
+    ranked_incl = sorted(tasks_global.items(), key=lambda kv: kv[1].incl, reverse=True)
+    for idx, (fn, g) in enumerate(ranked_incl[:20], 1):
+        sub_m = max(0, g.incl - g.self_ms)
+        print(f"{idx:2d} | {fn[:44]:44s} | incl={g.incl:6d}ms (self={g.self_ms:6d}ms + 3D/GL={sub_m:6d}ms) | calls={g.calls:7d}")
 
 
 if __name__ == "__main__":
