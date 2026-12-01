@@ -24,8 +24,6 @@ extern const unsigned char zasset_pvr[];
 extern const unsigned int zasset_pvr_len;
 /* o PRS vem do armazenamento do app (IFileMgr), não do .mod */
 #define PRS_FILE "FROG.PRS"
-static unsigned char zasset_prs[64 * 1024];
-static unsigned int zasset_prs_len;
 
 #ifndef Z_TJOIN
 /* Unir dois strips num DrawArrays gera o triangulo de ligacao entre o ultimo vertice de um
@@ -1701,30 +1699,40 @@ void Sa1Hello_Resize(int w, int h)
 #define CHECKER 64
 #define CHECKER_BYTES (CHECKER * CHECKER * 4)
 
-static unsigned char texels[CHECKER_BYTES];
-static unsigned char tex_rgba[256 * 256 * 4];
-static unsigned char prs_out[96 * 1024];
 static GLuint texture;
+
+struct zscene_scratch {
+    unsigned char prs[64 * 1024];
+    unsigned char prs_out[96 * 1024];
+    unsigned char tex_rgba[256 * 256 * 4];
+    unsigned char texels[CHECKER_BYTES];
+};
 
 static void texture_make(void)
 {
+    struct zscene_scratch *sc = (struct zscene_scratch *)MALLOC(sizeof *sc);
+    unsigned int zasset_prs_len;
+    int x;
+    int y;
+
+    if (sc == 0) {
+        return;
+    }
     {
-        int n = zgdfs_read_file(PRS_FILE, zasset_prs, (int)sizeof zasset_prs);
+        int n = zgdfs_read_file(PRS_FILE, sc->prs, (int)sizeof sc->prs);
 
         zasset_prs_len = n > 0 ? (unsigned int)n : 0;
     }
-    int x;
-    int y;
 
     for (y = 0; y < CHECKER; y++) {
         for (x = 0; x < CHECKER; x++) {
             int on = ((x >> 4) ^ (y >> 4)) & 1;
             int at = ((y * CHECKER) + x) * 4;
 
-            texels[at + 0] = on ? 240 : 48;
-            texels[at + 1] = on ? 240 : 48;
-            texels[at + 2] = on ? 120 : 24;
-            texels[at + 3] = 255;
+            sc->texels[at + 0] = on ? 240 : 48;
+            sc->texels[at + 1] = on ? 240 : 48;
+            sc->texels[at + 2] = on ? 120 : 24;
+            sc->texels[at + 3] = 255;
         }
     }
     glGenTextures(1, &texture);
@@ -1734,15 +1742,16 @@ static void texture_make(void)
 
     /* PRS -> PVM -> PVRT: a cadeia completa dos assets do jogo */
     if (zasset_prs_len != 0) {
-        int unpacked = prs_unpack(zasset_prs, (int)zasset_prs_len, prs_out,
-                                      (int)sizeof prs_out);
+        int unpacked = prs_unpack(sc->prs, (int)zasset_prs_len, sc->prs_out,
+                                  (int)sizeof sc->prs_out);
 
         if (unpacked > 0 &&
-            zninja_load_scene_pvm(prs_out, unpacked) > 0) {
+            zninja_load_scene_pvm(sc->prs_out, unpacked) > 0) {
             /* o checker fica como textura de fallback (índice -1) */
             gl_bind_raw(texture);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, CHECKER, CHECKER, 0,
-                         GL_RGBA, GL_UNSIGNED_BYTE, texels);
+                         GL_RGBA, GL_UNSIGNED_BYTE, sc->texels);
+            FREE(sc);
             return;
         }
     }
@@ -1758,19 +1767,21 @@ static void texture_make(void)
         if (count > 0) {
             bytes = pvr_decode_rgba8888(
                 &pvr[0], zasset_pvr + pvr[0].data_offset,
-                (int)zasset_pvr_len - (int)pvr[0].data_offset, tex_rgba,
-                (int)sizeof tex_rgba);
+                (int)zasset_pvr_len - (int)pvr[0].data_offset, sc->tex_rgba,
+                (int)sizeof sc->tex_rgba);
         }
         if (bytes > 0) {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)pvr[0].width,
                          (GLsizei)pvr[0].height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                         tex_rgba);
+                         sc->tex_rgba);
+            FREE(sc);
             return;
         }
     }
 
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, CHECKER, CHECKER, 0, GL_RGBA,
-                 GL_UNSIGNED_BYTE, texels);
+                 GL_UNSIGNED_BYTE, sc->texels);
+    FREE(sc);
 }
 
 /* estado GL comum ao applet e ao jogo */

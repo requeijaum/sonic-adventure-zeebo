@@ -6,7 +6,11 @@
  * 640x480. `njSetTexture`/`njSetkmTextureNum` só registram: o sink GLES1
  * liga a textura de teste. */
 
+#include <stddef.h>
 #include <stdint.h>
+
+void *malloc(size_t n);
+void free(void *p);
 
 #include <kamui.h>
 #include <ninja.h>
@@ -68,39 +72,48 @@ Sint32 njSetkmTextureNum(Uint32 n)
 }
 
 /* PVM em memória -> uma textura GL por entrada; o texlist do jogo pode
- * vir com nbTexture/textures já preenchidos (só texaddr é escrito) */
-static unsigned char tex_scratch[256 * 256 * 4];
-static Pvm tex_pvm;
+ * vir com nbTexture/textures já preenchidos (só texaddr é escrito).
+ * Scratch temporário no heap (usado apenas na cena de teste do sa1z.mod). */
+#define NJ_SPRITE_SCRATCH_BYTES (256 * 256 * 4)
 /* o Ninja não passa o tamanho do PVM; quem conhece o buffer o informa */
 static int pvm_len_hint = 0x7fffffff;
 
 Sint32 njLoadTexturePvmMemory(Uint8 *addr, NJS_TEXLIST *texlist)
 {
+    unsigned char *tex_scratch;
+    Pvm *tex_pvm;
     int count;
     int loaded = 0;
 
     if (addr == 0 || texlist == 0 || texlist->textures == 0) {
         return -1;
     }
-    count = pvm_parse(addr, pvm_len_hint, &tex_pvm);
+    tex_pvm = (Pvm *)malloc(sizeof *tex_pvm + NJ_SPRITE_SCRATCH_BYTES);
+    if (tex_pvm == 0) {
+        return -1;
+    }
+    tex_scratch = (unsigned char *)(tex_pvm + 1);
+    count = pvm_parse(addr, pvm_len_hint, tex_pvm);
     if (count <= 0) {
+        free(tex_pvm);
         return -1;
     }
     if (texlist->nbTexture == 0 || texlist->nbTexture > (Uint32)count) {
         texlist->nbTexture = (Uint32)count;
     }
     for (Uint32 i = 0; i < texlist->nbTexture; i++) {
-        const PvmTexture *t = &tex_pvm.tex[i];
+        const PvmTexture *t = &tex_pvm->tex[i];
         int idx = -1;
 
         if (pvr_decode_rgba8888(&t->pvr, t->data, t->data_len, tex_scratch,
-                                (int)sizeof tex_scratch) > 0) {
+                                NJ_SPRITE_SCRATCH_BYTES) > 0) {
             idx = zstrip_tex_new((int)t->pvr.width, (int)t->pvr.height,
                                  tex_scratch);
         }
         texlist->textures[i].texaddr = (Uint32)idx;
         loaded += idx >= 0;
     }
+    free(tex_pvm);
     return loaded > 0 ? 1 : -1;
 }
 

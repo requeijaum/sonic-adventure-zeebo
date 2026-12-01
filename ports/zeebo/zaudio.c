@@ -21,18 +21,11 @@ static void nat_stop_all(void);
 static int music_gain = 256;
 static int voice_gain = 256;
 
-/* o ADX vem do armazenamento do app (IFileMgr), não do .mod */
+/* o ADX vem do armazenamento do app (IFileMgr), não do .mod; os buffers da
+ * cena demo (zasset_adx, clip_wav, left/right) ficam no heap só quando o
+ * applet puro (sa1z) roda, poupando ~834 KB de .bss permanente no sa1g.mod */
 #define ADX_FILE "FISHMISS.ADX;1"
 #define ADX_CAP (192 * 1024)
-static unsigned char zasset_adx[ADX_CAP];
-static unsigned int zasset_adx_len;
-
-static void adx_load(void)
-{
-    int n = zgdfs_read_file(ADX_FILE, zasset_adx, ADX_CAP);
-
-    zasset_adx_len = n > 0 ? (unsigned int)n : 0;
-}
 
 #define BARS 128
 #define CHUNK_BLOCKS 16 /* por canal */
@@ -45,20 +38,20 @@ static int ready;
 /* clipe inteiro tocado pelo IMedia: até ~5,1 s estéreo 16 bits num WAV na
  * memória; o PCM é escrito direto após o cabeçalho (sem buffer duplicado) */
 #define CLIP_FRAMES 163840
-static unsigned char clip_wav[44 + CLIP_FRAMES * 4];
-#define clip_pcm ((short *)(clip_wav + 44))
+#define CLIP_WAV_BYTES (44 + CLIP_FRAMES * 4)
+static unsigned char *clip_wav;
 static IMedia *media;
 static Sint32 clip_rate = 32000;
-
 static Sint16 left[CHUNK_SAMPLES], right[CHUNK_SAMPLES];
 
 void zaudio_init(void)
 {
-    adx_load();
+    unsigned char *zasset_adx;
+    unsigned int zasset_adx_len;
     Sint16 dtofs;
     Sint8 enc, bps, blklen, nch;
     Sint32 sfreq, total, blksmpl;
-    int cof;
+    int cof, n;
     int blocks;
     int done = 0;
     int column = 0;
@@ -66,18 +59,25 @@ void zaudio_init(void)
     ADXPD xpd;
     const unsigned char *data;
 
-    if (zasset_adx_len < 32) {
+    zasset_adx = (unsigned char *)MALLOC(ADX_CAP);
+    if (zasset_adx == 0) {
         return;
     }
-    if (ADX_DecodeInfo((const Sint8 *)zasset_adx, (Sint32)zasset_adx_len,
+    n = zgdfs_read_file(ADX_FILE, zasset_adx, ADX_CAP);
+    zasset_adx_len = n > 0 ? (unsigned int)n : 0;
+
+    if (zasset_adx_len < 32 ||
+        ADX_DecodeInfo((const Sint8 *)zasset_adx, (Sint32)zasset_adx_len,
                        &dtofs, &enc, &bps, &blklen, &nch, &sfreq, &total,
                        &blksmpl) != 0 ||
         nch != 2) {
+        FREE(zasset_adx);
         return;
     }
     cof = (zasset_adx[16] << 8) | zasset_adx[17];
     blocks = (int)((total + blksmpl - 1) / blksmpl);
     if (blocks <= 0) {
+        FREE(zasset_adx);
         return;
     }
     per_column = (blocks + BARS - 1) / BARS;
@@ -88,6 +88,7 @@ void zaudio_init(void)
     ADXPD_Init();
     xpd = ADXPD_Create();
     if (xpd == 0) {
+        FREE(zasset_adx);
         return;
     }
     ADXPD_SetCoef(xpd, sfreq, cof);
@@ -143,6 +144,7 @@ void zaudio_init(void)
         wave_lo[column] = (short)lo;
         wave_hi[column] = (short)hi;
     }
+    FREE(zasset_adx);
     ready = 1;
 }
 
@@ -160,24 +162,42 @@ static void put16(unsigned char *p, unsigned int v)
     p[1] = (unsigned char)(v >> 8);
 }
 
-/* decodifica até CLIP_FRAMES quadros (L,R) para clip_pcm */
+/* decodifica até CLIP_FRAMES quadros (L,R) para clip_wav + 44 */
 static int decode_clip(void)
 {
+    unsigned char *zasset_adx;
+    unsigned int zasset_adx_len;
+    Sint16 *clip_pcm;
     Sint16 dtofs;
     Sint8 enc, bps, blklen, nch;
     Sint32 sfreq, total, blksmpl;
-    int cof;
+    int cof, n;
     int blocks;
     int done = 0;
     int framed = 0;
     ADXPD xpd;
     const unsigned char *data;
 
+    if (clip_wav == 0) {
+        clip_wav = (unsigned char *)MALLOC(CLIP_WAV_BYTES);
+        if (clip_wav == 0) {
+            return 0;
+        }
+    }
+    clip_pcm = (Sint16 *)(clip_wav + 44);
+    zasset_adx = (unsigned char *)MALLOC(ADX_CAP);
+    if (zasset_adx == 0) {
+        return 0;
+    }
+    n = zgdfs_read_file(ADX_FILE, zasset_adx, ADX_CAP);
+    zasset_adx_len = n > 0 ? (unsigned int)n : 0;
+
     if (zasset_adx_len < 32 ||
         ADX_DecodeInfo((const Sint8 *)zasset_adx, (Sint32)zasset_adx_len,
                        &dtofs, &enc, &bps, &blklen, &nch, &sfreq, &total,
                        &blksmpl) != 0 ||
         nch != 2) {
+        FREE(zasset_adx);
         return 0;
     }
     cof = (zasset_adx[16] << 8) | zasset_adx[17];
@@ -186,6 +206,7 @@ static int decode_clip(void)
     ADXPD_Init();
     xpd = ADXPD_Create();
     if (xpd == 0) {
+        FREE(zasset_adx);
         return 0;
     }
     ADXPD_SetCoef(xpd, sfreq, cof);
@@ -222,6 +243,7 @@ static int decode_clip(void)
         }
         done += got / 2;
     }
+    FREE(zasset_adx);
     return framed;
 }
 
@@ -240,6 +262,10 @@ void zaudio_stop(void)
 void zaudio_shutdown(void)
 {
     zaudio_stop();
+    if (clip_wav != 0) {
+        FREE(clip_wav);
+        clip_wav = 0;
+    }
     nat_stop_all();
     zmix_shutdown();
 }
@@ -253,12 +279,13 @@ void zaudio_start(IShell *shell)
 #endif
     int frames = decode_clip();
     unsigned int data_bytes;
-    unsigned char *w = clip_wav;
+    unsigned char *w;
     AEEMediaData md;
 
-    if (frames <= 0 || shell == 0) {
+    if (frames <= 0 || shell == 0 || clip_wav == 0) {
         return;
     }
+    w = clip_wav;
     data_bytes = (unsigned int)frames * 4;
     memcpy(w, "RIFF", 4);
     put32(w + 4, 36 + data_bytes);
