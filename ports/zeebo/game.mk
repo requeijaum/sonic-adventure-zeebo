@@ -236,8 +236,17 @@ $(OUT)/uu.txt: $(CORE_OBJS)
 	@$(NM) --defined-only $(CORE_OBJS) 2>/dev/null | awk '$$2 ~ /[TDBRCGVWS]/ {print $$3}' | sort -u > $@.d
 	@comm -23 $@.u $@.d > $@
 	@rm -f $@.u $@.d
+# content.c do decomp corta vetores contiguos em fatias dat_8c* adjacentes (inclusive fatias
+# zeradas de 12 B e blocos Uint8 sem referencia direta). Sem -fno-toplevel-reorder o GCC em -O2
+# inverte a ordem das definicoes; sem -fno-zero-initialized-in-bss as fatias zeradas vao para
+# .bss; e com -fdata-sections + --gc-sections as fatias continuacao somem (estourava os vertices
+# da boca do Sonic em sonic_mouth_shapes e mais 31 content.c de fases/eventos/Chao).
+CONTENT_CFLAGS := -fno-data-sections -fno-toplevel-reorder -fno-zero-initialized-in-bss
+$(OUT)/obj/content.o: CFLAGS += $(CONTENT_CFLAGS)
+
 define program_rules
 $(1)_OBJ := $$(patsubst %.c,$(OUT)/obj/prog/$(1)/%.o,$$(call program_c,$(1)))
+$(OUT)/obj/prog/$(1)/build/gen/$(1)/content.o: CFLAGS += $$(CONTENT_CFLAGS)
 $(OUT)/obj/prog/$(1)/%.o: $(UPSTREAM)/%.c
 	@mkdir -p $$(@D)
 	@$$(CC) $$(CFLAGS) -c -o $$@ $$< 2>$$(@:.o=.err) || { echo "FALHOU $(1): $$*.c"; rm -f $$@; exit 1; }
