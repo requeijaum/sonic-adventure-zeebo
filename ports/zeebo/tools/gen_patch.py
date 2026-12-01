@@ -142,6 +142,16 @@ PATCHES = {
          '    while (blanks == _nj_blank_count_) {\n        native_vsync();\n    }\n'),
         ('    while (!(SYNC_STATUS & SYNC_VERTICAL)) {\n    }\n    while (SYNC_STATUS & SYNC_VERTICAL) {\n    }\n',
          '    native_vsync();\n')],
+    'sdk/ninja/njTexture.c': [
+        ('    texmemlist = (NJS_TEXMEMLIST *)_nj_current_texlist->textures[n].texaddr;\n',
+         '    if (_nj_current_texlist == NULL || _nj_current_texlist->textures == NULL ||\n'
+         '        n >= _nj_current_texlist->nbTexture) {\n'
+         '        return -1;\n'
+         '    }\n'
+         '    texmemlist = (NJS_TEXMEMLIST *)_nj_current_texlist->textures[n].texaddr;\n'
+         '    if (texmemlist == NULL) {\n'
+         '        return -1;\n'
+         '    }\n')],
     'sdk/include/shinobi.h': [(
         '#define syCacheICI() ((void (*)(void))(0xa0000000 | (Uint32)syCacheICI_P2_))()',
         '#define syCacheICI() ((void)0)')],

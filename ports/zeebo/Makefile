@@ -22,8 +22,10 @@ CC      := arm-none-eabi-gcc
 LD      := arm-none-eabi-ld
 NM      := arm-none-eabi-nm
 
+ifeq ($(filter host-selftest limpar,$(MAKECMDGOALS)),)
 ifeq ($(wildcard $(VENDOR)/toolset/bin/elf2mod/src/gnu/elf2mod.x),)
 $(error VENDOR vazio ou SDK ausente em $(VENDOR). Veja docs/zeebo-port-plan.md)
+endif
 endif
 
 GEN_DIR := $(VENDOR)/zeebo/samples/samples/conftest_source/conftest
@@ -322,18 +324,25 @@ $(MIF): $(CURDIR)/tools/gen_mif.py | $(BUILD)
 limpar:
 	@rm -rf $(BUILD)
 
-# valida a matemática do Ninja no host (x86) contra os 13 .c reais
+# valida a matemática do Ninja, pvr, zmath3d, zboom, vmu_build e sintaxe shell no host (sem SDK/disco)
 HOSTCC ?= cc
-host-selftest: | $(BUILD)
+$(BUILD)/game/gen/sine.h: $(UPSTREAM)/engine/numeric/sine.c $(UPSTREAM)/engine/numeric/math.c
+	@mkdir -p $(@D)
+	@$(HOSTCC) -std=c17 -O2 -I$(UPSTREAM)/engine/numeric -o $@.bin $^ -lm && $@.bin > $@ && rm -f $@.bin
+host-selftest: $(BUILD)/game/gen/sine.h | $(BUILD)
 	@$(HOSTCC) -O2 -DDREAMCAST -DNONMATCHING -DNDEBUG -I$(SRC)/ninja \
 	    -I$(SHZAM)/include -idirafter $(UPSTREAM)/sdk/include \
 	    -idirafter $(UPSTREAM)/engine/dc -idirafter $(UPSTREAM)/engine/sa1 \
 	    -idirafter $(UPSTREAM)/engine/include -idirafter $(UPSTREAM)/src \
-	    -I$(UPSTREAM)/engine/numeric -I$(UPSTREAM)/build/zeebo/game/gen \
+	    -I$(UPSTREAM)/engine/numeric -I$(BUILD)/game/gen \
 	    $(SRC)/ninja/selftest.c $(SRC)/assets/pvr.c $(UPSTREAM)/engine/dc/ninja/*.c \
 	    $(UPSTREAM)/engine/numeric/fast.c \
 	    $(SHZAM)/source/sw/shz_xmtrx_sw.c -lm -o $(BUILD)/ninja_selftest
 	@$(BUILD)/ninja_selftest
+	@$(HOSTCC) -O2 -I$(SRC) $(SRC)/tests/boom_test.c $(SRC)/zboom.c -o $(BUILD)/boom_test
+	@$(BUILD)/boom_test
+	@python3 $(SRC)/tests/vmu_build_test.py
+	@bash -n $(SRC)/*.sh $(SRC)/tools/*.sh
 
 # game.mk compila os arquivos de desenho do jogo no sabor Dreamcast com estas flags
 dcflags:

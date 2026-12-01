@@ -125,6 +125,9 @@ $(OUT)/obj/src/main.o: $(PT)/.done
 $(OUT)/obj/sdk/ninja/njSystem.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/sdk/ninja/njSystem.c 2>$(@:.o=.err) || { echo "FALHOU njSystem.c"; rm -f $@; exit 1; }
+$(OUT)/obj/sdk/ninja/njTexture.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/sdk/ninja/njTexture.c 2>$(@:.o=.err) || { echo "FALHOU njTexture.c"; rm -f $@; exit 1; }
 $(OUT)/obj/src/system/frame.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/frame.c 2>$(@:.o=.err) || { echo "FALHOU frame.c"; rm -f $@; exit 1; }

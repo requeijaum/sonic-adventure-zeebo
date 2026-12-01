@@ -240,6 +240,7 @@ void *njStartVertexTexOpaqueIntens(Uint32 *color)
     zstrip_begin();
     bind_current();
     zstrip_use_texture();
+    wrap_current();
     zstrip_blend(0);
     return 0;
 }
@@ -251,6 +252,7 @@ void *njStartVertexTexTransIntens(Uint32 *color)
     zstrip_begin();
     bind_current();
     zstrip_use_texture();
+    wrap_current();
     zstrip_blend(1);
     return 0;
 }

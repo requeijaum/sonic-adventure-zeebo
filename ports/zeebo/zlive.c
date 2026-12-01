@@ -768,7 +768,10 @@ void zdraw_config(void)
     zdraw_cfg_done = 1;
     zdraw_scale = 0.5F;
     zdraw_pct = 50;
-    n = zfile_read("drawdist.cfg", buf, (int)sizeof(buf) - 1);
+    n = zfile_read("udata/drawdist.cfg", buf, (int)sizeof(buf) - 1);
+    if (n <= 0) {
+        n = zfile_read("drawdist.cfg", buf, (int)sizeof(buf) - 1);
+    }
     if (n <= 0) {
         return;
     }
