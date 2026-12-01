@@ -49,8 +49,9 @@ void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba);
 void zstrip_tex_select(int index);
 void zstrip_tex_free(int index);
 void zstrip_tex_release_all(void);
-/* filmes: sobe um quadro RGB565 (w,h <= 512x256); devolve o índice */
+/* filmes: sobe um quadro RGB565 (w <= 512, h <= 512); devolve o índice */
 int zstrip_movie_upload(const unsigned short *rgb565, int w, int h);
+void zstrip_movie_free(void);
 
 /* carrega o PVM da cena no texlist do Ninja (nj_sprite.c); devolve o
  * número de texturas */

@@ -1470,30 +1470,54 @@ void zstrip_tex_select(int index)
     tex_current = (index >= 0 && index < tex_count) ? tex_names[index] : 0;
 }
 
-/* textura dos filmes (zmovie.c): 512x256 RGB565, o quadro no canto */
+/* textura dos filmes (zmovie.c): 512x512 RGB565 para suportar 320x448 inteiros (step=1) */
 
 int zstrip_movie_upload(const unsigned short *rgb565, int w, int h)
 {
     opaque_flush();
     if (movie_index < 0) {
         GLuint name = 0;
+        int slot;
 
-        if (tex_count >= ZTEX_MOST) {
+        for (slot = 0; slot < tex_count && tex_names[slot] != 0; slot++) {
+        }
+        if (slot >= ZTEX_MOST) {
             return -1;
         }
         glGenTextures(1, &name);
         gl_bind_raw(name);
         glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 512, 256, 0, GL_RGB,
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 512, 512, 0, GL_RGB,
                      GL_UNSIGNED_SHORT_5_6_5, 0);
-        tex_names[tex_count] = name;
-        movie_index = tex_count++;
+        tex_names[slot] = name;
+        tex_opq[slot] = 1;
+        tex_fmt16[slot] = 1;
+        if (slot == tex_count) {
+            tex_count++;
+        }
+        movie_index = slot;
     }
     gl_bind_raw(tex_names[movie_index]);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGB,
                     GL_UNSIGNED_SHORT_5_6_5, rgb565);
     return movie_index;
+}
+
+void zstrip_movie_free(void)
+{
+    opaque_flush();
+    if (movie_index >= 0 && movie_index < tex_count && tex_names[movie_index] != 0) {
+        if (tex_current == tex_names[movie_index]) {
+            tex_current = 0;
+        }
+        glDeleteTextures(1, &tex_names[movie_index]);
+        sh_bound = 0xffffffffu;
+        tex_names[movie_index] = 0;
+        tex_opq[movie_index] = 0;
+        tex_fmt16[movie_index] = 0;
+    }
+    movie_index = -1;
 }
 
 void zstrip_tex_release_all(void)

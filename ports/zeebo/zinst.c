@@ -17,14 +17,15 @@ unsigned zinst_ms(void)
 
 /* --- tprs: descompressao PRS dos arquivos do disco ----------------------------------- */
 
-extern unsigned zprs_calls, zprs_out, zprs_ms;
+extern unsigned zprs_calls, zprs_out, zprs_ms, zprs_skipped;
 
 void zinst_prs_report(void)
 {
-    static unsigned pc, po, pm;
+    static unsigned pc, po, pm, ps;
 
-    if (zprs_calls != pc) {
+    if (zprs_calls != pc || zprs_skipped != ps) {
         zlogd("tprs", "arquivos descomprimidos (total)", (int)zprs_calls);
+        zlogd("tprs", "binarios SH-4 pulados (total)", (int)zprs_skipped);
         zlogd("tprs", "KB descomprimidos (total)", (int)(zprs_out >> 10));
         zlogd("tprs", "ms descomprimindo (total)", (int)zprs_ms);
         zlogd("tprs", "KB/s medio (total)", zprs_ms != 0 ? (int)((zprs_out >> 10) * 1000u / zprs_ms) : 0);
@@ -33,6 +34,7 @@ void zinst_prs_report(void)
         pc = zprs_calls;
         po = zprs_out;
         pm = zprs_ms;
+        ps = zprs_skipped;
     }
 }
 

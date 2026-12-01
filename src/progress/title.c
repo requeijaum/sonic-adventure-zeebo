@@ -199,7 +199,11 @@ enum title_choice {
 #define VOICE_LEAVING 0x497
 #define VOICE_NO_SETTINGS 0x499
 
+#ifdef ZEEBO_PORT
+#define DEBUG_STAGES 84 /* rows 0..72 + Hot Shelter e 6 chefes ausentes */
+#else
 #define DEBUG_STAGES 76 /* the rows of title_debug_stages */
+#endif
 #define DEBUG_ROWS 13 /* the stage rows the menu shows at once */
 #define DEBUG_ROWS_ABOVE 5 /* of those, the rows above the pick */
 #define DEBUG_CHARACTERS 6 /* the menu's characters, and its stories */
@@ -455,9 +459,23 @@ static Uint8 title_debug_stages[DEBUG_STAGES][2] = {
     {STAGE_ALIFE_EG, 0},
     {STAGE_ALIFE_MR, 0},
     {STAGE_ALIFE_RACE, 0},
+#ifdef ZEEBO_PORT
+    {STAGE_SHELTER, 0},
+    {STAGE_SHELTER, 1},
+    {STAGE_SHELTER, 2},
+    {STAGE_SHELTER, 3},
+    {STAGE_CHAOS6, 0},
+    {STAGE_CHAOS6, 1},
+    {STAGE_CHAOS7, 0},
+    {STAGE_EGGMOBILE2, 0},
+    {STAGE_EGGMOBILE3, 0},
+    {STAGE_E101, 0},
+    {STAGE_E101_R, 0},
+#else
     {0, 0},
     {0, 0},
     {0, 0},
+#endif
 };
 /* the debug menu's characters, in an order of its own, which its story
  * column follows too */

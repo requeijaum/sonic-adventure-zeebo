@@ -78,14 +78,16 @@ static unsigned char *movie_adx_offline(const char *name, int *len)
 }
 void free(void *p);
 
-static unsigned short frame565[320 * 256];
+#define MOVIE_MAX_W 320
+#define MOVIE_MAX_H 448
+
 /* perfil (microssegundos): decode, conversão, upload, resto do vsync */
 static Uint32 prof[4];
 static Uint32 tnow(void) { return syTmrCountToMicro(syTmrGetCount()); }
 
 static void draw_frame(int index, int w, int h)
 {
-    float u = (float)w / 512.0F, v = (float)h / 256.0F;
+    float u = (float)w / 512.0F, v = (float)h / 512.0F;
 
     zstrip_tex_select(index);
     zstrip_use_texture();
@@ -102,6 +104,7 @@ static void draw_frame(int index, int w, int h)
 static int movie_run(const char *name)
 {
     void *file = zfile_handle_open(name);
+    unsigned short *frame565;
     struct zplm *z;
     Uint32 start;
     int shown = 0;
@@ -112,6 +115,11 @@ static int movie_run(const char *name)
 
     if (file == 0) {
         zlog("movie", name, -1);
+        return 1;
+    }
+    frame565 = (unsigned short *)malloc(MOVIE_MAX_W * MOVIE_MAX_H * sizeof *frame565);
+    if (frame565 == 0) {
+        zfile_handle_close(file);
         return 1;
     }
     /* o áudio primeiro: o ADX inteiro do filme, decodificado e tocado pelo
@@ -149,6 +157,12 @@ static int movie_run(const char *name)
     }
 #endif
     z = zplm_open(file);
+    if (z == 0) {
+        free(frame565);
+        zfile_handle_close(file);
+        zaudio_stop();
+        return 1;
+    }
     zlog("movie", name, 0);
     start = syTmrGetCount();
     for (;;) {
@@ -176,7 +190,7 @@ static int movie_run(const char *name)
         }
         t1 = tnow();
         if (got) {
-            zplm_convert(z, frame565, 320, 256, &w, &h);
+            zplm_convert(z, frame565, MOVIE_MAX_W, MOVIE_MAX_H, &w, &h);
             t2 = tnow();
             index = zstrip_movie_upload(frame565, w, h);
         } else {
@@ -198,6 +212,8 @@ static int movie_run(const char *name)
             zplm_close(z);
             zfile_handle_close(file);
             zaudio_stop();
+            zstrip_movie_free();
+            free(frame565);
             zlog("movie", "pulado", shown);
             return 0; /* pulado: a lista para */
         }
@@ -205,6 +221,8 @@ static int movie_run(const char *name)
     zplm_close(z);
     zfile_handle_close(file);
     zaudio_stop();
+    zstrip_movie_free();
+    free(frame565);
     zlog("movie", "fim", shown);
     zlog("movie", "us decode", (int)prof[0]);
     zlog("movie", "us rgb", (int)prof[1]);
