@@ -105,6 +105,7 @@ void zfile_close(void);
 int zfile_size(const char *path);
 int zfile_read(const char *path, void *dst, int cap);
 int zfile_write(const char *path, const void *src, int len);
+int zfile_mkdir(const char *path);
 int zgdfs_read_file(const char *name, void *dst, int cap);
 void *zfile_handle_open(const char *path);
 void zfile_handle_close(void *h);

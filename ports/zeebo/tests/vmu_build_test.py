@@ -38,8 +38,18 @@ class Build(unittest.TestCase):
     def test_file_names(self):
         self.assertEqual(vb.card_file_name("a1"), "sa1vmu.bin")
         self.assertEqual(vb.card_file_name("B2"), "sa1vmu_b2.bin")
+        self.assertEqual(vb.card_udata_path("a1"), "udata/sa1vmu.bin")
+        self.assertEqual(vb.card_udata_path("C2"), "udata/sa1vmu_c2.bin")
         with self.assertRaises(vb.BuildError):
             vb.card_file_name("e1")
+
+    def test_zeebo_udata_64kb_budget(self):
+        # Dev Guide §5.1: save típico (SONICADV_SYS 10 blocos + SONICADV_ALF 32 blocos) <= 64 KB
+        sys_only = vb.build_card([("SONICADV_SYS", fake_main_save())])
+        sys_and_chao = vb.build_card([("SONICADV_SYS", fake_main_save()),
+                                      ("SONICADV_ALF", b"\0" * (32 * 512))])
+        self.assertEqual(len(sys_only), 4 + 24 * 28 + 10 * 512)
+        self.assertLess(len(sys_and_chao), 64 * 1024)
 
     def test_roundtrip(self):
         sys_file, ev = fake_main_save(), fake_event()

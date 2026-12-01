@@ -42,6 +42,10 @@ def card_file_name(drive):
     return "sa1vmu.bin" if drive == "a1" else f"sa1vmu_{drive}.bin"
 
 
+def card_udata_path(drive):
+    return f"udata/{card_file_name(drive)}"
+
+
 def crc16(data):
     crc = 0xFFFF
     for b in data:

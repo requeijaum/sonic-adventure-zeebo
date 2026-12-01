@@ -83,6 +83,17 @@ int zfile_write(const char *path, const void *src, int len)
     return n;
 }
 
+int zfile_mkdir(const char *path)
+{
+    int r;
+
+    if (fm == 0 || path == 0) {
+        return -1;
+    }
+    r = IFILEMGR_MkDir(fm, path);
+    return (r == SUCCESS || r == EFILEEXISTS) ? 0 : -1;
+}
+
 /* --- handles (para o shim de GDFS) --- */
 
 void *zfile_handle_open(const char *path)

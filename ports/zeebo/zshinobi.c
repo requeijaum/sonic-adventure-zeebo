@@ -274,6 +274,14 @@ static void vmu_file_name(int drive, char *file)
     file[8] = (char)('1' + drive % 2);
 }
 
+/* udata/<file> conforme o Zeebo Developer Guide 0.97 (§5.1 e §11.3: saves só em udata/);
+ * path leva pelo menos 24 bytes */
+static void vmu_udata_path(int drive, char *path)
+{
+    memcpy(path, "udata/", 6);
+    vmu_file_name(drive, path + 6);
+}
+
 static void vmu_post(int drive, int op, int status)
 {
     if (drive >= 0 && drive < VMU_DRIVES) {
@@ -352,14 +360,22 @@ static void vmu_pack(struct vmu_card *c)
 
 static void vmu_store(int drive)
 {
+    char udata[24];
     char file[16];
     struct vmu_card *c = vmu_cards[drive];
+    int bytes;
+    int zfile_mkdir(const char *path);
 
     vmu_pack(c);
     c->magic = VMU_MAGIC;
+    bytes = (int)(sizeof *c - sizeof c->data) + vmu_used(c) * VMU_BLOCK;
+    vmu_udata_path(drive, udata);
+    (void)zfile_mkdir("udata");
+    if (zfile_write(udata, c, bytes) > 0) {
+        return;
+    }
     vmu_file_name(drive, file);
-    if (zfile_write(file, c,
-                    (int)(sizeof *c - sizeof c->data) + vmu_used(c) * VMU_BLOCK) <= 0) {
+    if (zfile_write(file, c, bytes) <= 0) {
         zlog("bu", "falha ao gravar o cartao", drive);
     }
 }
@@ -372,16 +388,26 @@ static void vmu_close(int drive)
     }
 }
 
-/* carrega o cartão do drive; sem arquivo (ou arquivo inválido) só o A1 existe */
+/* carrega o cartão do drive: prefere udata/sa1vmu*.bin (padrão do console Zeebo) e cai
+ * para sa1vmu*.bin na raiz do módulo (compatibilidade com cartões já existentes no zeebx);
+ * sem arquivo (ou arquivo inválido) só o A1 existe */
 static void vmu_open(int drive)
 {
+    char udata[24];
     char file[16];
+    const char *src;
     struct vmu_card *c;
     int size;
 
     vmu_close(drive);
-    vmu_file_name(drive, file);
-    size = zfile_size(file);
+    vmu_udata_path(drive, udata);
+    src = udata;
+    size = zfile_size(udata);
+    if (size <= 0) {
+        vmu_file_name(drive, file);
+        src = file;
+        size = zfile_size(file);
+    }
     if (drive != VMU_DRIVE && size <= 0) {
         return;
     }
@@ -392,7 +418,7 @@ static void vmu_open(int drive)
     }
     memset(c, 0, sizeof *c);
     if (size > 0) {
-        zfile_read(file, c, (int)sizeof *c);
+        zfile_read(src, c, (int)sizeof *c);
         if (c->magic != VMU_MAGIC || !vmu_sane(c)) {
             if (drive != VMU_DRIVE) {
                 zlog("bu", "cartao invalido", drive);
