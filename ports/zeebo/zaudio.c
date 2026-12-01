@@ -842,7 +842,7 @@ static int nat_start_voice(int flid)
 /* o DSP toca no maximo 4 objetos codificados ao mesmo tempo (guia do Zeebo, 9.2): musica (1) +
  * voz (1) + 2 efeitos; um quinto objeto falha no aparelho (o zeebx nao impoe o limite) */
 #define SFX_POOL 2
-#define SFX_SETS 8
+#define SFX_SETS 20
 #define SFX_PORTS 8
 #define SFX_MAXCLIP (1 << 20)
 
@@ -850,11 +850,14 @@ typedef struct {
     char name[28]; /* o .zsf */
     unsigned char *idx;
     int n;
+    unsigned short bank_mask; /* bit (kind_base * 8 + bank) presente neste .zsf */
 } ZSfxSet;
 
 static ZSfxSet sfx_sets[SFX_SETS];
 static ZNat sfx_pool[SFX_POOL];
+#ifndef ZAUDIO_OFF
 static unsigned sfx_clock;
+#endif
 static void *sfx_port_h[SFX_PORTS];
 static struct {
     unsigned char bank, program, volume;
@@ -879,32 +882,70 @@ static void sfx_set_free(ZSfxSet *s)
     }
     s->idx = 0;
     s->n = 0;
+    s->bank_mask = 0;
     s->name[0] = 0;
 }
 
-/* sdMultiUnitDownload: o MLT que o jogo acabou de ler vira o conjunto de clipes mais recente */
+static unsigned short sfx_calc_mask(const unsigned char *idx, int n)
+{
+    unsigned short mask = 0;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const unsigned char *e = idx + i * 16;
+        unsigned kb = ((unsigned)(e[0] & 1u) << 3) | (unsigned)(e[1] & 7u);
+
+        mask = (unsigned short)(mask | (1u << kb));
+    }
+    return mask;
+}
+
+/* sdMultiUnitDownload: o MLT que o jogo acabou de ler vira o conjunto mais recente (indice 0).
+ * Quando a tabela enche, descarta o conjunto mais antigo cujos bancos (kind, bank) ja estejam
+ * cobertos por conjuntos mais novos: carregar dezenas de e_XXXX.mlt no banco 6 nunca expulsa
+ * os bancos 0..5/7 da fase ou do personagem. */
 static void sfx_register(const char *mlt)
 {
     char zsf[28];
     unsigned char hd[8];
-    int size, n, i, k;
+    int size, n, i, k = -1;
     void *h;
 
     if (!native_name(mlt, ".zsf", zsf, sizeof zsf)) {
         return;
     }
-    for (k = 0; k < SFX_SETS - 1; k++) {
-        if (sfx_sets[k].idx != 0 && sfx_name_eq(sfx_sets[k].name, zsf)) {
+    for (i = 0; i < SFX_SETS; i++) {
+        if (sfx_sets[i].idx != 0 && sfx_name_eq(sfx_sets[i].name, zsf)) {
+            k = i;
             break;
         }
     }
-    /* k: o conjunto de mesmo nome, ou o último (o mais antigo): sai, e o resto desce */
+    if (k < 0) {
+        for (i = 0; i < SFX_SETS; i++) {
+            if (sfx_sets[i].idx == 0) {
+                k = i;
+                break;
+            }
+        }
+    }
+    if (k < 0) {
+        unsigned short covered = 0;
+
+        k = SFX_SETS - 1;
+        for (i = 0; i < SFX_SETS; i++) {
+            if ((sfx_sets[i].bank_mask & ~covered) == 0) {
+                k = i; /* totalmente sombreado por conjuntos mais recentes; pega o mais antigo deles */
+            }
+            covered = (unsigned short)(covered | sfx_sets[i].bank_mask);
+        }
+    }
     sfx_set_free(&sfx_sets[k]);
     for (; k > 0; k--) {
         sfx_sets[k] = sfx_sets[k - 1];
     }
     sfx_sets[0].idx = 0;
     sfx_sets[0].n = 0;
+    sfx_sets[0].bank_mask = 0;
     sfx_sets[0].name[0] = 0;
     h = open_disc_file(zsf, &size);
     if (h == 0) {
@@ -917,6 +958,7 @@ static void sfx_register(const char *mlt)
             if (sfx_sets[0].idx != 0 &&
                 zfile_handle_read(h, sfx_sets[0].idx, n * 16) == n * 16) {
                 sfx_sets[0].n = n;
+                sfx_sets[0].bank_mask = sfx_calc_mask(sfx_sets[0].idx, n);
                 for (i = 0; zsf[i] != 0 && i < 27; i++) {
                     sfx_sets[0].name[i] = zsf[i];
                 }
@@ -959,6 +1001,7 @@ static void sfx_stop_key(int key)
     }
 }
 
+#ifndef ZAUDIO_OFF
 static unsigned sfx_played, sfx_missed;
 
 static void sfx_count(unsigned *c, const char *const *names, int val)
@@ -975,6 +1018,7 @@ static void sfx_count(unsigned *c, const char *const *names, int val)
         zlog("tsfx", names[e < 9 ? e : 8], val);
     }
 }
+#endif
 
 static void sfx_play(int kind, int bank, int number, int key, int volume)
 {
