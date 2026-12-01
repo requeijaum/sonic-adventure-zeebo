@@ -622,6 +622,7 @@ typedef struct {
     unsigned char *buf2; /* efeito sustentado: o trecho de laço, em memória */
     int len2;
     uint32 start_ms;    /* instante do IMEDIA_Play (para zADXT_GetTime) */
+    uint32 dur_ms;      /* duracao estimada do WAV em memoria (fallback de fim) */
     unsigned int rate;  /* Hz da faixa (44100 MP3; WAV lido do cabeçalho) */
 } ZNat;
 
@@ -655,6 +656,63 @@ static void nat_free(ZNat *n)
     n->loop = 0;
     n->done = 0;
     n->looped = 0;
+    n->dur_ms = 0;
+}
+
+/* Corrige tamanhos 0xffffffff gravados por pipe do ffmpeg nos WAVs (.zva/.zsf)
+ * e devolve a duracao em ms a partir do byte_rate do bloco fmt. */
+static uint32 wav_fix_and_dur_ms(unsigned char *buf, int len)
+{
+    unsigned int byte_rate = 0, data_bytes = 0;
+    int at = 12;
+
+    if (buf == 0 || len < 44 || buf[0] != 'R' || buf[1] != 'I' || buf[2] != 'F' ||
+        buf[3] != 'F' || buf[8] != 'W' || buf[9] != 'A' || buf[10] != 'V' || buf[11] != 'E') {
+        return 0;
+    }
+    {
+        unsigned int riff_sz = (unsigned int)(len - 8);
+        unsigned int cur_riff = (unsigned int)(buf[4] | (buf[5] << 8) | (buf[6] << 16) |
+                                               ((unsigned int)buf[7] << 24));
+
+        if (cur_riff > riff_sz) {
+            buf[4] = (unsigned char)riff_sz;
+            buf[5] = (unsigned char)(riff_sz >> 8);
+            buf[6] = (unsigned char)(riff_sz >> 16);
+            buf[7] = (unsigned char)(riff_sz >> 24);
+        }
+    }
+    while (at + 8 <= len) {
+        unsigned int csz = (unsigned int)(buf[at + 4] | (buf[at + 5] << 8) |
+                                          (buf[at + 6] << 16) | ((unsigned int)buf[at + 7] << 24));
+        int body = at + 8;
+        unsigned int avail = (unsigned int)(len - body);
+
+        if (buf[at] == 'f' && buf[at + 1] == 'm' && buf[at + 2] == 't' && buf[at + 3] == ' ' &&
+            avail >= 16u) {
+            byte_rate = (unsigned int)(buf[body + 8] | (buf[body + 9] << 8) |
+                                       (buf[body + 10] << 16) | ((unsigned int)buf[body + 11] << 24));
+        } else if (buf[at] == 'd' && buf[at + 1] == 'a' && buf[at + 2] == 't' &&
+                   buf[at + 3] == 'a') {
+            if (csz > avail) {
+                csz = avail;
+                buf[at + 4] = (unsigned char)csz;
+                buf[at + 5] = (unsigned char)(csz >> 8);
+                buf[at + 6] = (unsigned char)(csz >> 16);
+                buf[at + 7] = (unsigned char)(csz >> 24);
+            }
+            data_bytes = csz;
+            break;
+        }
+        if (csz >= avail) {
+            break;
+        }
+        at = body + (int)csz + (int)(csz & 1u);
+    }
+    if (byte_rate != 0 && data_bytes != 0) {
+        return (uint32)(((unsigned long long)data_bytes * 1000ull) / byte_rate);
+    }
+    return 0;
 }
 
 static void nat_volume(ZNat *n)
@@ -847,10 +905,12 @@ static int nat_start_voice(int flid)
         nat_free(&nat_voice);
         return 0;
     }
+    nat_voice.dur_ms = wav_fix_and_dur_ms(nat_voice.buf, len);
     nat_voice.gain = voice_gain;
     md.clsData = ZMM_BUFFER;
     md.pData = nat_voice.buf;
     md.dwSize = (uint32)len;
+    IMEDIA_RegisterNotify(nat_voice.m, nat_notify, &nat_voice);
     if (IMEDIA_SetMediaData(nat_voice.m, &md) != AEE_SUCCESS) {
         nat_free(&nat_voice);
         return 0;
@@ -1128,6 +1188,7 @@ static void sfx_play(int kind, int bank, int number, int key, int volume)
         return;
     }
     zfile_handle_close(h);
+    (void)wav_fix_and_dur_ms(n->buf, len);
     if (ISHELL_CreateInstance(audio_shell, AEECLSID_MEDIA, (void **)&n->m) != AEE_SUCCESS ||
         n->m == 0) {
         n->m = 0;
@@ -1168,6 +1229,9 @@ static void sfx_play(int kind, int bank, int number, int key, int volume)
                          zfile_handle_read(h2, n->buf2, len2) != len2)) {
                         FREE(n->buf2);
                         n->buf2 = 0;
+                    }
+                    if (n->buf2 != 0) {
+                        (void)wav_fix_and_dur_ms(n->buf2, len2);
                     }
                     n->len2 = len2;
                 }
@@ -1566,9 +1630,10 @@ Sint32 zADXT_GetStat(ADXT adxt)
     if (slot_state[slot] == ADXT_STAT_PLAYING) {
         if (n->m != 0) {
             uint32 elapsed = GETUPTIMEMS() - slot_start_ms[slot];
+            uint32 limit_ms = (slot == 1 && n->dur_ms != 0) ? (n->dur_ms + 250u) : 45000u;
 
             if ((n->done && !n->loop && !n->looped) ||
-                (slot == 1 && elapsed > 45000u)) {
+                (slot == 1 && elapsed >= limit_ms)) {
                 slot_state[slot] = ADXT_STAT_PLAYEND;
             }
         } else if (!zmix_stream_playing(slot)) {
