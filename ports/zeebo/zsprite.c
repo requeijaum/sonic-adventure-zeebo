@@ -60,3 +60,12 @@ void zsprite_frame(uint32_t tick)
     }
     zstrip_end();
 }
+
+extern void znj_DrawSprite3D(NJS_SPRITE *sp, Int n, Uint32 attr);
+
+void njDrawSprite3D(NJS_SPRITE *sp, Int n, Uint32 attr)
+{
+    zstrip_sprite_3d(1);
+    znj_DrawSprite3D(sp, n, attr);
+    zstrip_sprite_3d(0);
+}

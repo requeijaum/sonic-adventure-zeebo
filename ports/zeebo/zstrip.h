@@ -32,6 +32,7 @@ void zstrip_frame_drop(void); /* quadro nao apresentado: descarta os translucido
 /* A seleção de personagem mistura preview 3D e roda 2D no mesmo depth buffer. */
 void zstrip_screen_depth(int on);
 void zstrip_screen_depth_exempt(int on); /* quads seguintes nunca testam o Z do cenario */
+void zstrip_sprite_3d(int on); /* billboards/planos 3D: z=1/vz mapeado ao depth 3D com GL_LEQUAL */
 
 /* estado por strip, como o njDraw.c do decomp escolhe ao abrir */
 void zstrip_blend(int on);

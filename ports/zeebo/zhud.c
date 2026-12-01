@@ -107,6 +107,7 @@ void zhud_frame(unsigned now_ms, unsigned game_total_ms, unsigned free_kb)
         return;
     }
     zstrip_no_texture();
+    zstrip_blend_pvr(4, 5);
     zstrip_blend(1);
     quad(636.0F - 4.0F * 13.0F * CELL - 130.0F, 440.0F, 4.0F * 13.0F * CELL + 134.0F, 32.0F,
          0xa0000000u);

@@ -930,6 +930,7 @@ static void draw_character(const struct sa1_live_character *st, Uint8 code)
     }
     zstrip_tex_select(idx);
     zstrip_use_texture();
+    zstrip_blend_pvr(4, 5);
     zstrip_blend(1);
     zstrip_begin();
     zstrip_vertex(x, y, CHAR_Z, u, v, st->color);
@@ -1062,29 +1063,87 @@ static Float sprite_depth;
 void sprite_set_depth(Float depth) { sprite_depth = depth; }
 Float sprite_get_depth(void) { return sprite_depth; }
 
+extern struct tagKMVERTEXCONTEXT *_nj_current_ctx_ __attribute__((weak));
+
 void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
 {
-    NJS_POINT3 v;
     const NJS_TEXANIM *t;
-    float inv, sx, sy, x0, y0, x1, y1, u1, v1, u2, v2;
+    float u1, v1, u2, v2;
+    float lx0, lx1, ly0, ly1, rx[4], ry[4], sx_s, sy_s;
+    float px[4], py[4], pz[4];
     Uint32 c = 0xffffffffu;
+    int i;
 
     if (sprite == NULL || sprite->tanim == NULL || event_skipping) {
         return;
     }
     t = &sprite->tanim[entry];
-    njCalcPoint(NULL, &sprite->p, &v);
-    v.z += sprite_depth;
-    if (!(v.z > _nj_near_clip_)) {
-        return;
+    sx_s = sprite->sx;
+    /* No DC (engine/dc/sprite.c:57), NJD_SPRITE_SCALE escala X e Y por sprite->sx */
+    sy_s = (attr & NJD_SPRITE_SCALE) ? sprite->sx : sprite->sy;
+    lx0 = -t->cx * sx_s;
+    lx1 = (t->sx - t->cx) * sx_s;
+    ly0 = -t->cy * sy_s;
+    ly1 = (t->sy - t->cy) * sy_s;
+    rx[0] = lx0; ry[0] = ly0;
+    rx[1] = lx1; ry[1] = ly0;
+    rx[2] = lx0; ry[2] = ly1;
+    rx[3] = lx1; ry[3] = ly1;
+    if ((attr & NJD_SPRITE_ANGLE) && sprite->ang != 0) {
+        float sn = njSin(sprite->ang), cs = njCos(sprite->ang);
+
+        for (i = 0; i < 4; i++) {
+            float dx = rx[i], dy = ry[i];
+
+            rx[i] = dx * cs - dy * sn;
+            ry[i] = dx * sn + dy * cs;
+        }
     }
-    inv = 1.0F / v.z;
-    sx = sprite->sx * scale_x * inv;
-    sy = sprite->sy * scale_y * inv;
-    x0 = _nj_screen_.cx + v.x * scale_x * inv - t->cx * sx;
-    y0 = _nj_screen_.cy + v.y * scale_y * inv - t->cy * sy;
-    x1 = x0 + t->sx * sx;
-    y1 = y0 + t->sy * sy;
+    if (attr & NJD_SPRITE_SCALE) {
+        NJS_POINT3 v;
+        float inv, cx, cy;
+
+        njCalcPoint(NULL, &sprite->p, &v);
+        v.z += sprite_depth;
+        if (!(v.z > _nj_near_clip_) || v.z > _nj_far_clip_ * zdraw_scale) {
+            return;
+        }
+        inv = 1.0F / v.z;
+        cx = _nj_screen_.cx + v.x * scale_x * inv;
+        cy = _nj_screen_.cy + v.y * scale_y * inv;
+        for (i = 0; i < 4; i++) {
+            px[i] = cx + rx[i] * scale_x * inv;
+            py[i] = cy + ry[i] * scale_y * inv;
+            pz[i] = inv;
+        }
+    } else {
+        int behind = 0, far_out = 0;
+        float far = _nj_far_clip_ * zdraw_scale;
+
+        for (i = 0; i < 4; i++) {
+            NJS_POINT3 lp, vp;
+            float zv, inv;
+
+            lp.x = sprite->p.x + rx[i];
+            lp.y = sprite->p.y + ry[i];
+            lp.z = sprite->p.z;
+            njCalcPoint(NULL, &lp, &vp);
+            if (!(vp.z > _nj_near_clip_)) {
+                behind++;
+            }
+            if (vp.z > far) {
+                far_out++;
+            }
+            zv = vp.z > _nj_near_clip_ ? vp.z : _nj_near_clip_;
+            inv = 1.0F / zv;
+            px[i] = _nj_screen_.cx + vp.x * scale_x * inv;
+            py[i] = _nj_screen_.cy + vp.y * scale_y * inv;
+            pz[i] = inv;
+        }
+        if (behind == 4 || far_out == 4) {
+            return;
+        }
+    }
     u1 = t->u1 * (1.0F / 256.0F);
     v1 = t->v1 * (1.0F / 256.0F);
     u2 = t->u2 * (1.0F / 256.0F);
@@ -1111,12 +1170,25 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
         }
         _nj_current_texlist = saved;
     }
-    zstrip_blend((attr & NJD_SPRITE_ALPHA) != 0);
+    if (attr & NJD_SPRITE_ALPHA) {
+        if (&_nj_current_ctx_ != 0 && _nj_current_ctx_ != 0) {
+            zstrip_blend_mode(_nj_current_ctx_->SRCBlendingMode,
+                              _nj_current_ctx_->DSTBlendingMode);
+        } else {
+            zstrip_blend_pvr(4, 5);
+        }
+        zstrip_blend(1);
+    } else {
+        zstrip_blend(0);
+    }
+    zstrip_sprite_3d(1);
     zstrip_begin();
-    zstrip_vertex(x0, y0, inv, u1, v1, c);
-    zstrip_vertex(x1, y0, inv, u2, v1, c);
-    zstrip_vertex(x0, y1, inv, u1, v2, c);
-    zstrip_vertex(x1, y1, inv, u2, v2, c);
+    zstrip_vertex(px[0], py[0], pz[0], u1, v1, c);
+    zstrip_vertex(px[1], py[1], pz[1], u2, v1, c);
+    zstrip_vertex(px[2], py[2], pz[2], u1, v2, c);
+    zstrip_vertex(px[3], py[3], pz[3], u2, v2, c);
     zstrip_end();
+    zstrip_sprite_3d(0);
+    zstrip_blend_pvr(4, 5);
     zstrip_blend(0);
 }

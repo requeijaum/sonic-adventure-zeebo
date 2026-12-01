@@ -154,9 +154,10 @@ $(SHIM_INC)/engine/dc/njsprite.h: $(UPSTREAM)/engine/dc/njsprite.h | $(BUILD)
 	@mkdir -p $(SHIM_INC)/engine/dc
 	@cp $< $@
 
-$(BUILD)/njSprite.o: $(UPSTREAM)/engine/dc/njSprite.c $(SHIM_INC)/sa1/sprite.h $(SHIM_INC)/engine/dc/njsprite.h | $(BUILD)
+$(BUILD)/njSprite.o: $(UPSTREAM)/engine/dc/njSprite.c $(UPSTREAM)/engine/dc/sa1/sprite.c $(SHIM_INC)/sa1/sprite.h $(SHIM_INC)/engine/dc/njsprite.h $(SRC)/Makefile | $(BUILD)
 	@echo "  CC   njSprite.c (decomp)"
 	@$(CC) $(DCFLAGS) -c -o $@ $<
+	@arm-none-eabi-objcopy --redefine-sym njDrawSprite3D=znj_DrawSprite3D $@
 
 $(BUILD)/nj_sprite.o: $(SRC)/ninja/nj_sprite.c | $(BUILD)
 	@echo "  CC   nj_sprite.c (estado do Ninja)"

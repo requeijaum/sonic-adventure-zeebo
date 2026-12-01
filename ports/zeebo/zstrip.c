@@ -85,6 +85,7 @@ static struct tstrip {
                 * prioridades 2D grandes) viram 0 e empatam */
     int model; /* 0: strip em tela; n > 0: lote de modelo tm_b[n - 1] (via GL, adiado) */
     int nodepth; /* strip em tela pedido dentro de zstrip_screen_depth_exempt(1): nunca testa o Z do cenario */
+    int force_depth; /* sprite 3D (zstrip_sprite_3d): testa contra o Z do cenario mesmo fora do preview */
 } t_strips[TLIST_STRIPS];
 static int t_count;
 static int t_order[TLIST_STRIPS];
@@ -118,6 +119,9 @@ static int screen_depth_test;
 /* Quads pedidos entre zstrip_screen_depth_exempt(1) e (0) ficam de fora do teste de profundidade
  * mesmo com zstrip_screen_depth(1): botoes e legendas por ordem de pintura, na frente do modelo */
 static int screen_exempt;
+/* Sprites 3D (njDrawSprite3D / sprite_draw_3d) chegam com z = 1/vz: remapeia o Z do vertice para
+ * a mesma janela (1 - 1/vz)/2 dos modelos 3D sob SCREEN_NEAR..SCREEN_FAR e liga GL_DEPTH_TEST. */
+static int sprite_3d;
 static void opaque_flush(void);
 
 void zstrip_screen_depth(int on)
@@ -134,9 +138,18 @@ void zstrip_screen_depth_exempt(int on)
     screen_exempt = on;
 }
 
+void zstrip_sprite_3d(int on)
+{
+    on = on != 0;
+    if (on != sprite_3d) {
+        opaque_flush();
+    }
+    sprite_3d = on;
+}
+
 static void screen_depth_apply(void)
 {
-    if (screen_depth_test && !screen_exempt) {
+    if (sprite_3d || (screen_depth_test && !screen_exempt)) {
         glEnable(GL_DEPTH_TEST);
     } else {
         glDisable(GL_DEPTH_TEST);
@@ -841,7 +854,20 @@ void zstrip_vertex(float x, float y, float z, float u, float v,
     at = vert_count++;
     vxyz[at * 3 + 0] = FIX(x);
     vxyz[at * 3 + 1] = FIX(y);
-    vxyz[at * 3 + 2] = FIX(z);
+    {
+        GLfixed fz = FIX(z);
+
+        if (sprite_3d) {
+            if (fz > (1 << 16)) {
+                fz = 1 << 16;
+            } else if (fz < 0) {
+                fz = 0;
+            }
+            /* Em glOrthox(..., -16, 1), z_in = 7.5 + 8.5*inv gera z_ndc = -inv, igual ao 3D */
+            fz = (15 << 15) + ((fz * 17) >> 1);
+        }
+        vxyz[at * 3 + 2] = fz;
+    }
     vz[at] = z;
     vuv[at * 2 + 0] = FIX(u);
     vuv[at * 2 + 1] = FIX(v);
@@ -864,6 +890,7 @@ static void defer_translucent(void)
     t = &t_strips[t_count++];
     t->model = 0;
     t->nodepth = screen_exempt;
+    t->force_depth = sprite_3d;
     t->first = t_verts;
     t->count = vert_count;
     t->textured = st_textured;
@@ -1008,8 +1035,9 @@ void zstrip_flush(void)
             GLenum src = b ? b->src : t->src, dst = b ? b->dst : t->dst;
             int textured = b ? b->textured : t->textured;
             GLuint tex = b ? b->tex : t->tex;
+            int want_depth = t->force_depth || (screen_depth_test && !t->nodepth);
             int join = !b && Z_TJOIN && run_first >= 0 && t->first == run_tail &&
-                       (screen_depth_test && !t->nodepth) == cur_depth && textured == run_textured && (!textured || tex == run_tex) &&
+                       want_depth == cur_depth && textured == run_textured && (!textured || tex == run_tex) &&
                        src == run_src && dst == run_dst;
 
             /* O run pendente ainda depende do estado anterior. Emita-o ANTES de ligar a
@@ -1055,8 +1083,8 @@ void zstrip_flush(void)
                     cur_depth = -1; /* o lote de modelo mexeu no teste: reaplica no strip */
                     in2d = 1;
                 }
-                if ((screen_depth_test && !t->nodepth) != cur_depth) {
-                    cur_depth = screen_depth_test && !t->nodepth;
+                if (want_depth != cur_depth) {
+                    cur_depth = want_depth;
                     if (cur_depth) {
                         glEnable(GL_DEPTH_TEST);
                     } else {
@@ -1134,9 +1162,9 @@ static GLenum gl_factor(int km, int is_src)
         return is_src ? GL_ONE_MINUS_SRC_ALPHA : GL_SRC_ALPHA;
     case 1: /* KM_BOTHSRCALPHA */
         return is_src ? GL_SRC_ALPHA : GL_ONE_MINUS_SRC_ALPHA;
-    case 2: return GL_DST_ALPHA;
+    case 2: return GL_ONE;  /* DST_ALPHA em RGB565 (0 bits de alfa) vale 1.0 */
     case 3: return GL_DST_COLOR;
-    case 4: return GL_ONE_MINUS_DST_ALPHA;
+    case 4: return GL_ZERO; /* ONE_MINUS_DST_ALPHA em RGB565 vale 0.0 */
     case 5: return GL_ONE_MINUS_DST_COLOR;
     case 6: return GL_ONE_MINUS_SRC_ALPHA;
     case 7: return GL_ONE_MINUS_SRC_COLOR;
@@ -1656,6 +1684,7 @@ void zscene_game_frame(void)
     }
     screen_depth_test = 0;
     screen_exempt = 0;
+    sprite_3d = 0;
     gl_shadow_reset();
     glClearDepthx(1 << 16);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1670,6 +1699,7 @@ void zscene_frame(uint32_t tick)
     }
     screen_depth_test = 0;
     screen_exempt = 0;
+    sprite_3d = 0;
     gl_shadow_reset();
     /* passe 3D: depth padrão (menor = mais perto), clear em 1 */
     glClearDepthx(1 << 16);
