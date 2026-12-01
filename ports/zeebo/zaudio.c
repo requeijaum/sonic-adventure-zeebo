@@ -664,10 +664,11 @@ static void nat_free(ZNat *n)
 }
 
 /* Corrige tamanhos 0xffffffff gravados por pipe do ffmpeg nos WAVs (.zva/.zsf)
- * e devolve a duracao em ms a partir do byte_rate do bloco fmt. */
+ * e devolve a duracao exata em ms (calculando amostras por bloco em IMA ADPCM,
+ * pois o ffmpeg grava byte_rate=16000 aproximado nos cabecalhos ADPCM). */
 static uint32 wav_fix_and_dur_ms(unsigned char *buf, int len)
 {
-    unsigned int byte_rate = 0, data_bytes = 0;
+    unsigned int tag = 0, ch = 0, rate = 0, byte_rate = 0, align = 0, data_bytes = 0;
     int at = 12;
 
     if (buf == 0 || len < 44 || buf[0] != 'R' || buf[1] != 'I' || buf[2] != 'F' ||
@@ -695,8 +696,13 @@ static uint32 wav_fix_and_dur_ms(unsigned char *buf, int len)
 
         if (buf[at] == 'f' && buf[at + 1] == 'm' && buf[at + 2] == 't' && buf[at + 3] == ' ' &&
             avail >= 16u) {
+            tag = (unsigned int)(buf[body] | (buf[body + 1] << 8));
+            ch = (unsigned int)(buf[body + 2] | (buf[body + 3] << 8));
+            rate = (unsigned int)(buf[body + 4] | (buf[body + 5] << 8) |
+                                  (buf[body + 6] << 16) | ((unsigned int)buf[body + 7] << 24));
             byte_rate = (unsigned int)(buf[body + 8] | (buf[body + 9] << 8) |
                                        (buf[body + 10] << 16) | ((unsigned int)buf[body + 11] << 24));
+            align = (unsigned int)(buf[body + 12] | (buf[body + 13] << 8));
         } else if (buf[at] == 'd' && buf[at + 1] == 'a' && buf[at + 2] == 't' &&
                    buf[at + 3] == 'a') {
             if (csz > avail) {
@@ -713,6 +719,17 @@ static uint32 wav_fix_and_dur_ms(unsigned char *buf, int len)
             break;
         }
         at = body + (int)csz + (int)(csz & 1u);
+    }
+    if (tag == 17u && ch > 0 && align >= 4u * ch && rate > 0 && data_bytes > 0) {
+        unsigned int spb = 1u + ((align - 4u * ch) * 2u) / ch;
+        unsigned int blocks = data_bytes / align;
+        unsigned int rem = data_bytes % align;
+        unsigned int samples = blocks * spb;
+
+        if (rem >= 4u * ch) {
+            samples += 1u + ((rem - 4u * ch) * 2u) / ch;
+        }
+        return (uint32)(((unsigned long long)samples * 1000ull) / rate);
     }
     if (byte_rate != 0 && data_bytes != 0) {
         return (uint32)(((unsigned long long)data_bytes * 1000ull) / byte_rate);
@@ -1648,18 +1665,18 @@ Sint32 zADXT_GetStat(ADXT adxt)
     if (slot_state[slot] == ADXT_STAT_PLAYING) {
         if (n->m != 0) {
             uint32 elapsed = GETUPTIMEMS() - slot_start_ms[slot];
-            uint32 limit_ms = (slot == 1 && n->dur_ms != 0) ? (n->dur_ms + 250u) : 45000u;
+            uint32 limit_ms = (slot == 1 && n->dur_ms != 0) ? (n->dur_ms + 1500u) : 45000u;
 
             if (n->done && !n->loop && !n->looped) {
                 slot_state[slot] = ADXT_STAT_PLAYEND;
                 if (slot == 1) {
                     zst.voz_end_notify++;
-                    zinst_note_voice(last_voice_flid);
+                    zinst_note_voice_end();
                 }
             } else if (slot == 1 && elapsed >= limit_ms) {
                 slot_state[slot] = ADXT_STAT_PLAYEND;
                 zst.voz_end_timeout++;
-                zinst_note_voice(last_voice_flid);
+                zinst_note_voice_end();
                 zlogd("tvoz", "ALERTA: voz encerrada por timeout dur_ms (flid)", last_voice_flid);
             }
         } else if (!zmix_stream_playing(slot)) {

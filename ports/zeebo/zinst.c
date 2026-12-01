@@ -205,6 +205,12 @@ void zinst_note_voice(int flid)
     ev_warn_stage = 0;
 }
 
+void zinst_note_voice_end(void)
+{
+    ev_progress_ms = (unsigned)GETUPTIMEMS();
+    ev_warn_stage = 0;
+}
+
 void zinst_scene(int stage, int act, int character, int demo, int ev_active, unsigned frames)
 {
     unsigned now = (unsigned)GETUPTIMEMS();

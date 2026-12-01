@@ -634,7 +634,7 @@ static Uint32 model_sum(const NJS_MODEL *model)
 static struct mcache *mcache_get(const NJS_MODEL *model)
 {
     unsigned int h = ((unsigned int)(unsigned long)model >> 4) % MC_SLOTS;
-    int probe, n = model->nbPoint, i;
+    int probe, n = model->nbPoint, i, reuse = 0;
     Uint32 sum;
     struct mcache *e = 0;
     unsigned int need;
@@ -651,47 +651,53 @@ static struct mcache *mcache_get(const NJS_MODEL *model)
                 return c;
             }
             zl_mc_rebuilds++;
-            e = c; /* mudou: reconverte no mesmo lugar */
+            e = c;
+            reuse = (c->n == n && c->pts != 0 &&
+                     ((c->nrm != 0) == (model->normals != NULL)));
             break;
         }
         if (c->model == 0 && e == 0) {
             e = c;
         }
     }
-    need = (unsigned int)n * 12u + (model->normals != NULL ? (unsigned int)n * 4u : 0u);
-    if (mc_arena == 0) {
-        mc_arena = (unsigned char *)malloc(MC_ARENA);
-        if (mc_arena == 0) {
-            return 0;
-        }
-    }
-    if (e == 0 || mc_used + need > MC_ARENA) {
-        /* cheio: recomeça (a próxima passada reconverte o que usar) */
-        zl_mc_resets++;
-        for (i = 0; i < MC_SLOTS; i++) {
-            mc[i].model = 0;
-        }
-        mc_used = 0;
-        if (need > MC_ARENA) {
-            return 0;
-        }
-        e = &mc[h];
-    }
     zl_cur_model = model;
+    if (!reuse) {
+        need = (unsigned int)n * 12u + (model->normals != NULL ? (unsigned int)n * 4u : 0u);
+        if (mc_arena == 0) {
+            mc_arena = (unsigned char *)malloc(MC_ARENA);
+            if (mc_arena == 0) {
+                return 0;
+            }
+        }
+        if (e == 0 || mc_used + need > MC_ARENA) {
+            /* cheio: recomeça (a próxima passada reconverte o que usar) */
+            zl_mc_resets++;
+            for (i = 0; i < MC_SLOTS; i++) {
+                mc[i].model = 0;
+            }
+            mc_used = 0;
+            if (need > MC_ARENA) {
+                return 0;
+            }
+            e = &mc[h];
+        }
+        e->pts = (int *)(mc_arena + mc_used);
+        mc_used += (unsigned int)n * 12u;
+        e->nrm = 0;
+        if (model->normals != NULL) {
+            e->nrm = (signed char *)(mc_arena + mc_used);
+            mc_used += (unsigned int)n * 4u;
+        }
+    }
     e->model = model;
     e->n = n;
     e->sum = sum;
-    e->pts = (int *)(mc_arena + mc_used);
-    mc_used += (unsigned int)n * 12u;
     for (i = 0; i < n; i++) {
         e->pts[i * 3 + 0] = fixf(model->points[i].x);
         e->pts[i * 3 + 1] = fixf(model->points[i].y);
         e->pts[i * 3 + 2] = fixf(model->points[i].z);
     }
-    e->nrm = 0;
-    if (model->normals != NULL) {
-        e->nrm = (signed char *)(mc_arena + mc_used);
-        mc_used += (unsigned int)n * 4u;
+    if (e->nrm != NULL) {
         for (i = 0; i < n; i++) {
             e->nrm[i * 4 + 0] = (signed char)(model->normals[i].x * 127.0F);
             e->nrm[i * 4 + 1] = (signed char)(model->normals[i].y * 127.0F);

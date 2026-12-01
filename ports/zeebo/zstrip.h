@@ -87,6 +87,7 @@ void zinst_mode(int mode, unsigned frames, int movie_request_now);
 void zinst_scene(int stage, int act, int character, int demo, int ev_active, unsigned frames);
 void zinst_note_event_ovl(int ev_id);
 void zinst_note_voice(int flid);
+void zinst_note_voice_end(void);
 void zinst_ovl_add(unsigned raw_bytes, unsigned ms, int has_code, int err);
 void zinst_ovl_report(void);
 void zinst_tex_upload(int ok, unsigned type, int w, int h, int index, unsigned ms, int reload);
