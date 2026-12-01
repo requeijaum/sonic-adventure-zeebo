@@ -336,10 +336,10 @@ GDFS gdFsOpen(const char *fname, GDFS_DIRREC gf_dirrec)
             }
         }
         if (!try_open(buf, h)) {
-            if (zstreq(buf, "movie.bin") == 0) {
+            if (zstreq(buf, "movie.bin") == 0 || zstreq(buf, "loader.bin") == 0) {
                 h->file = ZVIRT;
                 h->size = MOVIE_BIN_SIZE;
-                zlog("gdFsOpen", "MOVIE.BIN ausente: arquivo virtual", h->size);
+                zlog("gdFsOpen", "BIN ausente: arquivo virtual", h->size);
             } else {
                 zlog("gdFsOpen MISS", fname, 0);
                 global_err = GDD_ERR_NOTFOUND;
@@ -404,6 +404,7 @@ Sint32 gdFsCheckEof(GDFS gdfs, Bool *iseof)
  * grava (até haver carga de programas) */
 extern int movie_entry(int list) __attribute__((weak));
 extern void loader_entry(void) __attribute__((weak));
+extern unsigned char loader_buffer[] __attribute__((weak));
 
 /* arquivos com ponteiros do DC lidos para dentro da arena (hoje só as falas
  * do campo, field_messages em zrebase.c): cada palavra alinhada que aponta
@@ -453,7 +454,8 @@ Sint32 gdFsRead(GDFS gdfs, Sint32 nsct, void *buf)
         want = left;
     }
     if ((movie_entry != 0 && buf == (void *)movie_entry) ||
-        (loader_entry != 0 && buf == (void *)loader_entry)) {
+        (loader_entry != 0 && buf == (void *)loader_entry) ||
+        (loader_buffer != 0 && buf == (void *)loader_buffer)) {
         zlog("gdFs", "leitura sobre codigo, ignorada", want);
         got = want;
     } else {

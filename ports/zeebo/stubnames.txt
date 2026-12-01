@@ -52,7 +52,6 @@ syCacheOCWB
 syCachePurgeAll
 syCblCheckCable
 syCfgExit
-syCfgGetSoundMode
 syCfgInit
 syG2DmaEndIntrruptHandler
 syG2DmaSetPrm

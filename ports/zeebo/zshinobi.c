@@ -6,6 +6,7 @@
 
 #include <AEEStdLib.h>
 #include <string.h>
+void *memmove(void *d, const void *s, unsigned int n);
 int strncmp(const char *a, const char *b, unsigned int n);
 char *strncpy(char *d, const char *s, unsigned int n);
 
@@ -217,9 +218,15 @@ void zchain_run(void)
 #define VMU_FILES 24
 #define VMU_DRIVES 8
 #define VMU_DRIVE 0 /* o A1, que sempre existe */
+#define VMU_EXEC_FLAG 15 /* byte livre em vmu_entry.name[16] (nomes VMU tem <= 12 bytes) */
+#define BUD_ERR_INVALID_PARAM_ ((int)0xffffff00)
 #define BUD_ERR_NO_DISK_ ((int)0xffffff01)
 #define BUD_ERR_DISK_FULL_ ((int)0xffffff04)
 #define BUD_ERR_FILE_NOT_FOUND_ ((int)0xffffff05)
+#define BUD_ERR_FILE_EXIST_ ((int)0xffffff06)
+#define BUD_ERR_CANNOT_CREATE_ ((int)0xffffff08)
+#define BUD_ERR_EXECFILE_EXIST_ ((int)0xffffff09)
+#define BUD_ERR_ACCESS_DENIED_ ((int)0xffffff0b)
 
 int zfile_size(const char *path);
 int zfile_read(const char *path, void *dst, int cap);
@@ -634,6 +641,173 @@ int buDeleteFile(int drive, const char *fname)
     e->name[0] = 0;
     vmu_store(drive);
     vmu_post(drive, 7, 0);
+    return 0;
+}
+
+static struct vmu_entry *vmu_exec_of(struct vmu_card *c)
+{
+    int i;
+
+    for (i = 0; i < VMU_FILES; i++) {
+        if (c->files[i].name[0] != 0 &&
+            (c->files[i].name[VMU_EXEC_FLAG] != 0 ||
+             strncmp(c->files[i].name, "SONICADV__VM", 12) == 0)) {
+            return &c->files[i];
+        }
+    }
+    return 0;
+}
+
+int buGetDiskFree(int drive, int type)
+{
+    struct vmu_card *c = vmu_card(drive);
+
+    if (c == 0) {
+        return BUD_ERR_NO_DISK_;
+    }
+    if (type == 1 /* BUD_FILETYPE_EXECUTABLE */ && vmu_exec_of(c) != 0) {
+        return 0;
+    }
+    return VMU_BLOCKS - vmu_used(c);
+}
+
+int buFindExecFile(int drive, char *fname)
+{
+    struct vmu_card *c = vmu_card(drive);
+    struct vmu_entry *e;
+
+    if (c == 0) {
+        return BUD_ERR_NO_DISK_;
+    }
+    e = vmu_exec_of(c);
+    if (e == 0) {
+        return BUD_ERR_FILE_NOT_FOUND_;
+    }
+    memcpy(fname, e->name, 12);
+    fname[12] = 0;
+    return 0;
+}
+
+int buLoadFileEx(int drive, const char *fname, void *buf, unsigned int first,
+                 unsigned int nblock)
+{
+    struct vmu_card *c = vmu_card(drive);
+    struct vmu_entry *e;
+
+    if (c == 0) {
+        return BUD_ERR_NO_DISK_;
+    }
+    e = vmu_lookup(c, fname);
+    if (e == 0) {
+        vmu_post(drive, 14 /* BUD_OP_LOADFILEEX */, BUD_ERR_FILE_NOT_FOUND_);
+        return BUD_ERR_FILE_NOT_FOUND_;
+    }
+    if (first < e->blocks && nblock > 0) {
+        unsigned int avail = (unsigned int)e->blocks - first;
+
+        if (nblock > avail) {
+            nblock = avail;
+        }
+        memcpy(buf, c->data + (e->first + first) * VMU_BLOCK, nblock * VMU_BLOCK);
+    }
+    vmu_post(drive, 14, 0);
+    return 0;
+}
+
+int buSaveExecFile(int drive, const char *fname, const void *buf, unsigned int nblock,
+                   void *time, unsigned int flag)
+{
+    struct vmu_card *c = vmu_card(drive);
+    struct vmu_entry *e = 0;
+    int i;
+
+    (void)flag;
+    if (c == 0) {
+        return BUD_ERR_NO_DISK_;
+    }
+    if (vmu_used(c) + (int)nblock > VMU_BLOCKS) {
+        vmu_post(drive, 13 /* BUD_OP_SAVEEXECFILE */, BUD_ERR_DISK_FULL_);
+        return BUD_ERR_DISK_FULL_;
+    }
+    if (vmu_lookup(c, fname) != 0) {
+        vmu_post(drive, 13, BUD_ERR_FILE_EXIST_);
+        return BUD_ERR_FILE_EXIST_;
+    }
+    if (vmu_exec_of(c) != 0) {
+        vmu_post(drive, 13, BUD_ERR_EXECFILE_EXIST_);
+        return BUD_ERR_EXECFILE_EXIST_;
+    }
+    vmu_pack(c);
+    for (i = 0; i < VMU_FILES && e == 0; i++) {
+        if (c->files[i].name[0] == 0) {
+            e = &c->files[i];
+        }
+    }
+    if (e == 0) {
+        vmu_post(drive, 13, BUD_ERR_CANNOT_CREATE_);
+        return BUD_ERR_CANNOT_CREATE_;
+    }
+    i = vmu_used(c);
+    memset(e, 0, sizeof *e);
+    strncpy(e->name, fname, 12);
+    e->name[VMU_EXEC_FLAG] = 1;
+    e->blocks = (unsigned short)nblock;
+    e->first = (unsigned short)i;
+    memcpy(c->data + e->first * VMU_BLOCK, buf, nblock * VMU_BLOCK);
+    if (time != 0) {
+        memcpy(e->time, time, 8);
+    }
+    vmu_store(drive);
+    zlog("bu", "save exec", (int)nblock);
+    if (vmu_progress != 0) {
+        vmu_progress(drive, 13, (int)nblock, (int)nblock);
+    }
+    vmu_post(drive, 13, 0);
+    return 0;
+}
+
+int buRewriteExecFile(int drive, const char *fname, const void *buf,
+                      unsigned int first, unsigned int nblock)
+{
+    struct vmu_card *c = vmu_card(drive);
+    struct vmu_entry *e;
+
+    if (c == 0) {
+        return BUD_ERR_NO_DISK_;
+    }
+    e = vmu_lookup(c, fname);
+    if (e == 0) {
+        vmu_post(drive, 20 /* BUD_OP_REWRITEEXECFILE */, BUD_ERR_FILE_NOT_FOUND_);
+        return BUD_ERR_FILE_NOT_FOUND_;
+    }
+    if (e->name[VMU_EXEC_FLAG] == 0 && strncmp(e->name, "SONICADV__VM", 12) != 0) {
+        vmu_post(drive, 20, BUD_ERR_ACCESS_DENIED_);
+        return BUD_ERR_ACCESS_DENIED_;
+    }
+    if (first >= e->blocks || nblock > (unsigned int)e->blocks - first) {
+        vmu_post(drive, 20, BUD_ERR_INVALID_PARAM_);
+        return BUD_ERR_INVALID_PARAM_;
+    }
+    memcpy(c->data + (e->first + first) * VMU_BLOCK, buf, nblock * VMU_BLOCK);
+    vmu_store(drive);
+    vmu_post(drive, 20, 0);
+    return 0;
+}
+
+/* modo de som (mono/estereo, menu de opcoes em modules/advertise/sound_config.c) */
+static int zcfg_sound_mode;
+
+int syCfgSetSoundMode(int mode)
+{
+    zcfg_sound_mode = mode;
+    return 0;
+}
+
+int syCfgGetSoundMode(int *mode)
+{
+    if (mode != 0) {
+        *mode = zcfg_sound_mode;
+    }
     return 0;
 }
 

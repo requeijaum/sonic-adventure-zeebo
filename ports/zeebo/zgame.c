@@ -81,3 +81,13 @@ void zprog_reset(char *data, char *data_end, char *bss, char *bss_end)
 static unsigned char zbank_mem[0x4b800] __attribute__((aligned(32)));
 unsigned char *eggmanrobo_bss_end = zbank_mem;
 unsigned char *e101_r_bss_end = zbank_mem;
+
+/* fim do modulo advertise (card_open so passa para buInit como work, ignorado) */
+char *advertise_module_end = 0;
+
+/* alvo onde main le loader.bin ao sair: zgdfs.c ignora a leitura sobre loader_buffer */
+unsigned char loader_buffer[4];
+
+/* cache de RAM do SH-4 (no-op mesmo no console: RTS na primeira instrucao) */
+void cache_ram_init(void) {}
+void cache_ram_restore(void) {}

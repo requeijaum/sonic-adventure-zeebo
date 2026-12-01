@@ -17,6 +17,7 @@
 
 #include <ninja.h>
 #include "../zblend.h"
+#include "../zstr.h"
 
 static NJS_MATRIX g_stack[16];
 
@@ -67,6 +68,21 @@ int main(void)
     check_flag("blend 7 -> ZERO", zblend_code(7) == 0);
     check_flag("blend 4 fica", zblend_code(4) == 4 && zblend_code(5) == 5);
     check_flag("blend usa 3 bits", zblend_code(14) == 1 && zblend_code(12) == 4);
+
+    /* strncmp/memmove usados pela VMU (zshinobi.c) */
+    check_flag("strncmp VMU igual", zstrncmp("SONICADV_SYS", "SONICADV_SYS", 12) == 0);
+    check_flag("strncmp VMU difere", zstrncmp("SONICADV_SYS", "SONICADV_509", 12) > 0);
+    check_flag("strncmp limite n", zstrncmp("SONICADV_A", "SONICADV_B", 9) == 0);
+    check_flag("strncmp nul curto", zstrncmp("AB", "ABC", 12) < 0 && zstrncmp("AB", "AB", 12) == 0);
+    {
+        char buf[32];
+        memcpy(buf, "0123456789abcdef", 17);
+        zmemmove(buf + 4, buf, 12);
+        check_flag("memmove sobreposto frente", memcmp(buf, "01230123456789ab", 16) == 0);
+        memcpy(buf, "0123456789abcdef", 17);
+        zmemmove(buf, buf + 4, 12);
+        check_flag("memmove sobreposto tras", memcmp(buf, "456789abcdefcdef", 16) == 0);
+    }
 
     /* identidade */
     njUnitMatrix(NULL);

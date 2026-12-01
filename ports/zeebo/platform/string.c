@@ -2,6 +2,7 @@
  * linker pedir). Byte a byte, sem alinhamento esperto: suficiente para
  * sombras de matriz e caches pequenos do motor. */
 #include "glshim/string.h"
+#include "../zstr.h"
 
 /* palavras quando os dois ponteiros estao alinhados em 4 (matrizes, vetores e quase todo o
  * resto que o jogo copia): o byte a byte custava ~5 instrucoes por byte, ou 320 por matriz
@@ -61,6 +62,16 @@ void *memcpy(void *d, const void *s, unsigned int n)
     while (n--)
         *to++ = *from++;
     return d;
+}
+
+void *memmove(void *d, const void *s, unsigned int n)
+{
+    return zmemmove(d, s, n);
+}
+
+int strncmp(const char *a, const char *b, unsigned int n)
+{
+    return zstrncmp(a, b, n);
 }
 
 /* o resto do que o jogo e o SDK de runtime pedem da libc de string */

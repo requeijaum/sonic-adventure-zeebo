@@ -154,6 +154,35 @@ OBJS += $(DC_OBJ) $(OUT)/obj/src/sound/stream_z.o $(OUT)/obj/zninjasys.o $(OUT)/
 PROGRAMS := advertise summary
 PROGRAM_KEEP_advertise := advertise_entries
 PROGRAM_KEEP_summary := summary_entries
+# b_robo define sua terra como e101_r_land, mas 1st_read (world_lands) a importa como eggmanrobo_land
+PROGRAM_REDEF_b_robo := --redefine-sym=e101_r_land=eggmanrobo_land
+PROGRAM_KEEP_b_robo := eggmanrobo_land
+# Simbolos exportados entre overlays (al_garden*/al_race -> al_main, adv*/ev* -> tikal_prog/adv00/chefes/s_mot)
+PROGRAM_KEEP_al_main := alife_ball_object alife_begg_egg_object alife_chao_alloc alife_chao_create_garden \
+    alife_chao_show alife_create alife_egg_object alife_face_init alife_face_look alife_face_set_eyes \
+    alife_face_set_mouth alife_face_step alife_find_sides alife_gold_egg_object alife_icon_clear \
+    alife_motion_init alife_motion_step alife_pal_egg_object alife_save alife_save_pos alife_set_home \
+    alife_shape_blend alife_shape_init alife_shape_set_parts alife_shape_set_wins alife_terrain_init \
+    alife_turn_to_target cam_colli_step card_drive_object card_drives_end card_drives_refresh \
+    card_drives_start card_drives_take_changes card_menu_drives card_panel_object card_read_chao \
+    card_write_chao chao_collisions chao_name_draw_at dat_0ca4ec58 dat_0ca4f790 dat_0ca50678 \
+    fun_0c9002ac fun_0c90d634 garden_camera_step garden_camera_still garden_cliff_init \
+    garden_flower_step garden_fly_init garden_ground_init garden_road_init garden_tree_init \
+    garden_water_init vms_init warp_egg_carrier_init warp_egg_init warp_mystic_ruins_init \
+    warp_station_square_init
+PROGRAM_KEEP_tikal_prog := dat_0cb2d478 tikal_object tikal_player_step tikal_walk_action
+PROGRAM_KEEP_adv00 := dat_0cabaec8 dat_0cabf974 dat_0cac6330 dat_0cac8a7c dat_0cacc504 dat_0cad0ffc \
+    dat_0cad4494 dat_0cad7e9c dat_0cadb7dc dat_0cae0360 dat_0cae3e38 dat_0cae679c dat_0cae9ee0 \
+    dat_0caee8e4 dat_0caf12b8 dat_0caf3924 dat_0caf6850 dat_0cb0b2c8 dat_0cb0c214 dat_0cb0d3a0 \
+    dat_0cb10e24 dat_0cb13c58 dat_0cb179bc dat_0cb18618 dat_0cb1eb50 dat_0cb218c8 dat_0cb25a4c \
+    dat_0cb27d34 dat_0cb29110 parked_car_object
+PROGRAM_KEEP_s_mot := dat_0cc45d60 sonic_clear_motion
+PROGRAM_KEEP_b_chaos0 := chaos0_event_action chaos0_event_form chaos0_event_melt
+PROGRAM_KEEP_b_chaos2 := chaos2_event_action chaos2_event_form chaos2_event_melt
+PROGRAM_KEEP_b_chaos6 := chaos6_event_form chaos6_event_melt
+PROGRAM_KEEP_b_chaos7 := chaos7_event_mode_1 chaos7_event_mode_13 chaos7_event_mode_14 chaos7_event_mode_2 chaos7_event_ray
+PROGRAM_KEEP_b_egm3 := egg_viper_event_create egg_viper_event_fly egg_viper_event_hush egg_viper_event_kill \
+    egg_viper_event_open egg_viper_event_shut egg_viper_event_talk
 # Arquivos de movimento são dados com ponteiros absolutos do DC. Integre-os
 # como overlays ARM relocáveis: ler o PRS cru em zdc_ram não define os símbolos
 # importados pelo 1ST_READ (sonic_clear_action ficava zerado após Chaos 0).
@@ -194,14 +223,18 @@ OVL_GROUPS := modulo=$(subst $(space),$(comma),$(OVL_MODULE)) field=$(subst $(sp
 $(foreach e,$(EVENTS),$(eval PROGRAM_KEEP_$(e) := $(e)_head))
 program_c = $(shell awk '!/^[#]/ && NF {print $$1}' $(UPSTREAM)/config/$(1)/splits.txt | grep '\.c$$' | grep -v '^gen/' | sort -u) \
             $(if $(wildcard $(UPSTREAM)/config/$(1)/data.txt),build/gen/$(1)/content.c)
+CORE_OBJS := $(OBJS)
+$(OUT)/uu.txt: $(CORE_OBJS)
+	@$(NM) -u $(CORE_OBJS) 2>/dev/null | awk '{print $$NF}' | sort -u > $@
 define program_rules
 $(1)_OBJ := $$(patsubst %.c,$(OUT)/obj/prog/$(1)/%.o,$$(call program_c,$(1)))
 $(OUT)/obj/prog/$(1)/%.o: $(UPSTREAM)/%.c
 	@mkdir -p $$(@D)
 	@$$(CC) $$(CFLAGS) -c -o $$@ $$< 2>$$(@:.o=.err) || { echo "FALHOU $(1): $$*.c"; rm -f $$@; exit 1; }
-$(OUT)/program-$(1).o: $$($(1)_OBJ) tools/program.ld
+$(OUT)/program-$(1).o: $$($(1)_OBJ) tools/program.ld | $(OUT)/uu.txt
 	@sed s/@P@/$(1)/g tools/program.ld > $(OUT)/program-$(1).ld
 	@$$(LD) -r -d -T $(OUT)/program-$(1).ld -o $(OUT)/program-$(1).r $$(filter %.o,$$^)
+	@if [ -n "$$(PROGRAM_REDEF_$(1))" ]; then arm-none-eabi-objcopy $$(PROGRAM_REDEF_$(1)) $(OUT)/program-$(1).r; fi
 	@{ printf '%s\n' $$(PROGRAM_KEEP_$(1)); \
 	   arm-none-eabi-nm -g --defined-only $(OUT)/program-$(1).r | \
 	       awk '{print $$$$3}' | grep -Fxf $(OUT)/uu.txt; true; } > $(OUT)/program-$(1).keep
@@ -441,7 +474,7 @@ link:
 	 $(LD) -r -o $(OUT)/game.o $$(ls $(OBJS) 2>/dev/null) && \
 	 echo "game.o: $$(ls $(OBJS) 2>/dev/null | wc -l) de $(words $(OBJS)) objetos"
 	@LG=$$($(CC) -mcpu=arm1136j-s -mfloat-abi=soft -print-libgcc-file-name); \
-	 $(LD) -r -o $(OUT)/full.o $(OUT)/game.o $$LG && echo "full.o: game.o + libgcc"
+	 $(LD) -r --defsym=draw_palettes=draw_colors --defsym=big_kaeru_object=frog_object -o $(OUT)/full.o $(OUT)/game.o $$LG && echo "full.o: game.o + libgcc"
 	@for o in $(OBJS); do [ -f $$o ] || echo $${o#$(OUT)/obj/}; done > $(OUT)/falhas.txt; cat $(OUT)/falhas.txt
 
 indef:
