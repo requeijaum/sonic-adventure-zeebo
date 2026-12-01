@@ -143,30 +143,23 @@ static unsigned char pvr_clamp8(int v)
     return v < 0 ? 0 : (v > 255 ? 255 : (unsigned char)v);
 }
 
-/* Offset do nivel-base de texturas twiddled+mipmap. Os mips ficam do menor
- * para o maior; para 0x02 a tabela conta texels de 16 bits e exclui os dois
- * ultimos; 0x12 e o layout alternativo sem esse corte. */
-static int pvr_mip_base_offset(unsigned int type, unsigned int w,
-                               unsigned int h, int *offset)
+/* Offset em bytes do nivel `mw x mw` numa textura twiddled+mipmap (0x02 ou 0x12).
+ * Os mips ficam do menor (1x1) para o maior (w x w), precedidos por 2 bytes (0x02) ou
+ * 6 bytes (0x12) de preenchimento. */
+static int pvr_twiddled_mip_offset(unsigned int type, unsigned int mw, int *offset)
 {
-    static const unsigned int other_mip_point[11] = {
-        3, 4, 8, 24, 88, 344, 1368, 5464, 21848, 87384, 349528
-    };
-    unsigned int level = 0;
+    unsigned int s;
+    int off;
 
-    if (!offset || w != h || w < 8 || (w & (w - 1)) != 0)
+    if (!offset || mw == 0 || (mw & (mw - 1)) != 0)
         return -1;
-    while ((1u << level) < w && level < 10)
-        level++;
-    if ((1u << level) != w)
+    if (type != 0x02 && type != 0x12)
         return -1;
-
-    if (type == 0x02 || type == 0x12) {
-        *offset = (int)((other_mip_point[level] -
-                         (type == 0x12 ? 0 : 2)) * 2);
-        return 0;
-    }
-    return -1;
+    off = (type == 0x12) ? 6 : 2;
+    for (s = 1; s < mw; s <<= 1)
+        off += (int)(s * s * 2u);
+    *offset = off;
+    return 0;
 }
 
 /* Numero de entradas do codebook VQ (8 bytes cada): 256 no VQ normal; no
@@ -194,22 +187,22 @@ static int pvr_vq_codebook_entries(unsigned int type, unsigned int w)
     return -1;
 }
 
-/* Bytes da cadeia de mips (niveis menores) antes do nivel-base, apos o
- * codebook. Independente do tamanho do codebook. */
-static int pvr_vq_mip_bytes(unsigned int w, int *out)
+/* Deslocamento em bytes apos o codebook do nivel `mw x mw` numa textura VQ+mipmap:
+ * 1 byte para o 1x1, seguido por (s/2)*(s/2) bytes para cada nivel s >= 2. */
+static int pvr_vq_mip_offset(unsigned int mw, int *out)
 {
-    static const unsigned int vq_mip_point[11] = {
-        2048, 2049, 2050, 2054, 2070, 2134, 2390, 3414, 7510, 23894, 89430
-    };
-    unsigned int level = 0;
+    unsigned int s;
+    int off = 1;
 
-    if (!out || w < 8 || (w & (w - 1)) != 0)
+    if (!out || mw == 0 || (mw & (mw - 1)) != 0)
         return -1;
-    while ((1u << level) < w && level < 10)
-        level++;
-    if ((1u << level) != w)
-        return -1;
-    *out = (int)(vq_mip_point[level] - 2048);
+    if (mw == 1) {
+        *out = 0;
+        return 0;
+    }
+    for (s = 2; s < mw; s <<= 1)
+        off += (int)((s / 2u) * (s / 2u));
+    *out = off;
     return 0;
 }
 
@@ -228,12 +221,36 @@ static void pvr_yuv_to_rgba(unsigned int y, unsigned int u, unsigned int v,
     out[3] = 255;
 }
 
-int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
-                        int data_len, unsigned char *dst, int dst_cap)
+int pvr_mip_count(const PvrTexture *t)
 {
-    unsigned int w, h, n, p;
+    unsigned int w, h, type, levels = 1;
+
+    if (!t || t->pixel_format > 3)
+        return 0;
+    w = t->width;
+    h = t->height;
+    if (w == 0 || w > 4096u || h == 0 || h > 4096u)
+        return 0;
+    type = t->data_format;
+    if (type == 0x02 || type == 0x12 || type == 0x04 || type == 0x11) {
+        if (w != h || (w & (w - 1)) != 0)
+            return 0;
+        if ((type == 0x04 || type == 0x11) && w < 2)
+            return 0;
+        while ((1u << (levels - 1u)) < w)
+            levels++;
+        return (int)levels;
+    }
+    return 1;
+}
+
+int pvr_decode_mip_rgba8888(const PvrTexture *t, unsigned int level,
+                            const unsigned char *data, int data_len,
+                            unsigned char *dst, int dst_cap)
+{
+    unsigned int bw0, bh0, w, h, n, p;
     unsigned int type;
-    int twiddled, rect, vq;
+    int twiddled, rect, vq, has_mips;
     int mip_base = 0;
 
     if (!t || !data || !dst || data_len <= 0 || dst_cap <= 0)
@@ -241,29 +258,37 @@ int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
     if (t->pixel_format > 3)
         return -1; /* bumpmap nao suportado */
 
-    w = t->width;
-    h = t->height;
+    bw0 = t->width;
+    bh0 = t->height;
     /* The supported dimension bound makes all texel/byte products fit int. */
-    if (w == 0 || w > 4096u || h == 0 || h > 4096u)
-        return -1;
-    n = w * h;
-    if (n > (unsigned int)dst_cap / 4u)
+    if (bw0 == 0 || bw0 > 4096u || bh0 == 0 || bh0 > 4096u)
         return -1;
 
     type = t->data_format;
     twiddled = (type == 0x01 || type == 0x02 || type == 0x12);
     rect = (type == 0x09);
     vq = (type == 0x03 || type == 0x04 || type == 0x10 || type == 0x11);
+    has_mips = (type == 0x02 || type == 0x12 || type == 0x04 || type == 0x11);
 
-    if ((twiddled || vq) && ((w & (w - 1)) || (h & (h - 1))))
+    if ((twiddled || vq) && ((bw0 & (bw0 - 1)) || (bh0 & (bh0 - 1))))
         return -1;
-    if (vq && (w < 2 || h < 2))
+    if (vq && (bw0 < 2 || bh0 < 2))
         return -1;
-    if ((type == 0x04 || type == 0x11) && w != h)
+    if (has_mips && bw0 != bh0)
+        return -1;
+    if (level > 0 && !has_mips)
+        return -1;
+    if (level >= 16 || (bw0 >> level) == 0)
+        return -1;
+
+    w = bw0 >> level;
+    h = bh0 >> level;
+    n = w * h;
+    if (n > (unsigned int)dst_cap / 4u)
         return -1;
 
     if ((type == 0x02 || type == 0x12) &&
-        pvr_mip_base_offset(type, w, h, &mip_base) != 0)
+        pvr_twiddled_mip_offset(type, w, &mip_base) != 0)
         return -1;
 
     if (t->pixel_format == 3) { /* YUV422 */
@@ -281,47 +306,70 @@ int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
     }
 
     if (vq) {
-        /* VQ: codebook (entradas de 8 bytes) + 1 byte/bloco (w/2 x h/2).
-         * Com mipmap, a cadeia de mips fica entre o codebook e o nivel-base. */
-        unsigned int bw = w / 2, bh = h / 2, blocks = bw * bh;
-        int entries = pvr_vq_codebook_entries(type, w);
+        /* VQ: codebook (entradas de 8 bytes, dimensionado pela largura base bw0) +
+         * 1 byte/bloco (w/2 x h/2). Com mipmap, a cadeia fica entre o codebook e a base. */
+        int entries = pvr_vq_codebook_entries(type, bw0);
         int indices_offset;
         if (entries < 0)
             return -1;
         indices_offset = entries * 8;
         if (type == 0x04 || type == 0x11) {
             int mip_bytes;
-            if (pvr_vq_mip_bytes(w, &mip_bytes) != 0)
+            if (pvr_vq_mip_offset(w, &mip_bytes) != 0)
                 return -1;
             indices_offset += mip_bytes;
         }
-        if (data_len < indices_offset ||
-            blocks > (unsigned int)(data_len - indices_offset))
-            return -1;
-        /* Validate the entire index plane before dereferencing any codeword. */
-        for (p = 0; p < blocks; p++)
-            if (data[indices_offset + p] >= (unsigned int)entries)
+        if (w == 1) {
+            /* Nivel 1x1 VQ: 1 indice na tabela de codewords; media dos 4 texels do bloco 2x2 */
+            unsigned int idx, k;
+            const unsigned char *cb;
+            unsigned char c[4][4];
+            if (data_len < indices_offset + 1)
                 return -1;
-        for (p = 0; p < blocks; p++) {
-            unsigned int idx = data[indices_offset + p];
-            const unsigned char *cb = data + idx * 8;
-            unsigned int t0 = (unsigned int)cb[0] | ((unsigned int)cb[1] << 8);
-            unsigned int t1 = (unsigned int)cb[2] | ((unsigned int)cb[3] << 8);
-            unsigned int t2 = (unsigned int)cb[4] | ((unsigned int)cb[5] << 8);
-            unsigned int t3 = (unsigned int)cb[6] | ((unsigned int)cb[7] << 8);
-            unsigned int lin = pvr_untwiddle_index(bw, bh, p);
-            unsigned int base = (lin % bw) * 2 + ((lin / bw) * 2) * w;
-            if (pvr_expand(t->pixel_format, t0, dst + (base * 4)) != 0)
+            idx = data[indices_offset];
+            if (idx >= (unsigned int)entries)
                 return -1;
-            if (pvr_expand(t->pixel_format, t2, dst + ((base + 1) * 4)) != 0)
-                return -1;
-            if (pvr_expand(t->pixel_format, t1, dst + ((base + w) * 4)) != 0)
-                return -1;
-            if (pvr_expand(t->pixel_format, t3,
-                           dst + ((base + w + 1) * 4)) != 0)
-                return -1;
+            cb = data + idx * 8;
+            for (k = 0; k < 4; k++) {
+                unsigned int tk = (unsigned int)cb[k * 2] | ((unsigned int)cb[k * 2 + 1] << 8);
+                if (pvr_expand(t->pixel_format, tk, c[k]) != 0)
+                    return -1;
+            }
+            for (k = 0; k < 4; k++) {
+                dst[k] = (unsigned char)(((unsigned int)c[0][k] + c[1][k] + c[2][k] + c[3][k] + 2u) >> 2);
+            }
+            return 4;
         }
-        return (int)(n * 4);
+        {
+            unsigned int bw = w / 2, bh = h / 2, blocks = bw * bh;
+            if (data_len < indices_offset ||
+                blocks > (unsigned int)(data_len - indices_offset))
+                return -1;
+            /* Validate the entire index plane before dereferencing any codeword. */
+            for (p = 0; p < blocks; p++)
+                if (data[indices_offset + p] >= (unsigned int)entries)
+                    return -1;
+            for (p = 0; p < blocks; p++) {
+                unsigned int idx = data[indices_offset + p];
+                const unsigned char *cb = data + idx * 8;
+                unsigned int t0 = (unsigned int)cb[0] | ((unsigned int)cb[1] << 8);
+                unsigned int t1 = (unsigned int)cb[2] | ((unsigned int)cb[3] << 8);
+                unsigned int t2 = (unsigned int)cb[4] | ((unsigned int)cb[5] << 8);
+                unsigned int t3 = (unsigned int)cb[6] | ((unsigned int)cb[7] << 8);
+                unsigned int lin = pvr_untwiddle_index(bw, bh, p);
+                unsigned int base = (lin % bw) * 2 + ((lin / bw) * 2) * w;
+                if (pvr_expand(t->pixel_format, t0, dst + (base * 4)) != 0)
+                    return -1;
+                if (pvr_expand(t->pixel_format, t2, dst + ((base + 1) * 4)) != 0)
+                    return -1;
+                if (pvr_expand(t->pixel_format, t1, dst + ((base + w) * 4)) != 0)
+                    return -1;
+                if (pvr_expand(t->pixel_format, t3,
+                               dst + ((base + w + 1) * 4)) != 0)
+                    return -1;
+            }
+            return (int)(n * 4);
+        }
     }
 
     if (!rect && !twiddled)
@@ -339,4 +387,10 @@ int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
             return -1;
     }
     return (int)(n * 4);
+}
+
+int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
+                        int data_len, unsigned char *dst, int dst_cap)
+{
+    return pvr_decode_mip_rgba8888(t, 0, data, data_len, dst, dst_cap);
 }

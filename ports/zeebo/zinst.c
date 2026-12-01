@@ -187,12 +187,28 @@ void zinst_mode(int mode, unsigned frames, int movie_request_now)
 
 #define TEX_SLOTS 2048
 
-static unsigned short tex_w[TEX_SLOTS], tex_h[TEX_SLOTS];
+static unsigned int tex_px[TEX_SLOTS];
 static int tx_live, tx_peak_kb;
-static unsigned tx_live_px;                 /* soma de w*h das vivas */
+static unsigned tx_live_px;                 /* soma dos texels (incluindo mips) das vivas */
 static unsigned tx_up, tx_up_ms_total, tx_fail, tx_free, tx_part, tx_reload;
 static unsigned tx_fmt[8], tx_dfmt[16];
 static int tx_fail_last;
+
+static unsigned tex_total_px(unsigned type, int w, int h)
+{
+    unsigned dfmt = (type >> 8) & 0xffu;
+    unsigned px = (unsigned)w * (unsigned)h;
+
+    if ((dfmt == 0x02u || dfmt == 0x04u || dfmt == 0x11u || dfmt == 0x12u) &&
+        w == h && w > 1 && (w & (w - 1)) == 0) {
+        int mw = w >> 1;
+        while (mw >= 1) {
+            px += (unsigned)mw * (unsigned)mw;
+            mw >>= 1;
+        }
+    }
+    return px;
+}
 
 /* uma textura subiu (ok) ou falhou; type = formato | modo << 8; ms = tempo de decodificar e subir */
 void zinst_tex_upload(int ok, unsigned type, int w, int h, int index, unsigned ms, int reload)
@@ -208,13 +224,14 @@ void zinst_tex_upload(int ok, unsigned type, int w, int h, int index, unsigned m
     tx_fmt[type & 7u]++;
     tx_dfmt[(type >> 8) & 15u]++;
     if (index >= 0 && index < TEX_SLOTS) {
-        if (tex_w[index] != 0) { /* o índice foi reaproveitado sem passar por zinst_tex_free */
-            tx_live_px -= (unsigned)tex_w[index] * tex_h[index];
+        unsigned px = tex_total_px(type, w, h);
+
+        if (tex_px[index] != 0) { /* o índice foi reaproveitado sem passar por zinst_tex_free */
+            tx_live_px -= tex_px[index];
             tx_live--;
         }
-        tex_w[index] = (unsigned short)w;
-        tex_h[index] = (unsigned short)h;
-        tx_live_px += (unsigned)w * (unsigned)h;
+        tex_px[index] = px;
+        tx_live_px += px;
         tx_live++;
         if ((int)(tx_live_px >> 8) > tx_peak_kb) {
             tx_peak_kb = (int)(tx_live_px >> 8); /* KB de RGBA8888: px * 4 / 1024 */
@@ -225,10 +242,10 @@ void zinst_tex_upload(int ok, unsigned type, int w, int h, int index, unsigned m
 void zinst_tex_free(int index)
 {
     tx_free++;
-    if (index >= 0 && index < TEX_SLOTS && tex_w[index] != 0) {
-        tx_live_px -= (unsigned)tex_w[index] * tex_h[index];
+    if (index >= 0 && index < TEX_SLOTS && tex_px[index] != 0) {
+        tx_live_px -= tex_px[index];
         tx_live--;
-        tex_w[index] = tex_h[index] = 0;
+        tex_px[index] = 0;
     }
 }
 

@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include <ninja.h>
+#include "../assets/pvr.h"
 #include "../zblend.h"
 #include "../zstr.h"
 
@@ -82,6 +83,70 @@ int main(void)
         memcpy(buf, "0123456789abcdef", 17);
         zmemmove(buf, buf + 4, 12);
         check_flag("memmove sobreposto tras", memcmp(buf, "456789abcdefcdef", 16) == 0);
+    }
+
+    /* mips nativos de PVR (0x02 twiddled+mipmap e 0x04 VQ+mipmap): 8x8 -> 4 niveis */
+    {
+        PvrTexture t = {1 /* RGB565 */, 0x02, 8, 8, 0, 0};
+        unsigned char raw[2 + (1 + 4 + 16 + 64) * 2];
+        unsigned char rgba[8 * 8 * 4];
+        static const unsigned short cols[4] = {0xf800u, 0x07e0u, 0x001fu, 0xffe0u}; /* base, 4x4, 2x2, 1x1 */
+        static const int offs[4] = {2 + (1 + 4 + 16) * 2, 2 + (1 + 4) * 2, 2 + 1 * 2, 2};
+        static const int cnts[4] = {64, 16, 4, 1};
+        int lv, k;
+
+        memset(raw, 0, sizeof raw);
+        for (lv = 0; lv < 4; lv++) {
+            for (k = 0; k < cnts[lv]; k++) {
+                raw[offs[lv] + k * 2] = (unsigned char)(cols[lv] & 0xffu);
+                raw[offs[lv] + k * 2 + 1] = (unsigned char)(cols[lv] >> 8);
+            }
+        }
+        check_flag("pvr mip count 8x8 twiddled", pvr_mip_count(&t) == 4);
+        check_flag("pvr mip lv0 vermelho",
+                   pvr_decode_mip_rgba8888(&t, 0, raw, (int)sizeof raw, rgba, (int)sizeof rgba) == 256 &&
+                       rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0);
+        check_flag("pvr mip lv1 verde",
+                   pvr_decode_mip_rgba8888(&t, 1, raw, (int)sizeof raw, rgba, (int)sizeof rgba) == 64 &&
+                       rgba[0] == 0 && rgba[1] == 255 && rgba[2] == 0);
+        check_flag("pvr mip lv2 azul",
+                   pvr_decode_mip_rgba8888(&t, 2, raw, (int)sizeof raw, rgba, (int)sizeof rgba) == 16 &&
+                       rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 255);
+        check_flag("pvr mip lv3 amarelo (1x1)",
+                   pvr_decode_mip_rgba8888(&t, 3, raw, (int)sizeof raw, rgba, (int)sizeof rgba) == 4 &&
+                       rgba[0] == 255 && rgba[1] == 255 && rgba[2] == 0);
+    }
+    {
+        PvrTexture tv = {1 /* RGB565 */, 0x04, 8, 8, 0, 0};
+        unsigned char vq[2048 + 1 + 1 + 4 + 16];
+        unsigned char rgba[8 * 8 * 4];
+        static const unsigned short cols[4] = {0xf800u, 0x07e0u, 0x001fu, 0xf81fu};
+        int lv, k;
+
+        memset(vq, 0, sizeof vq);
+        for (lv = 0; lv < 4; lv++) {
+            for (k = 0; k < 4; k++) {
+                vq[lv * 8 + k * 2] = (unsigned char)(cols[lv] & 0xffu);
+                vq[lv * 8 + k * 2 + 1] = (unsigned char)(cols[lv] >> 8);
+            }
+        }
+        vq[2048] = 3; /* 1x1 = magenta */
+        vq[2049] = 2; /* 2x2 = azul */
+        for (k = 0; k < 4; k++) vq[2050 + k] = 1;  /* 4x4 = verde */
+        for (k = 0; k < 16; k++) vq[2054 + k] = 0; /* 8x8 = vermelho */
+        check_flag("pvr mip count 8x8 VQ", pvr_mip_count(&tv) == 4);
+        check_flag("pvr VQ mip lv0 vermelho",
+                   pvr_decode_mip_rgba8888(&tv, 0, vq, (int)sizeof vq, rgba, (int)sizeof rgba) == 256 &&
+                       rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0);
+        check_flag("pvr VQ mip lv1 verde",
+                   pvr_decode_mip_rgba8888(&tv, 1, vq, (int)sizeof vq, rgba, (int)sizeof rgba) == 64 &&
+                       rgba[0] == 0 && rgba[1] == 255 && rgba[2] == 0);
+        check_flag("pvr VQ mip lv2 azul",
+                   pvr_decode_mip_rgba8888(&tv, 2, vq, (int)sizeof vq, rgba, (int)sizeof rgba) == 16 &&
+                       rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 255);
+        check_flag("pvr VQ mip lv3 magenta (1x1)",
+                   pvr_decode_mip_rgba8888(&tv, 3, vq, (int)sizeof vq, rgba, (int)sizeof rgba) == 4 &&
+                       rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 255);
     }
 
     /* identidade */

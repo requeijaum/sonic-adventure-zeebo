@@ -43,6 +43,8 @@ void zstrip_no_texture(void);
 /* texturas do jogo: zstrip_tex_new devolve o índice global (ou -1);
  * zstrip_tex_select(-1) volta à textura de teste */
 int zstrip_tex_new(int w, int h, const void *rgba);
+int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips);
+void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba);
 void zstrip_tex_select(int index);
 void zstrip_tex_free(int index);
 void zstrip_tex_release_all(void);

@@ -36,4 +36,14 @@ unsigned int pvr_untwiddle_index(unsigned int w, unsigned int h, unsigned int p)
 int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
                         int data_len, unsigned char *dst, int dst_cap);
 
+/* Numero de niveis disponiveis na textura (1 sem cadeia; L+1 para 0x02/0x12/0x04/0x11
+ * quadradas potencia de dois, do nivel-base w x w ate 1 x 1; 0 se invalida). */
+int pvr_mip_count(const PvrTexture *t);
+
+/* Decodifica o nivel `level` (0 = base w x h, 1 = w/2 x h/2, ..., ate 1 x 1) para RGBA8888.
+ * Retorna (mw * mh * 4) ou <0 em erro. */
+int pvr_decode_mip_rgba8888(const PvrTexture *t, unsigned int level,
+                            const unsigned char *data, int data_len,
+                            unsigned char *dst, int dst_cap);
+
 #endif /* SA1_PVR_H */

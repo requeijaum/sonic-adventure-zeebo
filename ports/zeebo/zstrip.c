@@ -53,6 +53,7 @@ static GLuint texture; /* definida na cena; usada pelo estado do strip */
 #define ZTEX_MOST 2048 /* Station Square sozinha passa de 512 vivas (o PC segura 918) */
 static GLuint tex_names[ZTEX_MOST];
 static unsigned char tex_opq[ZTEX_MOST]; /* 1: todo texel com alfa 255; 2: so 0 e 255 (recorte) */
+static unsigned char tex_fmt16[ZTEX_MOST]; /* 0: RGBA8888; 1: 565; 2: 5551; 3: 4444 (mesmo formato em todos os mips) */
 static int tex_count;
 static GLuint tex_current;
 static int movie_index = -1; /* textura dos filmes (zstrip_movie_upload) */
@@ -1250,24 +1251,32 @@ void zstrip_use_texture(void)
  * 5551, o resto 4444 (cada canal de 4 ou 5 bits expandido por replicacao volta ao valor
  * original com o deslocamento). Devolve 0 quando nao converteu (flag desligada ou sem
  * memoria) e o chamador envia RGBA8888. */
-static int tex16_upload(int w, int h, const unsigned char *p)
+/* Sobe um nivel de textura em 16 bpp quando Z_TEX16=1.
+ * Em OpenGL ES 1.0 todos os niveis de mipmap da mesma textura precisam ter o MESMO
+ * internalformat e type (spec 3.7.10, Texture Completeness): fmt_in=0 escolhe pelo
+ * nivel 0 e devolve 1(565)/2(5551)/3(4444); nos niveis >=1 fmt_in fixa a escolha. */
+static int tex16_upload(int level, int w, int h, const unsigned char *p, int fmt_in)
 {
-    int n = w * h, i, opaque = 1, binary = 1;
+    int n = w * h, i, fmt = fmt_in;
     unsigned short *o;
 
-    if (!Z_TEX16) {
+    if (!Z_TEX16 && fmt == 0) {
         return 0;
     }
-    for (i = 0; i < n; i++) {
-        unsigned char a = p[i * 4 + 3];
+    if (fmt == 0) {
+        int opaque = 1, binary = 1;
+        for (i = 0; i < n; i++) {
+            unsigned char a = p[i * 4 + 3];
 
-        if (a != 255) {
-            opaque = 0;
-            if (a != 0) {
-                binary = 0;
-                break;
+            if (a != 255) {
+                opaque = 0;
+                if (a != 0) {
+                    binary = 0;
+                    break;
+                }
             }
         }
+        fmt = opaque ? 1 : (binary ? 2 : 3);
     }
     o = (unsigned short *)MALLOC((uint32)n * 2);
     if (o == 0) {
@@ -1276,9 +1285,9 @@ static int tex16_upload(int w, int h, const unsigned char *p)
     for (i = 0; i < n; i++) {
         unsigned r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2], a = p[i * 4 + 3];
 
-        if (opaque) {
+        if (fmt == 1) {
             o[i] = (unsigned short)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-        } else if (binary) {
+        } else if (fmt == 2) {
             o[i] = (unsigned short)(((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) |
                                     (a >> 7));
         } else {
@@ -1286,23 +1295,25 @@ static int tex16_upload(int w, int h, const unsigned char *p)
                                     (a >> 4));
         }
     }
-    if (opaque) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, o);
-    } else if (binary) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, o);
+    if (fmt == 1) {
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, o);
+    } else if (fmt == 2) {
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, o);
     } else {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, o);
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, o);
     }
     FREE(o);
-    zs_tex16++;
-    return 1;
+    if (level == 0) {
+        zs_tex16++;
+    }
+    return fmt;
 }
 
-int zstrip_tex_new(int w, int h, const void *rgba)
+int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips)
 {
     opaque_flush();
     GLuint name = 0;
-    int slot;
+    int slot, fmt16;
 
     if (w <= 0 || h <= 0) {
         return -1;
@@ -1318,14 +1329,18 @@ int zstrip_tex_new(int w, int h, const void *rgba)
     gl_bind_raw(name);
     /* x e nao i: no Zeebo real AEEIID_GLES11 e NULL (dump do Pedro, 25/11/2026) e o wrapper do
      * SDK deixa glTexParameteri/glTexEnvi (macro GL11_FUNC_*) sem efeito; as versoes x tem
-     * caminho ES 1.0. O enum vai direto no parametro, como o zeebx e o Android 1.x esperam. */
-    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+     * caminho ES 1.0. Com cadeia de mips usa GL_LINEAR_MIPMAP_NEAREST (Dev Guide 0.97 7.1.3:
+     * trilinear nao tem suporte em hardware e derruba o desempenho). */
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                    has_mips ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
     glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    if (!tex16_upload(w, h, (const unsigned char *)rgba)) {
+    fmt16 = tex16_upload(0, w, h, (const unsigned char *)rgba, 0);
+    if (!fmt16) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, rgba);
     }
     tex_names[slot] = name;
+    tex_fmt16[slot] = (unsigned char)fmt16;
     {
         const unsigned *px = (const unsigned *)rgba;
         int n = w * h, i;
@@ -1354,6 +1369,26 @@ int zstrip_tex_new(int w, int h, const void *rgba)
         tex_count++;
     }
     return slot;
+}
+
+int zstrip_tex_new(int w, int h, const void *rgba)
+{
+    return zstrip_tex_new_mips(w, h, rgba, 0);
+}
+
+void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba)
+{
+    int fmt16;
+
+    if (index < 0 || index >= tex_count || tex_names[index] == 0 || level <= 0 || w <= 0 || h <= 0) {
+        return;
+    }
+    gl_bind_raw(tex_names[index]);
+    fmt16 = tex_fmt16[index];
+    if (!fmt16 || !tex16_upload(level, w, h, (const unsigned char *)rgba, fmt16)) {
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, rgba);
+    }
 }
 
 /* a textura index nao tem texel com alfa: um material com USE_ALPHA e mistura alfa/1-alfa
@@ -1447,6 +1482,7 @@ void zstrip_tex_release_all(void)
         for (i = 0; i < tex_count; i++) {
             tex_names[i] = 0;
             tex_opq[i] = 0;
+            tex_fmt16[i] = 0;
         }
     }
     tex_count = 0;

@@ -116,6 +116,28 @@ static void alpha_bleed(unsigned char *p, int w, int h)
     FREE(ok);
 }
 
+/* Fallback in-place de filtro de caixa 2x2 caso um nivel menor da cadeia falhe ao decodificar:
+ * garante que uma textura criada com GL_LINEAR_MIPMAP_NEAREST receba todos os niveis ate 1x1
+ * (textura incompleta fica branca no OpenGL ES 1.0). */
+static void box_downsample_2x2(unsigned char *rgba, int mw, int mh)
+{
+    int x, y, c, pw = mw * 2;
+
+    for (y = 0; y < mh; y++) {
+        for (x = 0; x < mw; x++) {
+            const unsigned char *p00 = rgba + ((y * 2) * pw + (x * 2)) * 4;
+            const unsigned char *p10 = p00 + 4;
+            const unsigned char *p01 = p00 + pw * 4;
+            const unsigned char *p11 = p01 + 4;
+            unsigned char *dst = rgba + (y * mw + x) * 4;
+
+            for (c = 0; c < 4; c++) {
+                dst[c] = (unsigned char)(((unsigned int)p00[c] + p10[c] + p01[c] + p11[c] + 2u) >> 2);
+            }
+        }
+    }
+}
+
 /* decodifica len bytes de pixels e sobe a textura ao GL. quiet: falha sem log
  * (kmLoadTexturePart tenta a cada pedaco e so o ultimo completa) */
 static int surface_upload(struct surface *s, const unsigned char *data,
@@ -125,6 +147,7 @@ static int surface_upload(struct surface *s, const unsigned char *data,
     unsigned char *rgba;
     int bytes;
     int index;
+    int mips;
     uint32 t_start = GETUPTIMEMS();
     int reload;
 
@@ -143,7 +166,7 @@ static int surface_upload(struct surface *s, const unsigned char *data,
     if (rgba == 0) {
         return -1;
     }
-    if (pvr_decode_rgba8888(&t, data, len, rgba, bytes) <= 0) {
+    if (pvr_decode_mip_rgba8888(&t, 0, data, len, rgba, bytes) <= 0) {
         if (!quiet) {
             zlog("tex", "formato sem decodificador", (int)s->type);
             zinst_tex_upload(0, s->type, (int)s->width, (int)s->height, -1,
@@ -152,8 +175,24 @@ static int surface_upload(struct surface *s, const unsigned char *data,
         FREE(rgba);
         return -1;
     }
+    mips = pvr_mip_count(&t);
     alpha_bleed(rgba, (int)s->width, (int)s->height);
-    index = zstrip_tex_new((int)s->width, (int)s->height, rgba);
+    index = zstrip_tex_new_mips((int)s->width, (int)s->height, rgba, mips > 1);
+    if (index >= 0 && mips > 1) {
+        int lv;
+
+        for (lv = 1; lv < mips; lv++) {
+            int mw = (int)(s->width >> lv);
+            int mh = (int)(s->height >> lv);
+
+            if (pvr_decode_mip_rgba8888(&t, (unsigned int)lv, data, len, rgba, bytes) > 0) {
+                alpha_bleed(rgba, mw, mh);
+            } else {
+                box_downsample_2x2(rgba, mw, mh);
+            }
+            zstrip_tex_mip_level(index, lv, mw, mh, rgba);
+        }
+    }
     FREE(rgba);
     if (index < 0) {
         zinst_tex_upload(0, s->type, (int)s->width, (int)s->height, -1,
