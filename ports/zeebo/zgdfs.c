@@ -174,6 +174,7 @@ static void zovl_load_code(unsigned char *buf, unsigned int at, unsigned int del
         p[2] = (unsigned char)(v >> 16);
         p[3] = (unsigned char)(v >> 24);
     }
+    zcache_sync_code(region, c[3]);
     zlog("ovl", "codigo", (int)c[3]);
     free(rel);
 }

@@ -5,10 +5,17 @@
 #include <AEEShell.h>
 #include <AEEClassIDs.h>
 #include <AEEFile.h>
+#include <AEECMemCache1.h>
+#include <AEEIMemCache1.h>
 
 #include "zstrip.h"
 
+void zhost_call(void (*fn)(void *), void *arg);
+
 static IFileMgr *fm;
+static IShell *file_shell;
+static IMemCache1 *mem_cache;
+static int mc_tried;
 
 int zfile_open(IShell *shell)
 {
@@ -21,15 +28,62 @@ int zfile_open(IShell *shell)
         fm = 0;
         return 0;
     }
+    file_shell = shell;
     return 1;
 }
 
 void zfile_close(void)
 {
+    if (mem_cache != 0) {
+        IMemCache1_Release(mem_cache);
+        mem_cache = 0;
+    }
+    mc_tried = 0;
+    file_shell = 0;
     if (fm != 0) {
         IFILEMGR_Release(fm);
         fm = 0;
     }
+}
+
+struct cache_op {
+    uint32 addr;
+    uint32 size;
+};
+
+static void cache_sync_host(void *arg)
+{
+    struct cache_op *op = (struct cache_op *)arg;
+
+    if (!mc_tried) {
+        mc_tried = 1;
+        if (file_shell == 0 ||
+            ISHELL_CreateInstance(file_shell, AEECLSID_CMemCache1,
+                                  (void **)&mem_cache) != AEE_SUCCESS) {
+            mem_cache = 0;
+        }
+    }
+    if (mem_cache != 0) {
+        (void)IMemCache1_ClearCache(mem_cache, op->addr, op->size,
+                                    MEMSPACE_CACHE_FLUSH, MEMSPACE_DATACACHE);
+        (void)IMemCache1_ClearCache(mem_cache, op->addr, op->size,
+                                    MEMSPACE_CACHE_INVALIDATE, MEMSPACE_INSTCACHE);
+    }
+}
+
+/* Sincroniza D-cache -> RAM e invalida I-cache no ARM1136J-S (cache Harvard) após
+ * descomprimir/relocar código ARM de overlay (.ovlc_*). No zeebx AEECLSID_CMemCache1
+ * (0x0106e415) não existe e vira no-op após a primeira sondagem; no aparelho real limpa o range. */
+void zcache_sync_code(void *addr, unsigned int size)
+{
+    struct cache_op op;
+
+    if (addr == 0 || size == 0 || (mc_tried && mem_cache == 0)) {
+        return;
+    }
+    op.addr = (uint32)(unsigned long)addr;
+    op.size = (uint32)size;
+    zhost_call(cache_sync_host, &op);
 }
 
 /* tamanho do arquivo, ou -1 */
