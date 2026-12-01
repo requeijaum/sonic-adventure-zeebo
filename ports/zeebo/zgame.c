@@ -88,6 +88,9 @@ char *advertise_module_end = 0;
 /* alvo onde main le loader.bin ao sair: zgdfs.c ignora a leitura sobre loader_buffer */
 unsigned char loader_buffer[4];
 
+/* buffer de pixels dos dialogos compartilhado entre advertise e summary (nunca coexistem: -512 KB de .bss) */
+char zdialog_pixels[(512 * 512 * 2) + 32] __attribute__((aligned(32)));
+
 /* cache de RAM do SH-4 (no-op mesmo no console: RTS na primeira instrucao) */
 void cache_ram_init(void) {}
 void cache_ram_restore(void) {}

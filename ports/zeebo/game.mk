@@ -140,6 +140,9 @@ $(OUT)/obj/src/save/card.o: CFLAGS += -fno-common
 $(OUT)/obj/src/save/card.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/save/card.c 2>$(@:.o=.err) || { echo "FALHOU card.c"; rm -f $@; exit 1; }
+$(OUT)/obj/src/system/sbinit.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/sbinit.c 2>$(@:.o=.err) || { echo "FALHOU sbinit.c"; rm -f $@; exit 1; }
 
 OBJS := $(filter-out $(OUT)/obj/sdk/ninja/njSystem.o $(OUT)/obj/src/sound/stream.o $(patsubst %.c,$(OUT)/obj/%.o,$(DC_SET)),$(patsubst %.c,$(OUT)/obj/%.o,$(ALL_C))) $(OUT)/obj/content.o
 
@@ -257,6 +260,13 @@ $(OUT)/obj/prog/$(1)/$(2:.c=.o): $(RB)/.done
 	@$$(CC) $$(CFLAGS) -c -o $$@ $(RB)/$(2) 2>$$(@:.o=.err) || { echo "FALHOU $(1): $(2)"; rm -f $$@; exit 1; }
 endef
 $(foreach p,$(PROGRAMS),$(foreach f,$(filter $(REBASE_C),$(call program_c,$(p))),$(eval $(call rebased_prog_rule,$(p),$(f)))))
+PATCHED_PROG_C := modules/advertise/dialog.c modules/al_main/card.c
+define patched_prog_rule
+$(OUT)/obj/prog/$(1)/$(2:.c=.o): $(PT)/.done
+	@mkdir -p $$(@D)
+	@$$(CC) $$(CFLAGS) -c -o $$@ $(PT)/$(2) 2>$$(@:.o=.err) || { echo "FALHOU $(1): $(2)"; rm -f $$@; exit 1; }
+endef
+$(foreach p,$(PROGRAMS),$(foreach f,$(filter $(PATCHED_PROG_C),$(call program_c,$(p))),$(eval $(call patched_prog_rule,$(p),$(f)))))
 # programas que definem o mesmo simbolo de dados (overlay no mesmo endereco do
 # DC): tools/gen_dups.py renomeia para P__S e gera zdups.c (copia ao abrir)
 $(OUT)/dups.stamp: $(PROGRAMS:%=$(OUT)/program-%.o) tools/gen_dups.py

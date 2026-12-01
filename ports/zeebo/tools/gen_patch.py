@@ -91,7 +91,21 @@ PATCHES = {
         '__asm__("\\t.global\\tlight_ry\\n"\n'
         '        "\\t.set\\tlight_ry, sources_file+0x5a0\\n"\n'
         '        "\\t.global\\tlight_rz\\n"\n'
-        '        "\\t.set\\tlight_rz, sources_file+0x5a4\\n");\n')],
+        '        "\\t.set\\tlight_rz, sources_file+0x5a4\\n");\n'),
+        ('static char card_library_work[BUM_WORK_SIZE(BUD_CAPACITY_128KB, 1)];\n',
+         'static char card_library_work[32]; /* zeebo: buInit ignora work */\n')],
+    'src/system/sbinit.c': [
+        ('static Uint8 pad_recv_buffer[PAD_BUFFER_SIZE + 32];\n'
+         'static Uint8 pad_send_buffer[PAD_BUFFER_SIZE + 32];\n',
+         'static Uint8 pad_recv_buffer[32]; /* zeebo: pdInitPeripheral ignora */\n'
+         'static Uint8 pad_send_buffer[32];\n')],
+    'modules/advertise/dialog.c': [
+        ('static char dialog_pixels[(512 * 512 * 2) + 32];\n',
+         'extern char zdialog_pixels[(512 * 512 * 2) + 32]; /* compartilhado advertise/summary */\n'
+         '#define dialog_pixels zdialog_pixels\n')],
+    'modules/al_main/card.c': [
+        ('static Uint8 card_work[BUM_WORK_SIZE(BUD_CAPACITY_1MB, CARD_DRIVES)];\n',
+         'static Uint8 card_work[32]; /* zeebo: buInit ignora work (-488 KB bss) */\n')],
     'src/system/timer.c': [
         ('#ifdef NONMATCHING\n#define TSTR (*(volatile Uint8 *)0xffd80004)\n'
          '#define TCOR1 (*(volatile Uint32 *)0xffd80014)\n'
