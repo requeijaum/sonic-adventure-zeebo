@@ -18,6 +18,7 @@
 #include <ninja.h>
 #include "../assets/pvr.h"
 #include "../zblend.h"
+#include "../zmath3d.h"
 #include "../zstr.h"
 
 static NJS_MATRIX g_stack[16];
@@ -83,6 +84,41 @@ int main(void)
         memcpy(buf, "0123456789abcdef", 17);
         zmemmove(buf, buf + 4, 12);
         check_flag("memmove sobreposto tras", memcmp(buf, "456789abcdefcdef", 16) == 0);
+    }
+
+    /* T17: caracterizacao da matematica 3D / depth / env-map / shade (zmath3d.h) */
+    {
+        int proj[16];
+        signed char nrm_z[4] = {0, 0, 127, 0};
+        signed char nrm_x[4] = {127, 0, 0, 0};
+        int env_id[6] = {258, 0, 0, 0, 258, 0};
+        int light_z[3] = {0, 0, 128};
+        int u, v;
+        int z_spr_near = zmath_sprite3d_z_fix(1 << 16);  /* inv = 1.0 (vz = 1) */
+        int z_spr_mid = zmath_sprite3d_z_fix(1 << 14);   /* inv = 0.25 (vz = 4) */
+        float ndc_near = (-2.0f * (z_spr_near / 65536.0f) + 15.0f) / 17.0f;
+        float ndc_mid = (-2.0f * (z_spr_mid / 65536.0f) + 15.0f) / 17.0f;
+
+        zmath_build_proj(proj, 320.0f, 240.0f, 320.0f, 240.0f);
+        check_flag("proj 3D padrao 640x480",
+                   proj[0] == (1 << 16) && proj[5] == -(1 << 16) &&
+                       proj[8] == 0 && proj[9] == 0 &&
+                       proj[11] == (1 << 16) && proj[14] == -(1 << 16));
+        check_flag("sprite 3D z_ndc casa com proj 3D",
+                   CLOSE(ndc_near, -1.0f) && CLOSE(ndc_mid, -0.25f));
+        check_flag("esfera translucida a frente usa 1/vz",
+                   CLOSE(zmath_sphere_sort_key(20.0f, 5.0f), 0.05f));
+        check_flag("esfera envolvendo camera usa 1/(vz+r) (atras da HUD)",
+                   CLOSE(zmath_sphere_sort_key(-10.0f, 110.0f), 0.01f) &&
+                       zmath_sphere_sort_key(-50.0f, 10.0f) == 0.0f);
+        zmath_env_uv_88(nrm_z, env_id, &u, &v);
+        check_flag("env-map normal frontal -> UV centro (0.5, 0.5)", u == 128 && v == 128);
+        zmath_env_uv_88(nrm_x, env_id, &u, &v);
+        check_flag("env-map normal +X -> U borda 255", u == 255 && v == 128);
+        check_flag("shade luz frontal == 254 (255*255>>8, alfa intacto)",
+                   zmath_shade_argb(0x80ffffffu, nrm_z, light_z) == 0x80fefefeu);
+        check_flag("shade contra-luz == ambiente 70% (179)",
+                   zmath_shade_argb(0x80ff0080u, nrm_x, light_z) == 0x80b20059u);
     }
 
     /* mips nativos de PVR (0x02 twiddled+mipmap e 0x04 VQ+mipmap): 8x8 -> 4 niveis */

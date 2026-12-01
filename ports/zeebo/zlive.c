@@ -17,6 +17,7 @@
 #include <ninja.h>
 
 #include "zstrip.h"
+#include "zmath3d.h"
 
 float sqrtf(float);
 
@@ -678,17 +679,7 @@ float *native_xmtrx(void);
  * (cy-240)/240 vz, z_clip = -1, w = vz. -1/z é o z do passe 2D */
 static void build_proj(int *p)
 {
-    int i;
-
-    for (i = 0; i < 16; i++) {
-        p[i] = 0;
-    }
-    p[0] = fixf(scale_x * (1.0F / 320.0F));
-    p[8] = fixf((_nj_screen_.cx - 320.0F) * (1.0F / 320.0F));
-    p[5] = fixf(-scale_y * (1.0F / 240.0F));
-    p[9] = fixf(-(_nj_screen_.cy - 240.0F) * (1.0F / 240.0F));
-    p[14] = -(1 << 16);
-    p[11] = 1 << 16;
+    zmath_build_proj(p, scale_x, scale_y, _nj_screen_.cx, _nj_screen_.cy);
 }
 
 /* os meshes opacos de um modelo pelo GL; devolve 1 se desenhou */
@@ -740,26 +731,11 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
             Uint32 col = vc != NULL ? vc[j].color : diffuse;
 
             if (lo != 0) {
-                /* sombreamento 0,45 + 0,55 max(0, n.l), em inteiros (/256) */
-                const signed char *n = &c->nrm[k * 4];
-                int d = n[0] * lo[0] + n[1] * lo[1] + n[2] * lo[2];
-                unsigned int sh;
-
-                d = d < 0 ? 0 : (d > 16384 ? 16384 : d);
-                sh = 179u + (((unsigned int)d * 77u) >> 14); /* 0,70 + 0,30 n.l: empírico, medido contra o PC */
-                col = (col & 0xff000000u) |
-                      ((((col >> 16) & 0xffu) * sh >> 8) << 16) |
-                      ((((col >> 8) & 0xffu) * sh >> 8) << 8) |
-                      ((col & 0xffu) * sh >> 8);
+                col = zmath_shade_argb(col, &c->nrm[k * 4], lo);
             }
             if (textured) {
                 if (env_o != 0) {
-                    const signed char *n = &c->nrm[k * 4];
-                    int eu = 128 + ((n[0] * env_o[0] + n[1] * env_o[1] + n[2] * env_o[2]) >> 8);
-                    int ev = 128 + ((n[0] * env_o[3] + n[1] * env_o[4] + n[2] * env_o[5]) >> 8);
-
-                    u_tx = eu < -32768 ? -32768 : (eu > 32767 ? 32767 : eu);
-                    v_tx = ev < -32768 ? -32768 : (ev > 32767 ? 32767 : ev);
+                    zmath_env_uv_88(&c->nrm[k * 4], env_o, &u_tx, &v_tx);
                 } else if (uv != NULL) {
                     u_tx = uv[j].tex.u;
                     v_tx = uv[j].tex.v;
@@ -928,21 +904,8 @@ static void draw_basic(const NJS_MODEL *model, int cull)
                         const float *xm = native_xmtrx();
                         float vz = xm[2] * model->center.x + xm[6] * model->center.y +
                                    xm[10] * model->center.z + xm[14];
-                        float rad = model->r;
 
-                        /* 1/vz do CENTRO so serve com o centro na frente da camera e fora dela.
-                         * Com o centro atras do plano da camera ou a camera dentro da esfera
-                         * (agua, ceu e chao que envolvem o jogador) o antigo 1000 punha o modelo
-                         * por cima de TODO o 2D, HUD e menu de pausa incluidos. A chave passa a
-                         * ser a da ponta mais distante da esfera: o modelo vai para o fundo da
-                         * lista, como os planos de fundo na DC; atras da camera por inteiro, 0 */
-                        if (vz >= rad && vz > 0.001F) {
-                            key = 1.0F / vz;
-                        } else {
-                            float far_z = vz + rad;
-
-                            key = far_z > 0.001F ? 1.0F / far_z : 0.0F;
-                        }
+                        key = zmath_sphere_sort_key(vz, model->r);
                         key_set = 1;
                     }
                     zstrip_blend_pvr((mf >> 29) & 7, (mf >> 26) & 7);

@@ -15,6 +15,7 @@
 #include "assets/pvr.h"
 #include "zstrip.h"
 #include "zblend.h"
+#include "zmath3d.h"
 
 #ifndef GL_MIRRORED_REPEAT_OES
 #define GL_MIRRORED_REPEAT_OES 0x8370
@@ -944,13 +945,7 @@ void zstrip_vertex(float x, float y, float z, float u, float v,
         GLfixed fz = FIX(z);
 
         if (sprite_3d) {
-            if (fz > (1 << 16)) {
-                fz = 1 << 16;
-            } else if (fz < 0) {
-                fz = 0;
-            }
-            /* Em glOrthox(..., -16, 1), z_in = 7.5 + 8.5*inv gera z_ndc = -inv, igual ao 3D */
-            fz = (15 << 15) + ((fz * 17) >> 1);
+            fz = zmath_sprite3d_z_fix(fz);
         }
         vxyz[at * 3 + 2] = fz;
     }
