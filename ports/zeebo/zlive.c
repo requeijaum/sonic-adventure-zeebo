@@ -356,17 +356,42 @@ struct cvert {
     float x, y, z, u, v, c[4];
 };
 
+#ifndef NJD_FLAG_FLIP_U
+#define NJD_FLAG_FLIP_U 0x00040000u
+#define NJD_FLAG_FLIP_V 0x00020000u
+#endif
+
+static void apply_mat_wrap(Uint32 flags)
+{
+    int wu = (flags & NJD_FLAG_CLAMP_U) ? 1 : ((flags & NJD_FLAG_FLIP_U) ? 2 : 0);
+    int wv = (flags & NJD_FLAG_CLAMP_V) ? 1 : ((flags & NJD_FLAG_FLIP_V) ? 2 : 0);
+
+    zstrip_tex_wrap(wu, wv);
+}
+
+static void env_uv_float(const NJS_VECTOR *nrm, float *pu, float *pv)
+{
+    const float *xm = native_xmtrx();
+
+    *pu = (xm[0] * nrm->x + xm[4] * nrm->y + xm[8] * nrm->z) * 0.5F + 0.5F;
+    *pv = (xm[1] * nrm->x + xm[5] * nrm->y + xm[9] * nrm->z) * 0.5F + 0.5F;
+}
+
 static void cvert_of(struct cvert *o, int k, const NJS_COLOR *uv,
                      const NJS_COLOR *vc, int i, Uint32 diffuse, int textured,
-                     float shade)
+                     float shade, const NJS_VECTOR *env_normals)
 {
     Uint32 c = shade_color(vc != NULL ? vc[i].color : diffuse, shade);
 
     o->x = pts[k].vx;
     o->y = pts[k].vy;
     o->z = pts[k].vz;
-    o->u = textured && uv != NULL ? uv[i].tex.u * (1.0F / 256.0F) : 0.0F;
-    o->v = textured && uv != NULL ? uv[i].tex.v * (1.0F / 256.0F) : 0.0F;
+    if (textured && env_normals != NULL) {
+        env_uv_float(&env_normals[k], &o->u, &o->v);
+    } else {
+        o->u = textured && uv != NULL ? uv[i].tex.u * (1.0F / 256.0F) : 0.0F;
+        o->v = textured && uv != NULL ? uv[i].tex.v * (1.0F / 256.0F) : 0.0F;
+    }
     o->c[0] = (float)((c >> 24) & 0xff);
     o->c[1] = (float)((c >> 16) & 0xff);
     o->c[2] = (float)((c >> 8) & 0xff);
@@ -433,7 +458,7 @@ static void clip_triangle(const struct cvert *a, const struct cvert *b,
 /* um polígono de count índices em ordem de strip */
 static void send_strip(const Sint16 *idx, int count, const NJS_COLOR *uv,
                        const NJS_COLOR *vc, Uint32 diffuse, int nbPoint,
-                       int textured, float face)
+                       int textured, float face, const NJS_VECTOR *env_normals)
 {
     int i;
     int near = 0;
@@ -456,7 +481,7 @@ static void send_strip(const Sint16 *idx, int count, const NJS_COLOR *uv,
                 int k = idx[i + j] & 0x7fff;
 
                 cvert_of(&v[j], k, uv, vc, i + j, diffuse, textured,
-                         face >= 0.0F ? face : pts[k].shade);
+                         face >= 0.0F ? face : pts[k].shade, env_normals);
             }
             clip_triangle(&v[0], &v[1], &v[2]);
         }
@@ -469,9 +494,13 @@ static void send_strip(const Sint16 *idx, int count, const NJS_COLOR *uv,
         Uint32 c = vc != NULL ? vc[i].color : diffuse;
         float u = 0.0F, v = 0.0F;
 
-        if (textured && uv != NULL) {
-            u = uv[i].tex.u * (1.0F / 256.0F);
-            v = uv[i].tex.v * (1.0F / 256.0F);
+        if (textured) {
+            if (env_normals != NULL) {
+                env_uv_float(&env_normals[k], &u, &v);
+            } else if (uv != NULL) {
+                u = uv[i].tex.u * (1.0F / 256.0F);
+                v = uv[i].tex.v * (1.0F / 256.0F);
+            }
         }
         zstrip_vertex(p->x, p->y, p->ooz, u, v, shade_color(c, face >= 0.0F ? face : p->shade));
     }
@@ -488,11 +517,13 @@ static void draw_meshset(const NJS_MODEL *model, const NJS_MESHSET *ms)
     const NJS_COLOR *vc = ms->vertcolor;
     int textured = (flags & NJD_FLAG_USE_TEXTURE) && bind_texture(mat->attr_texId & 0xffff);
     int alpha = (flags & NJD_FLAG_USE_ALPHA) != 0;
+    const NJS_VECTOR *env_nrm = (flags & NJD_FLAG_USE_ENV) ? model->normals : NULL;
     Uint32 base = mat_color(mat, flags, textured);
     int i;
 
     if (textured) {
         zstrip_use_texture();
+        apply_mat_wrap(flags);
     } else {
         zstrip_no_texture();
     }
@@ -507,17 +538,17 @@ static void draw_meshset(const NJS_MODEL *model, const NJS_MESHSET *ms)
         switch (type) {
         case 0: /* triângulos */
             count = 3;
-            send_strip(m, 3, uv, vc, base, model->nbPoint, textured, (model->normals != NULL ? face_shade(model, m) : 1.0F));
+            send_strip(m, 3, uv, vc, base, model->nbPoint, textured, (model->normals != NULL ? face_shade(model, m) : 1.0F), env_nrm);
             break;
         case 1: /* quads: já em ordem de strip (engine/dc/sa1/model.c manda
                  * 0 1 2 3 direto, polygon_sizes[1] = 4) */
             count = 4;
-            send_strip(m, 4, uv, vc, base, model->nbPoint, textured, (model->normals != NULL ? face_shade(model, m) : 1.0F));
+            send_strip(m, 4, uv, vc, base, model->nbPoint, textured, (model->normals != NULL ? face_shade(model, m) : 1.0F), env_nrm);
             break;
         default: /* N e strip: a palavra de cabeça traz a contagem */
             count = m[0] & 0x3fff;
             m++;
-            send_strip(m, count, uv, vc, base, model->nbPoint, textured, (model->normals != NULL ? face_shade(model, m) : 1.0F));
+            send_strip(m, count, uv, vc, base, model->nbPoint, textured, (model->normals != NULL ? face_shade(model, m) : 1.0F), env_nrm);
             break;
         }
         (void)tmp;
@@ -662,7 +693,7 @@ static void build_proj(int *p)
 
 /* os meshes opacos de um modelo pelo GL; devolve 1 se desenhou */
 static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
-                            const struct mcache *c, const int *lo, int cut)
+                            const struct mcache *c, const int *lo, const int *env_o, int cut)
 {
     const NJS_MATERIAL *mat = &model->mats[ms->type_matId & 0x3fff];
     Uint32 flags = material_flags(mat);
@@ -676,6 +707,7 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
 
     if (textured) {
         zstrip_use_texture();
+        apply_mat_wrap(flags);
     } else {
         zstrip_no_texture();
     }
@@ -700,6 +732,7 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
         }
         for (j = 0; j < count; j++) {
             int k = m[j] & 0x7fff;
+            int u_tx = 0, v_tx = 0;
 
             if (k >= c->n) {
                 break;
@@ -719,10 +752,20 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
                       ((((col >> 8) & 0xffu) * sh >> 8) << 8) |
                       ((col & 0xffu) * sh >> 8);
             }
-            zstrip_model_vertex(&c->pts[k * 3],
-                                textured && uv != NULL ? uv[j].tex.u : 0,
-                                textured && uv != NULL ? uv[j].tex.v : 0,
-                                col, j == 0);
+            if (textured) {
+                if (env_o != 0) {
+                    const signed char *n = &c->nrm[k * 4];
+                    int eu = 128 + ((n[0] * env_o[0] + n[1] * env_o[1] + n[2] * env_o[2]) >> 8);
+                    int ev = 128 + ((n[0] * env_o[3] + n[1] * env_o[4] + n[2] * env_o[5]) >> 8);
+
+                    u_tx = eu < -32768 ? -32768 : (eu > 32767 ? 32767 : eu);
+                    v_tx = ev < -32768 ? -32768 : (ev > 32767 ? 32767 : ev);
+                } else if (uv != NULL) {
+                    u_tx = uv[j].tex.u;
+                    v_tx = uv[j].tex.v;
+                }
+            }
+            zstrip_model_vertex(&c->pts[k * 3], u_tx, v_tx, col, j == 0);
         }
         m += count;
         if (uv) uv += count;
@@ -805,6 +848,7 @@ static void draw_basic(const NJS_MODEL *model, int cull)
         struct mcache *c = zlive_gl ? mcache_get(model) : 0;
         int projected = 0;
         int lit = 0, light_o[3] = {0, 0, 0};
+        int env_set = 0, env_o[6] = {0, 0, 0, 0, 0, 0};
         int key_set = 0;
         float key = 0.0F;
 
@@ -849,12 +893,28 @@ static void draw_basic(const NJS_MODEL *model, int cull)
 
                 int cut = 0;
                 int why = (mf & NJD_FLAG_USE_ALPHA) ? alpha_opaque(model, ms, mf, &cut) : 0;
+                const int *eo = 0;
+
+                if ((mf & NJD_FLAG_USE_ENV) && (mf & NJD_FLAG_USE_TEXTURE) && c->nrm != NULL) {
+                    if (!env_set) {
+                        const float *xm = native_xmtrx();
+
+                        env_o[0] = (int)(xm[0] * 258.0F);
+                        env_o[1] = (int)(xm[4] * 258.0F);
+                        env_o[2] = (int)(xm[8] * 258.0F);
+                        env_o[3] = (int)(xm[1] * 258.0F);
+                        env_o[4] = (int)(xm[5] * 258.0F);
+                        env_o[5] = (int)(xm[9] * 258.0F);
+                        env_set = 1;
+                    }
+                    eo = env_o;
+                }
 
                 if (why == 0) {
                     if (mf & NJD_FLAG_USE_ALPHA) {
                         zstrip_note_alpha(cut ? 7 : 1);
                     }
-                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, cut);
+                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, cut);
                     if (cut) {
                         zstrip_cutout(0);
                     }
@@ -887,7 +947,7 @@ static void draw_basic(const NJS_MODEL *model, int cull)
                     }
                     zstrip_blend_pvr((mf >> 29) & 7, (mf >> 26) & 7);
                     zstrip_defer(1, key);
-                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, 0);
+                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, 0);
                     zstrip_model_flush();
                     zstrip_defer(0, 0.0F);
                     continue;

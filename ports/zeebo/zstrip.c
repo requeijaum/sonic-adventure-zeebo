@@ -16,6 +16,10 @@
 #include "zstrip.h"
 #include "zblend.h"
 
+#ifndef GL_MIRRORED_REPEAT_OES
+#define GL_MIRRORED_REPEAT_OES 0x8370
+#endif
+
 extern const unsigned char zasset_pvr[];
 extern const unsigned int zasset_pvr_len;
 /* o PRS vem do armazenamento do app (IFileMgr), não do .mod */
@@ -62,6 +66,8 @@ static int movie_index = -1; /* textura dos filmes (zstrip_movie_upload) */
 static int st_blend;
 static int st_textured;
 static GLuint st_tex;
+static unsigned char st_wrap; /* bits 0..1: U, bits 2..3: V (0=repeat, 1=clamp, 2=mirror) */
+static unsigned int wrap_cache[2048]; /* (tex_name << 4) | (wrap + 1): evita glTexParameterx redundante */
 static float vz[ZSTRIP_MOST]; /* z em float, para a ordem da lista */
 /* fatores de blend do strip aberto (GL); o padrão é o do PVR para alfa */
 static GLenum st_src = GL_SRC_ALPHA, st_dst = GL_ONE_MINUS_SRC_ALPHA;
@@ -80,6 +86,7 @@ static struct tstrip {
     int first, count;
     int textured;
     GLuint tex;
+    unsigned char wrap;
     GLenum src, dst;
     float key; /* z médio, em float: em 16.16 os z pequenos (1/w de
                 * prioridades 2D grandes) viram 0 e empatam */
@@ -468,6 +475,25 @@ static void gl_bind_raw(unsigned name)
     glBindTexture(GL_TEXTURE_2D, name);
 }
 
+static GLint gl_wrap_enum(int mode)
+{
+    return mode == 1 ? GL_CLAMP_TO_EDGE : (mode == 2 ? GL_MIRRORED_REPEAT_OES : GL_REPEAT);
+}
+
+/* aplica WRAP_S/T no objeto GL ja ligado, so quando muda naquela textura */
+static void gl_apply_wrap(unsigned name, unsigned char wrap)
+{
+    unsigned slot = name & 2047u;
+    unsigned tag = (name << 4) | ((unsigned)wrap + 1u);
+
+    if (name == 0 || (Z_STATECACHE && wrap_cache[slot] == tag)) {
+        return;
+    }
+    wrap_cache[slot] = tag;
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_wrap_enum(wrap & 3));
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_wrap_enum((wrap >> 2) & 3));
+}
+
 static void gl_mm(GLenum m)
 {
     if (!gl_same(&sh_mm, (int)m)) {
@@ -536,6 +562,7 @@ static int tm_verts, tm_n, tm_fail;
 static struct tmodel {
     int first, count, textured;
     GLuint tex;
+    unsigned char wrap;
     GLenum src, dst;
     GLfixed proj[16], model[16];
 } tm_b[TM_BATCHES];
@@ -659,6 +686,7 @@ static void tm_capture(void)
     b->count = m_count;
     b->textured = st_textured;
     b->tex = st_tex;
+    b->wrap = st_wrap;
     b->src = st_src;
     b->dst = st_dst;
     for (i = 0; i < 16; i++) {
@@ -895,6 +923,7 @@ static void defer_translucent(void)
     t->count = vert_count;
     t->textured = st_textured;
     t->tex = st_tex;
+    t->wrap = st_wrap;
     t->src = st_src;
     t->dst = st_dst;
     for (i = 0; i < vert_count; i++) {
@@ -1015,6 +1044,7 @@ void zstrip_flush(void)
              * era uma chamada. A ordem por z nao muda: so junta o que ja era vizinho */
             int run_first = -1, run_count = 0, run_tail = 0;
             GLuint run_tex = 0;
+            unsigned char run_wrap = 0;
             GLenum run_src = 0, run_dst = 0;
             int run_textured = 0;
 
@@ -1035,9 +1065,11 @@ void zstrip_flush(void)
             GLenum src = b ? b->src : t->src, dst = b ? b->dst : t->dst;
             int textured = b ? b->textured : t->textured;
             GLuint tex = b ? b->tex : t->tex;
+            unsigned char wrap = b ? b->wrap : t->wrap;
             int want_depth = t->force_depth || (screen_depth_test && !t->nodepth);
             int join = !b && Z_TJOIN && run_first >= 0 && t->first == run_tail &&
-                       want_depth == cur_depth && textured == run_textured && (!textured || tex == run_tex) &&
+                       want_depth == cur_depth && textured == run_textured &&
+                       (!textured || (tex == run_tex && wrap == run_wrap)) &&
                        src == run_src && dst == run_dst;
 
             /* O run pendente ainda depende do estado anterior. Emita-o ANTES de ligar a
@@ -1053,6 +1085,7 @@ void zstrip_flush(void)
             gl_tex2d(textured ? 1 : 0);
             if (textured) {
                 gl_bind((unsigned)tex);
+                gl_apply_wrap((unsigned)tex, wrap);
             }
             if (p_src == (unsigned)src && p_dst == (unsigned)dst) {
                 zs_redundant++;
@@ -1100,6 +1133,7 @@ void zstrip_flush(void)
                     run_count = t->count;
                     run_tail = t->first + t->count;
                     run_tex = tex;
+                    run_wrap = wrap;
                     run_src = src;
                     run_dst = dst;
                     run_textured = textured;
@@ -1268,6 +1302,21 @@ void zstrip_use_texture(void)
     }
     gl_tex2d(1);
     gl_bind(st_tex);
+    st_wrap = 0;
+    gl_apply_wrap(st_tex, 0);
+}
+
+void zstrip_tex_wrap(int mode_u, int mode_v)
+{
+    unsigned char w = (unsigned char)((mode_u & 3) | ((mode_v & 3) << 2));
+
+    if (w != st_wrap) {
+        opaque_flush();
+        st_wrap = w;
+    }
+    if (st_textured) {
+        gl_apply_wrap(st_tex, st_wrap);
+    }
 }
 
 #ifndef Z_TEX16
@@ -1459,6 +1508,7 @@ void zstrip_tex_free(int index)
         if (tex_current == tex_names[index]) {
             tex_current = 0;
         }
+        wrap_cache[tex_names[index] & 2047u] = 0;
         glDeleteTextures(1, &tex_names[index]);
         sh_bound = 0xffffffffu;
         tex_names[index] = 0;
@@ -1511,6 +1561,7 @@ void zstrip_movie_free(void)
         if (tex_current == tex_names[movie_index]) {
             tex_current = 0;
         }
+        wrap_cache[tex_names[movie_index] & 2047u] = 0;
         glDeleteTextures(1, &tex_names[movie_index]);
         sh_bound = 0xffffffffu;
         tex_names[movie_index] = 0;
@@ -1527,6 +1578,9 @@ void zstrip_tex_release_all(void)
     if (tex_count > 0) {
         int i;
 
+        for (i = 0; i < 2048; i++) {
+            wrap_cache[i] = 0;
+        }
         glDeleteTextures(tex_count, tex_names);
         sh_bound = 0xffffffffu;
         /* os nomes apagados nao ficam na tabela: um indice velho nao pode apontar para a

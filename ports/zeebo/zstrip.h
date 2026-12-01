@@ -39,6 +39,7 @@ void zstrip_blend(int on);
 void zstrip_blend_mode(int km_src, int km_dst);
 void zstrip_blend_pvr(int src, int dst);
 void zstrip_use_texture(void);
+void zstrip_tex_wrap(int mode_u, int mode_v); /* 0=repeat, 1=clamp_to_edge, 2=mirrored_repeat */
 void zstrip_no_texture(void);
 
 /* texturas do jogo: zstrip_tex_new devolve o índice global (ou -1);

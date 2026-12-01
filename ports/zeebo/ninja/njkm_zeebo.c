@@ -160,6 +160,18 @@ static void blend_current(void)
     }
 }
 
+static void wrap_current(void)
+{
+    if (&_nj_current_ctx_ != 0 && _nj_current_ctx_ != 0) {
+        int cl = _nj_current_ctx_->ClampUV;
+        int fl = _nj_current_ctx_->FlipUV;
+        int wu = (cl & KM_CLAMP_U) ? 1 : ((fl & KM_FLIP_U) ? 2 : 0);
+        int wv = (cl & KM_CLAMP_V) ? 1 : ((fl & KM_FLIP_V) ? 2 : 0);
+
+        zstrip_tex_wrap(wu, wv);
+    }
+}
+
 void *njStartVertexNonTexTrans(void)
 {
     strip_textured = 0;
@@ -176,6 +188,7 @@ void *njStartVertexTexOpaque(void)
     zstrip_begin();
     bind_current();
     zstrip_use_texture();
+    wrap_current();
     zstrip_blend(0);
     return zsq_open();
 }
@@ -187,6 +200,7 @@ void *njStartVertexTexTrans(void)
     zstrip_begin();
     bind_current();
     zstrip_use_texture();
+    wrap_current();
     zstrip_blend(1);
     return zsq_open();
 }
