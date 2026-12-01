@@ -57,6 +57,7 @@ INC := -I$(PT)/sdk/include -I$(RB)/gen/src -I$(RB)/src -I$(RB)/modules -I$(RB)/e
 OPT ?= -O2 -fno-tree-vectorize
 CFLAGS := -std=gnu89 -march=armv6 -mcpu=arm1136j-s -mfloat-abi=soft $(OPT) \
           -ffunction-sections -fdata-sections -fcommon -ffreestanding -nostdinc \
+          -ffile-prefix-map=$(ROOT)=. -ffile-prefix-map=$(VENDOR)=vendor \
           -isystem $(shell $(CC) -print-file-name=include) \
           -DNONMATCHING -DZEEBO_PORT -DSHZ_TLS_MODEL=0 -DINFINITY=__builtin_inff\(\) -fms-extensions -ffp-contract=off -fno-strict-aliasing \
           -fwrapv -Wimplicit-function-declaration -include zrebase.h \
@@ -225,7 +226,10 @@ program_c = $(shell awk '!/^[#]/ && NF {print $$1}' $(UPSTREAM)/config/$(1)/spli
             $(if $(wildcard $(UPSTREAM)/config/$(1)/data.txt),build/gen/$(1)/content.c)
 CORE_OBJS := $(OBJS)
 $(OUT)/uu.txt: $(CORE_OBJS)
-	@$(NM) -u $(CORE_OBJS) 2>/dev/null | awk '{print $$NF}' | sort -u > $@
+	@$(NM) -u $(CORE_OBJS) 2>/dev/null | awk '{print $$NF}' | sort -u > $@.u
+	@$(NM) --defined-only $(CORE_OBJS) 2>/dev/null | awk '$$2 ~ /[TDBRCGVWS]/ {print $$3}' | sort -u > $@.d
+	@comm -23 $@.u $@.d > $@
+	@rm -f $@.u $@.d
 define program_rules
 $(1)_OBJ := $$(patsubst %.c,$(OUT)/obj/prog/$(1)/%.o,$$(call program_c,$(1)))
 $(OUT)/obj/prog/$(1)/%.o: $(UPSTREAM)/%.c

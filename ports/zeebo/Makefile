@@ -95,6 +95,7 @@ CFLAGS := $(CFLAGS_BENCH) $(CFLAGS_AUDIO) $(CFLAGS_DYNRES) $(CFLAGS_FPSHUD) $(CF
           -ffunction-sections \
           -march=armv6 -mcpu=arm1136j-s -mapcs-frame -mno-thumb-interwork \
           -DDYNAMIC_APP -DBREW_STATIC_APP -DAEE_SIMULATOR=0 \
+          -ffile-prefix-map=$(ROOT)=. -ffile-prefix-map=$(VENDOR)=vendor \
           -D'__declspec(x)=' \
           -Wall -Wno-unused-function \
           $(INCS)
