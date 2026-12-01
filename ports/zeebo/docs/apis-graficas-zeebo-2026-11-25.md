@@ -66,7 +66,7 @@ Arquivo bruto: `zeebo-gl-extensions-dump-hardwarelandia.txt` (nesta pasta). Gera
   (O guia fala em MSM7201A/Adreno 130; o renderer diz MSM7500. Não sei explicar a diferença.)
 - `EGL_VERSION` 2.07.050110.34681. `EGL_EXTENSIONS`: `EGL_QUALCOMM_COLOR_BUFFER`, `get_color_buffer`, `EGL_EXT_swap_control`,
   `surface_scale`, `surface_rotate`, `surface_transparency`, `surface_color_key`, `surface_overlay`.
-- `GL_EXTENSIONS` (25): `ARB_texture_env_combine`, `ARB_texture_env_crossbar`, `ARB_texture_env_dot3`,
+- `GL_EXTENSIONS` (24): `ARB_texture_env_combine`, `ARB_texture_env_crossbar`, `ARB_texture_env_dot3`,
   **`ARB_texture_mirrored_repeat`**, `ARB_vertex_buffer_object`, `ATI_extended_texture_coordinate_data_formats`,
   `ATI_imageon_misc`, `ATI_texture_compression_atitc`, `EXT_blend_equation_separate`, `EXT_blend_func_separate`,
   `EXT_blend_minmax`, `EXT_blend_subtract`, `EXT_stencil_wrap`, `OES_byte_coordinates`,
@@ -79,9 +79,9 @@ Arquivo bruto: `zeebo-gl-extensions-dump-hardwarelandia.txt` (nesta pasta). Gera
 `OES_blend_*` (existem as **EXT**), `GL_QUALCOMM_IMAGEON`, point parameters, `EGL_QUALCOMM_get_power_level` e
 `get_color_buffer_info`. Isso bate com a Tabela 7-1 do guia (sem render para textura, sem mipmap automático, sem matrix get).
 
-### Respostas do Pedro (25/11, 22:43–22:50; dumps 2 e 3)
+### Respostas do Pedro (25/11, 22:43–23:10; dumps 2, 3 e 4)
 
-Arquivos: `zeebo-gl-extensions-dump-2-hardwarelandia.txt` e `...-dump-3-hardwarelandia.txt`. A lista de `GL_EXTENSIONS` é idêntica nos 3 dumps.
+Arquivos: `zeebo-gl-extensions-dump-{2,3,4}-hardwarelandia.txt`. A lista de `GL_EXTENSIONS` (24 nomes) é idêntica nos 4 dumps.
 
 | Pergunta | Resposta do console |
 |---|---|
@@ -90,9 +90,13 @@ Arquivos: `zeebo-gl-extensions-dump-2-hardwarelandia.txt` e `...-dump-3-hardware
 | `GL_MAX_TEXTURE_SIZE` | **1024** |
 | `GL_MAX_TEXTURE_UNITS` | **2** |
 | Nível máximo de mipmap a partir do tamanho máximo | **10** (1024 → níveis 0 a 10) |
-| `MIRRORED_REPEAT` com `GL_LINEAR` em textura retangular | **não testado**: dump 2 = `UNKNOWN (GLES11 NULL)`; dump 3 = `SKIPPED SAFE MODE (GLES10 render test)`. O teste de renderização em GLES10 que o Pedro tentou **deu watchdog no console**; a causa não foi isolada (pode ser o teste, não o recurso) |
+| `GL_MAX_VERTEX_UNITS_OES` | **4** (dump 4) |
+| `GL_DEPTH_BITS` / `GL_STENCIL_BITS` | **16** / **0** (dump 4; o Dev Guide trata stencil de 4 bits como opcional — 0 provavelmente é o EGLConfig do homebrew) |
+| `AEE_DEVICE_PLATFORM_ID` | **16000** (dump 4) |
+| `glTexParameterx(S/T, GL_MIRRORED_REPEAT)` | **PASS (`GL_NO_ERROR`)** em S e T sem renderizar (dump 4). O render com `GL_LINEAR` em textura retangular segue não provado visualmente (dump 3 = `SKIPPED SAFE MODE` após watchdog num teste anterior) |
+| Draw sem mipmap (filtro padrão vs `GL_LINEAR`) | **sem erro GL** nos dois draws (`DEFAULT_DRAW=GL_NO_ERROR; LINEAR_DRAW=GL_NO_ERROR`, dump 4); falta foto para confirmar se o filtro padrão sem mipmap sai branco |
 
-`GL_MAX_TEXTURE_UNITS = 2` bate com o `GL_COMBINE` de 2 unidades do zeebx (§8b). `GL_MAX_VERTEX_UNITS` não foi perguntado nesta rodada.
+`GL_MAX_TEXTURE_UNITS = 2` bate com o `GL_COMBINE` de 2 unidades do zeebx (§8b). `GL_MAX_LIGHTS` ainda não foi consultado.
 
 ## 4. O que os headers do SDK declaram além disso
 
@@ -348,14 +352,12 @@ inversa), `9583a2f7` (16/10, nomes de textura/buffer reaproveitados), `d7c49768`
 port SA1 nem comparado com o hardware. As datas são de commit, não de revisão. O histórico anterior ao commit inicial migrado
 (`87312d75`) é desconhecido. O arquivo bruto do console está em `zeebo-gl-extensions-dump-hardwarelandia.txt`.
 
-## 9. O que ainda falta provar (revisto em 25/11 22:50)
+## 9. O que ainda falta provar (revisto com o dump 4 de 25/11 23:10)
 
-Respondido pelo Pedro: `AEEIID_GLES11` é NULL e `AEEIID_GLES10` é NON-NULL; `GL_MAX_TEXTURE_SIZE` 1024; `GL_MAX_TEXTURE_UNITS` 2; mipmap até o nível 10.
+Respondido pelo Pedro (dumps 2–4): `AEEIID_GLES11` é NULL e `AEEIID_GLES10` é NON-NULL; `GL_MAX_TEXTURE_SIZE` 1024; `GL_MAX_TEXTURE_UNITS` 2; mipmap até o nível 10; `GL_MAX_VERTEX_UNITS_OES` 4; `GL_DEPTH_BITS` 16; `GL_STENCIL_BITS` 0 no EGLConfig do teste; `AEE_DEVICE_PLATFORM_ID` 16000; `glTexParameterx` aceita `GL_MIRRORED_REPEAT` em S e T com `GL_NO_ERROR`.
 
-1. **`MIRRORED_REPEAT` com `GL_LINEAR` em textura retangular**: não testado. O teste de render em GLES10 deu watchdog; pedir ao Pedro para
-   repetir **sem** renderizar (só `glTexParameterx(...MIRRORED_REPEAT)` e `glGetError`), ou com uma textura quadrada pequena, e logar antes de cada chamada.
-2. **Filtro padrão do driver** quando `glTexParameteri` não faz nada: pedir um homebrew que desenhe uma textura sem mipmap **sem** chamar
-   `glTexParameter*` e outra com `glTexParameterx(MIN_FILTER, GL_LINEAR)`, e fotografe.
-3. `GL_MAX_VERTEX_UNITS`, `GL_MAX_LIGHTS`, `GL_STENCIL_BITS`/`GL_DEPTH_BITS` reais, e se o depth é de 16 bits (Dev Guide §7.1.1).
+1. **Render real de `MIRRORED_REPEAT` com `GL_LINEAR` em textura retangular**: o parâmetro foi aceito sem erro (dump 4), mas falta renderizar + fotografar sem cair em watchdog.
+2. **Foto do filtro padrão sem mipmap vs `GL_LINEAR`**: ambos os draws deram `GL_NO_ERROR` (dump 4), mas falta a foto da tela. (No port, `0deba05` + `6ccfc27` já mandam `glTexParameterx` e a cadeia completa de mips até 1×1.)
+3. `GL_MAX_LIGHTS` e se um `EGLConfig` com `EGL_STENCIL_SIZE = 4` entrega os 4 bits de stencil do Dev Guide §7.1.1.
 4. Onde o `zlog` escreve no console (o port já loga as extensões como `tgl`, mas isso nunca foi lido num aparelho).
 5. Por que o renderer diz `Q3Dimension MSM7500` e o guia diz MSM7201A/Adreno 130.

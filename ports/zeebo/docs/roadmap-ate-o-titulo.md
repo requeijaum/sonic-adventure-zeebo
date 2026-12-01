@@ -3012,3 +3012,27 @@ U, listas de 20 de 23 e 24/11) estão marcadas como superadas. Conferido no `int
 (W9, W10, W11, W13 e parte de W16 fechados desde a lista); `strncmp` 5, `memmove` 1, `syCfgSetSoundMode` 1,
 `cache_ram_init` 1 e 4 refs `dat_0c…` ainda abertos; `DEBUG_STAGES` segue 76 (W2 aberto); `zplm.c:146-153` ainda
 pula linhas nos filmes de 448 (W17 aberto). O resto da W1–W20 não foi reconferido nesta rodada.
+
+## Atualização 2026-12-01 — auditoria pós-27/11, 0 indefinidos no jogo+overlays, mipmaps PVR (D1), sprites 3D (D2), filmes 448p e debug 84 linhas
+
+### Auditoria e correções de base (`79fdfb5`, `bcfa898`)
+- **Scripts e gates (`79fdfb5`):** corrigida a regressão de `9af5713` em `check.sh`, `play.sh` e `tools/frame_hash.sh` (`cd` antes de `dirname "$0"` falhava ao rodar da raiz); `ports/zeebo/tools/env.sh` adicionado ao `.gitignore`; `tools/build.sh` lê `DEBUG_TITLE` também do ambiente e recria carimbo ausente; `tools/release.sh` recusa builds sem `AUDIO=1` ou com `DEBUG_TITLE` ativo e atualiza `sa1n.mod` limpando `.mod` irmãos; `zsys_timer_ok` (`zsys.c`) ajustado para 60 fps (`12..60 ms`, `t_bad -> 0`); `ports/zeebo/README.md` atualizado.
+- **Corrupção silenciosa na VMU e eliminação total de traps/indefinidos (`bcfa898`):**
+  - `strncmp` e `memmove` eram armadilhas em `ztraps.c` retornando `0` (qualquer `vmu_lookup` casava com `files[0]` em cartões com DLC/Chao, e `vmu_pack` não movia os blocos!). Implementados em `zstr.h` + `platform/string.c` com testes de host em `ninja/selftest.c`.
+  - Implementadas em `zshinobi.c` `buGetDiskFree`, `buFindExecFile`, `buLoadFileEx`, `buSaveExecFile`, `buRewriteExecFile` (usando `name[15]` para flag executável, compatível com `vmu_build.py`) + `syCfgSetSoundMode`/`syCfgGetSoundMode`.
+  - Exportados em `game.mk` todos os **114 símbolos entre overlays** (`al_main`, `tikal_prog`, `adv00`, `s_mot`, `b_chaos0/2/6/7`, `b_egm3`), renomeada `e101_r_land -> eggmanrobo_land` em `b_robo` (fecha a falta de chão na linha 39 / Zero, **DD11 parcial**), adicionada regra de `uu.txt`, aliases `--defsym` `draw_palettes=draw_colors` e `big_kaeru_object=frog_object`, e guarda de `loader_buffer` em `zgdfs.c`.
+  - Resultado medido: `752/752` objetos, `duplicatas: 0`, **`indefinidos: 0`** (tanto em `integrate.err` quanto em `nm -u sa1g.elf` e `nm -u ovl_extract.elf`; `0` funções em `ztraps.c`, fecha **DD12/DD13/DD16/W16**). Linha 70 (Egg Carrier Chao Garden): 92,9% não-preto, 4.760–5.359 cores, 0 faults; linha 39 (Zero): convés de madeira renderizado com colisão (82,5% não-preto, 0 faults).
+
+### Mipmaps nativos PVR no GLES 1.0 (`6ccfc27` — fecha D1 / T10)
+- `assets/pvr.c` (`pvr_mip_count`, `pvr_decode_mip_rgba8888`): decodifica todos os níveis nativos até `1×1` para `0x02`/`0x12` (twiddled+mipmap) e `0x04`/`0x11` (VQ/small-VQ+mipmap), cobertos por 10 testes unitários em `host-selftest`.
+- `ztexture.c` + `zstrip.c`: sobe nível a nível via `glTexImage2D(level)` com `glTexParameterx(MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST)` (Dev Guide 0.97 §7.1.3), mantendo o mesmo formato 16 bpp entre níveis quando `TEX16=1` (spec ES 1.0 §3.7.10) e fallback box 2×2. `ttex` em Emerald Coast: 720 texturas vivas, 12.690 KB RGBA nominal (6.345 KB em 16 bpp), 4.344 `TexImage2D`, todas as 47 marcas `estado hash` idênticas.
+
+### Sprites 3D: blend do contexto Ninja, rotação/plano e depth test 3D (`5ccb2f5` — fecha D2 / T11)
+- `sprite_draw_3d` (`zlive.c`) aplicava `zstrip_blend(1)` sem ler `_nj_current_ctx_->SRCBlendingMode/DSTBlendingMode`: sprites aditivos (fumaça, explosões, brilhos) saíam como retângulos pretos/cinza. Agora aplica `zstrip_blend_mode`, suporta `NJD_SPRITE_ANGLE` e modo plano (`!NJD_SPRITE_SCALE`), e restaura `zstrip_blend_pvr(4, 5)`.
+- `zstrip_sprite_3d(1)` (`zstrip.c`, usado por `sprite_draw_3d` e `njDrawSprite3D`): remapeia o Z do vértice para `7,5 + 8,5 * (1/vz)` sob o ortho `-16..1` (produzindo `z_ndc = -1/vz`, idêntico ao `build_proj` 3D, sem trocar matriz de projeção) e liga `GL_DEPTH_TEST` mantendo a chave de ordenação `1/vz`. Verificado no convés da linha 39 (bordas retangulares pretas da fumaça sumiram) e no painel de pausa da Emerald Coast.
+
+### Filmes 448p inteiros (-160 KB `.bss`), 84 linhas no menu de debug e release instalada (`5d43081`)
+- **DD14 / W17:** textura de vídeo ampliada para `512×512` (`zstrip_movie_upload`/`zstrip_movie_free`) e `frame565` (`320×448`) alocado no heap só durante o filme (`zmovie.c`): `slh448_1.sfd`/`sah448_6.sfd` rodam em 448 linhas inteiras (`step=1`) e o `.mod` encolhe ~160 KB em `.bss`.
+- **DD5 / W2:** `DEBUG_STAGES = 84` sob `ZEEBO_PORT` (`src/progress/title.c`), acrescentando nas linhas `73..83` Hot Shelter (atos 0–3), Chaos 6 (0–1), Chaos 7, Egg Walker, Egg Viper, E-101 e E-101R sem deslocar `0..72`. Combo `ZL+ZR+Cima` por 3 s verificado também a partir do build normal (**D6**).
+- **DD8:** `zprs_skipped` reportado em `tprs` (`zinst.c`).
+- **Release instalada no fullset:** `env -u DEBUG_TITLE AUDIO=1 LC_ALL=C ports/zeebo/tools/build.sh` → `sa1n.mod` **`e1eaaa15`** (26.757.820 B, 0 VFP) + 249 `.ovl` conferidos por `cmp` (0 divergências); 12 screenshots de divulgação geradas em `~/sa1-zeebo-screenshots-2026-12-01/`.
