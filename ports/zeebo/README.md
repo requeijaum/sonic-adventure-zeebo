@@ -1,37 +1,61 @@
-# Port Zeebo (BREW/ARM11/GLES 1.1)
+# Port Zeebo (BREW / ARM1136EJ-S sem VFP / OpenGL ES 1.0-CM)
 
 Port do Sonic Adventure para o Zeebo a partir deste decomp. Estado, marcos e
-riscos: [docs/zeebo-port-roadmap.md](docs/zeebo-port-roadmap.md); plano em
-[docs/zeebo-port-plan.md](docs/zeebo-port-plan.md).
+histórico em [docs/roadmap-ate-o-titulo.md](docs/roadmap-ate-o-titulo.md);
+notas de hardware/GL em [docs/apis-graficas-zeebo-2026-11-25.md](docs/apis-graficas-zeebo-2026-11-25.md).
 
-O que roda hoje no zeebx (`zeebx run build/zeebo/sa1z.mod`): sprites e quads
-do `njSprite.c`/`njDraw.c` reais do decomp sobre GLES 1.1, texturas PVM por
-texlist/texid, um cubo 3D, ADX decodificado e tocado pelo IMedia, assets lidos
-por IFileMgr através de um shim de GDFS. O jogo em si ainda não está linkado:
-`game.mk` compila o 1ST_READ para ARM32 (500 de 503 objetos) e lista o que falta.
+O jogo completo (`sa1g.mod` + 249 overlays `.ovl`) compila em ARM32 soft-float
+(`752 de 752 objetos`, `duplicatas: 0`, `0` instruções VFP): fases, chefes,
+adventure fields, minigames, vídeos Sofdec (`pl_mpeg`), música/vozes MP3+ADPCM
+via `IMedia`, SFX pré-renderizados (`.zsf`), VMU de 8 cartões e controles Z-Pad
+/ Boomerang via `IHID`. `sa1z.mod` permanece como applet isolado de auto-teste.
 
-## Pré-requisitos (nada disso está no repositório)
+## Pré-requisitos (fora do repositório)
 
-- `arm-none-eabi-gcc`, `python3`, `make`, e o `zeebx` para executar.
-- SDK Zeebo/BREW (`VENDOR=`, padrão `../zeebo_demoscene/vendor`): toolset
-  `elf2mod`, `sdk40/src/EGL_1x.c` etc.
-- SH4ZAM em `tools/sh4zam` (ou `SHZAM=`).
-- Assets do **seu** disco, fora do git: `PRS_ASSET=`, `ADX_ASSET=`, `PVR_ASSET=`.
-- Para `game.mk`: `make pc` do decomp (gera `build/gen/`, a partir do disco).
+- `arm-none-eabi-gcc`, `python3`, `make`, `wine` (para `elf2mod.exe`) e `zeebx`.
+- SDK Zeebo/BREW (`VENDOR=`, padrão `../zeebo_demoscene/vendor`).
+- SH4ZAM em `tools/sh4zam` (ou `SHZAM=` em `ports/zeebo/local.mk`).
+- Árvore gerada do decomp (`build/gen/`, via `make pc`) e disco preparado em
+  `build/zeebo` (`tools/stage_disc.sh`, `tools/adx2media.py`, `tools/sfx_render`).
 
-## Uso
+## Emulador e `tools/env.sh`
 
-    make -C ports/zeebo                  # build/zeebo/sa1z.mod + .mif
-    make -C ports/zeebo host-selftest    # matemática do Ninja no host
-    make -C ports/zeebo -f game.mk link  # 1ST_READ em ARM32 (game.o parcial)
+Os scripts de build/gates leem `ports/zeebo/tools/env.sh` (local, ignorado pelo
+git) ou `ports/zeebo/tools/env.sh.example`:
+
+- `ZEEBX_COPYTEX`: binário CLI do checkout `zeebx-emu-copytex`, usado pelos
+  gates determinísticos (`tools/hash_ref.sh`, `tools/hash_gate.sh`,
+  `tools/dd_matrix.sh`). Trocar o binário muda os hashes de quadro.
+- `ZEEBX_V060`: usado por `check.sh`, `play.sh`, `tools/frame_hash.sh` e
+  `tools/instr.sh` (por padrão aponta para `ZEEBX_COPYTEX`; aceita `ZEEBX=...`).
+- `ZEEBX_APPIMAGE`: AppImage Qt para uso interativo (sem CLI headless).
+
+## Build, gates e publicação
+
+    # Build de release (fluxo normal de título + som ligado)
+    env -u DEBUG_TITLE AUDIO=1 LC_ALL=C ports/zeebo/tools/build.sh
+
+    # Build para o gate de referência (pula abertura/filme direto ao menu debug)
+    AUDIO=1 LC_ALL=C ports/zeebo/tools/build.sh DEBUG_TITLE=0
+    ports/zeebo/tools/hash_ref.sh check
+    ports/zeebo/tools/novfp.sh build/zeebo/sa1g.elf
+    make -C ports/zeebo host-selftest
+
+    # Verificação rápida do applet + jogo completo
+    ports/zeebo/check.sh
+    CHECK_GAME=1 ports/zeebo/check.sh
+
+    # Instalar na biblioteca do zeebx (.mod + todos os 249 .ovl correspondentes)
+    ports/zeebo/tools/release.sh
 
 ## Layout
 
-- `app.c`, `z*.c`: applet de bring-up (sink GLES1, áudio, arquivos, GDFS,
-  threads, arena de RAM do DC).
-- `ninja/`, `assets/`, `platform/`: shims do Ninja, PRS/PVM/PVR, EGL/BREW.
-- `tools/`: `gen_rebase.py` (endereços fixos -> arena), `gen_sprite_shim.py`,
-  `gen_mif.py`. O texto do upstream nunca é copiado para o repositório.
-- `game.mk`: compila o C do jogo para ARM32.
+- `app.c`, `z*.c`: applet BREW, sink GLES 1.0 (`zstrip.c`, `zlive.c`,
+  `ztexture.c`), áudio (`zaudio.c`, `zmix.c`), GDFS/overlays (`zgdfs.c`),
+  Shinobi/VMU (`zshinobi.c`), entrada (`zhid.c`, `zboom.c`), arena (`zrebase.*`).
+- `ninja/`, `assets/`, `platform/`: shims Ninja, decoders PRS/PVM/PVR, EGL/libc.
+- `tools/`: `build.sh`, `gen_ovl.py`, `gen_dups.py`, `gen_patch.py`,
+  `gen_rebase.py`, `gen_traps.py`, `vmu_build.py`, `pvmdump.py` e gates.
+- `game.mk`: compilação e linkagem do jogo completo e overlays `.ovl`.
 
 Nenhum asset, ROM ou `1ST_READ.BIN` faz parte deste repositório.

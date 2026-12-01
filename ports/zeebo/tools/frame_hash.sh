@@ -12,9 +12,9 @@
 # 2026-11-22): nice 19, timeout, memória virtual (MEM_KB) e limpeza dos dumps.
 set -u
 cd "$(dirname "$0")/.."
-_E=$(cd "$(dirname "$0")" && pwd)/
-[ -f "$_E/env.sh" ] && . "$_E/env.sh" || . "$_E/env.sh.example"
-ZEEBX=${ZEEBX:-$ZEEBX_V060}
+_E=$PWD/tools
+if [ -f "$_E/env.sh" ]; then . "$_E/env.sh"; elif [ -f "$_E/env.sh.example" ]; then . "$_E/env.sh.example"; fi
+ZEEBX=${ZEEBX:-${ZEEBX_V060:-zeebx}}
 MOD=${MOD:-../../build/zeebo/sa1g.mod}
 SECONDS_RUN=${SECONDS_RUN:-62}
 # do logo até a seleção de personagem (a sequência usada na investigação do 3D)

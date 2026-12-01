@@ -28,4 +28,5 @@ ports/zeebo/*.bmp
 sa1g_*.bmp
 sa1z*.bmp
 ports/zeebo/assets/
+ports/zeebo/tools/env.sh
 build/zeebo_sfx/

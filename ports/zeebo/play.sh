@@ -8,9 +8,9 @@
 # ~/.cache/sa1z-check/janela.log.
 set -eu
 cd "$(dirname "$0")"
-_E=$(cd "$(dirname "$0")" && pwd)/tools/
-[ -f "$_E/env.sh" ] && . "$_E/env.sh" || . "$_E/env.sh.example"
-ZEEBX=${ZEEBX:-$ZEEBX_V060}
+_E=$PWD/tools
+if [ -f "$_E/env.sh" ]; then . "$_E/env.sh"; elif [ -f "$_E/env.sh.example" ]; then . "$_E/env.sh.example"; fi
+ZEEBX=${ZEEBX:-${ZEEBX_V060:-zeebx}}
 if [ "${1:-}" = --build ]; then
     make >/dev/null
     make -f game.mk mod | tail -1

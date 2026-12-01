@@ -18,19 +18,38 @@ ID=${ID:-199258115} # ClassID 0x0be07003 em decimal
 DEST=${1:-$(python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.config/zeebx/settings.json')))['roms_dir'])")}
 COVER=${2:-ports/zeebo/assets/cover.png}
 [ -f "$B/sa1g.mod" ] && [ -f "$B/sa1g.mif" ] || { echo "FALHOU: sem $B/sa1g.mod/.mif (rode AUDIO=1 tools/build.sh)"; exit 1; }
+if [ -z "${RELEASE_FORCE:-}" ]; then
+    if [ -f "$B/.debug_title" ] && [ "$(cat "$B/.debug_title")" != "DEBUG_TITLE=" ]; then
+        echo "FALHOU: $B/sa1g.mod foi compilado com $(cat "$B/.debug_title") (rode env -u DEBUG_TITLE AUDIO=1 ports/zeebo/tools/build.sh)" >&2
+        exit 1
+    fi
+    case " $(cat "$B/.flags" 2>/dev/null) " in
+    *" AUDIO=1 "*) ;;
+    *) echo "FALHOU: $B/sa1g.mod nao foi compilado com AUDIO=1 (rode env -u DEBUG_TITLE AUDIO=1 ports/zeebo/tools/build.sh)" >&2; exit 1 ;;
+    esac
+fi
 D="$DEST/$TITLE"
 mkdir -p "$D/mif" "$D/mod/$ID"
+if [ -z "${MOD_NAME:-}" ]; then
+    if [ -f "$D/mod/$ID/sa1n.mod" ]; then MOD_NAME=sa1n.mod; else MOD_NAME=sa1g.mod; fi
+fi
+MOD_STEM=${MOD_NAME%.mod}
+for oldm in "$D/mod/$ID"/*.mod; do
+    [ -f "$oldm" ] || continue
+    [ "$(basename "$oldm")" = "$MOD_NAME" ] || rm -f "$oldm"
+done
 n=0
 for f in "$B"/*; do
     [ -f "$f" ] || continue
     b=$(basename "$f")
     case "$b" in
-    *.o | *.c | *.elf | *.lock | *.flags | *.bmp | *.png | *.html | *.htm | *.psd | ninja_selftest | sa1vmu.bin | sa1z* | sa1g_*.mod | sa1g.mif) continue ;;
-    sa1g.mod | *.ovl) rm -f "$D/mod/$ID/$b"; cp -f "$f" "$D/mod/$ID/$b" ;;
+    *.o | *.c | *.elf | *.lock | *.flags | *.bmp | *.png | *.html | *.htm | *.psd | ninja_selftest | sa1vmu*.bin | sa1z* | sa1g_*.mod | sa1g.mif) continue ;;
+    sa1g.mod) rm -f "$D/mod/$ID/$MOD_NAME"; cp -f "$f" "$D/mod/$ID/$MOD_NAME" ;;
+    *.ovl) rm -f "$D/mod/$ID/$b"; cp -f "$f" "$D/mod/$ID/$b" ;;
     *) ln -f "$f" "$D/mod/$ID/$b" 2>/dev/null || cp -f "$f" "$D/mod/$ID/$b" ;;
     esac
     n=$((n + 1))
 done
 cp -f "$B/sa1g.mif" "$D/mif/$ID.mif"
-[ -f "$COVER" ] && cp -f "$COVER" "$D/mod/$ID/sa1g.png"
-echo "release: $D ($n arquivos, id $ID)"
+[ -f "$COVER" ] && cp -f "$COVER" "$D/mod/$ID/$MOD_STEM.png"
+echo "release: $D ($n arquivos, mod $MOD_NAME, id $ID)"

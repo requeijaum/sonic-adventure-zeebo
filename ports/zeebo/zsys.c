@@ -255,17 +255,20 @@ void zsys_frame(void)
 int zsys_pad_x(void) { return pad_x; }
 int zsys_pad_y(void) { return pad_y; }
 
-/* 1 se o contador subiu ~1,28 us por conta a ~35 fps (entre 20 e 60 ms/frame) */
+/* 1 se o contador subiu ~1,28 us por conta (entre 12 e 60 ms/frame: 60 a ~17 fps) */
 int zsys_timer_ok(void)
 {
     Uint32 micro;
 
-    if (t_frames < 10 || t_bad) {
+    if (t_bad) {
+        return 0;
+    }
+    if (t_frames < 10) {
         return 1; /* ainda sem amostra: não acusa */
     }
     micro = syTmrCountToMicro(t_last - t_first);
     micro /= (Uint32)(t_frames - 1);
-    return micro >= 20000u && micro <= 60000u;
+    return micro >= 12000u && micro <= 60000u;
 }
 
 /* --- TMU do SH-4, contador 1 (src/system/timer.c) -------------------------

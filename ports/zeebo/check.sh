@@ -10,9 +10,9 @@
 set -u
 cd "$(dirname "$0")"
 # zeebx v0.6.0 (compilado da tag upstream); ZEEBX=... troca
-_E=$(cd "$(dirname "$0")" && pwd)/tools/
-[ -f "$_E/env.sh" ] && . "$_E/env.sh" || . "$_E/env.sh.example"
-ZEEBX=${ZEEBX:-$ZEEBX_V060}
+_E=$PWD/tools
+if [ -f "$_E/env.sh" ]; then . "$_E/env.sh"; elif [ -f "$_E/env.sh.example" ]; then . "$_E/env.sh.example"; fi
+ZEEBX=${ZEEBX:-${ZEEBX_V060:-zeebx}}
 [ -x "$ZEEBX" ] || { echo "zeebx ausente: $ZEEBX" >&2; exit 1; }
 # dumps fora do /tmp (tmpfs pequeno)
 TMPD=${XDG_CACHE_HOME:-$HOME/.cache}/sa1z-check
