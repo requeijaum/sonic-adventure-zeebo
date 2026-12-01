@@ -1,12 +1,11 @@
 /* zkamui.c — a superfície de Kamui que o jogo chama, sem a biblioteca Kamui.
  *
- * O jogo linka a Kamui real (sdk/ninja/*_kamui_lib.c) no Dreamcast: ela
+ * O jogo linka a Kamui real (sdk/ninja/ *_kamui_lib.c) no Dreamcast: ela
  * inicializa o PowerVR, instala interrupções e escreve listas de vértices.
  * No Zeebo o desenho vai direto ao GLES1 (zstrip) e o fim de frame é o
  * eglSwapBuffers do timer do applet, então essas chamadas ficam sem efeito.
- * Cada stub devolve 0 (KMSTATUS_SUCCESS / ponteiro nulo). Onde o efeito
- * existe de verdade no GLES1 (fog, clipping de usuário, cull), o stub está
- * marcado TODO e é implementado quando o jogo chegar nele.
+ * Cada stub devolve 0 (KMSTATUS_SUCCESS / ponteiro nulo); kmRenderTexture e
+ * kmSetUserClipping têm implementação real em ztexture.c e zninjasys.c.
  *
  * Sem protótipos de propósito: o valor de retorno é 0 e os argumentos são
  * ignorados, então a assinatura exata não importa para a ABI do ARM. */

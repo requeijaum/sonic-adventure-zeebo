@@ -478,7 +478,7 @@ link:
 	 $(LD) -r -o $(OUT)/game.o $$(ls $(OBJS) 2>/dev/null) && \
 	 echo "game.o: $$(ls $(OBJS) 2>/dev/null | wc -l) de $(words $(OBJS)) objetos"
 	@LG=$$($(CC) -mcpu=arm1136j-s -mfloat-abi=soft -print-libgcc-file-name); \
-	 $(LD) -r --defsym=draw_palettes=draw_colors --defsym=big_kaeru_object=frog_object -o $(OUT)/full.o $(OUT)/game.o $$LG && echo "full.o: game.o + libgcc"
+	 $(LD) -r --defsym=draw_palettes=draw_colors --defsym=big_kaeru_object=frog_object --defsym=pad_jump_buttons_signed=pad_jump_buttons -o $(OUT)/full.o $(OUT)/game.o $$LG && echo "full.o: game.o + libgcc"
 	@for o in $(OBJS); do [ -f $$o ] || echo $${o#$(OUT)/obj/}; done > $(OUT)/falhas.txt; cat $(OUT)/falhas.txt
 
 indef:

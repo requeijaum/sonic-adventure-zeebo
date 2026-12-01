@@ -64,12 +64,17 @@ STUB(sa_present_mode)
 STUB(sa_present_window)
 STUB(save_queue_cursor)
 STUB(restore_queue_cursor)
-STUB(ufAutoSynch)   /* TODO: filmes/áudio do jogo */
+/* FlashROM PlayTime (sg_uf.h): o jogo desliga no boot com ufAutoSynch(0) (history.c:39) */
+int ufAutoSynch(unsigned int count)
+{
+    (void)count;
+    return 1;
+}
 STUB(ufInitSystem)
 STUB(ufPlayTime)
 STUB(ufReadAllHead)
 STUB(ufSynch)
-STUB(pad_jump_buttons_signed) /* TODO: asm do pad do jogo */
+/* pad_jump_buttons_signed: alias de dado para pad_jump_buttons (--defsym em game.mk; race.c:2155) */
 STUB(SHZ_PREFETCH)
 
 /* o jogo parou de forma que não volta (arquivo ausente etc.): trava aqui */
