@@ -13,6 +13,7 @@ import re
 import sys
 
 HANDLE_OUT = re.compile(r'\b(SDMEMBLK|SDMIDI|SDPSTM|SDHANDLE)\s*\*\s*(\w+)')
+TYPED_PTR_OUT = re.compile(r'(?<!const\s)\b(SDE_MEMBLK_STAT|SDS_PSTM_STAT|SDS_MIDI_STAT|SYS_RTC_DATE|Uint32|Sint32|KMUINT32)\s*\*\s*(\w+)')
 
 
 def find_proto(name, text):
@@ -56,6 +57,20 @@ def main():
         lines = ['    zlog("stub", "%s", (int)__builtin_return_address(0));' % n]
         for h in HANDLE_OUT.finditer(args):
             lines.append('    if (%s != 0) {\n        *%s = (void *)zstub_handle;\n    }' % (h.group(2), h.group(2)))
+        for part in args.split(','):
+            part = part.strip()
+            if 'const ' in part:
+                continue
+            tm = TYPED_PTR_OUT.search(part)
+            if not tm:
+                continue
+            ptype, pname = tm.group(1), tm.group(2)
+            if ptype == 'SDE_MEMBLK_STAT':
+                lines.append('    if (%s != 0) {\n        *%s = SDE_MEMBLK_STAT_TRANSFER_FINISHED;\n    }' % (pname, pname))
+            elif pname == 'allocate_size':
+                lines.append('    if (%s != 0) {\n        *%s = 0x4000;\n    }' % (pname, pname))
+            else:
+                lines.append('    if (%s != 0) {\n        __builtin_memset(%s, 0, sizeof(*%s));\n    }' % (pname, pname, pname))
         for pn in param_names(args):
             lines.append('    (void)%s;' % pn)
         if ret.split()[-1] != 'void' or '*' in ret:

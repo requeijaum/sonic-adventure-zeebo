@@ -67,7 +67,8 @@ for line in subprocess.run([nm, '-A', *objs], capture_output=True, text=True).st
         undefined.add(f[1])
     elif len(f) == 3 and f[1] not in 'Uw':
         defined.add(f[2])
-missing = sorted(n for n in undefined - defined if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', n)
+LINKER_DEFINED = {'zovl_region', 'zovl_end'}
+missing = sorted(n for n in undefined - defined - LINKER_DEFINED if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', n)
                  and not n.startswith('__aeabi') and not n.startswith('__'))
 called = set()
 for o in objs:
