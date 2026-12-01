@@ -14,7 +14,44 @@
 /* Definido no lado C++ (w3d_triangle.cpp): informa viewport + orientacao. */
 void Sa1Hello_Resize(int w, int h);
 void Sa1Log(const char *fmt, ...);
+int zfile_read(const char *path, void *dst, int cap);
 extern void (*eglGetProcAddress(const char *procname))();
+
+#ifndef Z_DYNRES
+#define Z_DYNRES 0
+#endif
+
+static int read_dynres_cfg(void)
+{
+    char buf[16];
+    int n, i, v = 0, seen = 0;
+
+    n = zfile_read("udata/dynres.cfg", buf, (int)sizeof(buf) - 1);
+    if (n <= 0) {
+        n = zfile_read("dynres.cfg", buf, (int)sizeof(buf) - 1);
+    }
+    if (n <= 0) {
+        return Z_DYNRES;
+    }
+    for (i = 0; i < n; i++) {
+        if (buf[i] >= '0' && buf[i] <= '9') {
+            v = v * 10 + (buf[i] - '0');
+            seen = 1;
+        } else if (seen) {
+            break;
+        }
+    }
+    if (!seen) {
+        return Z_DYNRES;
+    }
+    if (v <= 0 || v >= 100) {
+        return 0;
+    }
+    if (v < 25) {
+        v = 25;
+    }
+    return v;
+}
 
 boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
 {
@@ -101,43 +138,40 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
         g->altura  = 480;
     }
 
-#ifndef Z_DYNRES
-#define Z_DYNRES 0
-#endif
-#if Z_DYNRES > 0
     /* Resolucao dinamica pelo hardware: EGL_QUALCOMM_surface_scale (Zeebo
-     * Developer Guide 0.97, 8.3). O jogo renderiza num recorte menor da
-     * superficie (Z_DYNRES % de cada lado) e o display o escala para o painel
-     * inteiro no swap: sem copia de textura, e o driver pode realocar os buffers
-     * menores (menos binning). Escala o quadro todo, HUD inclusive. Se a
-     * extensao nao existir, fica na resolucao cheia. */
+     * Developer Guide 0.97, 8.3) configuravel em udata/dynres.cfg (ex: 50 -> 320x240,
+     * 75 -> 480x360, 0/100 -> 640x480) ou DYNRES= em tempo de compilacao. */
     {
-        typedef struct { EGLint x, y, width, height; } ScaleRect;
-        typedef EGLBoolean (*SetFn)(EGLDisplay, EGLSurface, ScaleRect*, ScaleRect*);
-        typedef EGLBoolean (*EnableFn)(EGLDisplay, EGLSurface, EGLBoolean);
-        SetFn set = (SetFn)eglGetProcAddress("eglSetSurfaceScaleQUALCOMM");
-        EnableFn enable = (EnableFn)eglGetProcAddress("eglSurfaceScaleEnableQUALCOMM");
+        int dynres = read_dynres_cfg();
 
-        if (set != NULL && enable != NULL)
+        if (dynres > 0)
         {
-            ScaleRect src;
+            typedef struct { EGLint x, y, width, height; } ScaleRect;
+            typedef EGLBoolean (*SetFn)(EGLDisplay, EGLSurface, ScaleRect*, ScaleRect*);
+            typedef EGLBoolean (*EnableFn)(EGLDisplay, EGLSurface, EGLBoolean);
+            SetFn set = (SetFn)eglGetProcAddress("eglSetSurfaceScaleQUALCOMM");
+            EnableFn enable = (EnableFn)eglGetProcAddress("eglSurfaceScaleEnableQUALCOMM");
 
-            src.x = 0;
-            src.y = 0;
-            src.width = g->largura * Z_DYNRES / 100;
-            src.height = g->altura * Z_DYNRES / 100;
-            if (set(g->display, g->surface, &src, NULL) &&
-                enable(g->display, g->surface, EGL_TRUE))
+            if (set != NULL && enable != NULL)
             {
-                Sa1Log("sa1z: surface_scale %dx%d -> %dx%d", src.width,
-                       src.height, g->largura, g->altura);
-                Sa1Hello_Resize(src.width, src.height);
-                return TRUE;
+                ScaleRect src;
+
+                src.x = 0;
+                src.y = 0;
+                src.width = g->largura * dynres / 100;
+                src.height = g->altura * dynres / 100;
+                if (set(g->display, g->surface, &src, NULL) &&
+                    enable(g->display, g->surface, EGL_TRUE))
+                {
+                    Sa1Log("sa1z: surface_scale %dx%d -> %dx%d", src.width,
+                           src.height, g->largura, g->altura);
+                    Sa1Hello_Resize(src.width, src.height);
+                    return TRUE;
+                }
             }
+            Sa1Log("sa1z: surface_scale indisponivel, resolucao cheia");
         }
-        Sa1Log("sa1z: surface_scale indisponivel, resolucao cheia");
     }
-#endif
     /* Informa o motor uma vez (sem resize dinamico nesta fase minima). */
     Sa1Hello_Resize(g->largura, g->altura);
     return TRUE;

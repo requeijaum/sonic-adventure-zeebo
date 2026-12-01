@@ -164,5 +164,6 @@ void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
                        const unsigned char *rgba, int nverts);
 unsigned zstrip_tex_live_count(void);
 void zstrip_peek_tex_window(unsigned *binds, unsigned *distinct);
+void zstrip_viewport_size(int *w, int *h);
 
 #endif /* SA1Z_ZSTRIP_H */

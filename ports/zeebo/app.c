@@ -82,6 +82,7 @@ static void sa1z_Iniciar(TSa1Z *me)
     if (me->rodando) {
         return;
     }
+    zfile_open(me->a.m_pIShell);
     me->tem_gl = sa1_egl_iniciar(&me->egl, me->a.m_pIShell, me->tela);
     if (!me->tem_gl) {
         sa1z_Parar(me);
@@ -104,7 +105,6 @@ static void sa1z_Iniciar(TSa1Z *me)
 #endif
     syTmrInit();
     pdInitPeripheral(0, 0, 0);
-    zfile_open(me->a.m_pIShell);
     zhud_init();
     if (!zdc_selftest() || !zthreads_selftest()) {
         sa1z_Parar(me);

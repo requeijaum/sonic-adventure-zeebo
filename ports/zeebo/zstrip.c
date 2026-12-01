@@ -129,8 +129,15 @@ static int screen_exempt;
  * a mesma janela (1 - 1/vz)/2 dos modelos 3D sob SCREEN_NEAR..SCREEN_FAR e liga GL_DEPTH_TEST. */
 static int sprite_3d;
 static int user_clip_on;
+static int vp_w = 640, vp_h = 480;
 static void opaque_flush(void);
 static void gl_bind_raw(unsigned name);
+
+void zstrip_viewport_size(int *w, int *h)
+{
+    *w = vp_w;
+    *h = vp_h;
+}
 
 void zstrip_screen_depth(int on)
 {
@@ -165,9 +172,13 @@ void zstrip_user_clip(int inside, int x0, int y0, int x1, int y1)
         if (y0 < 0) y0 = 0;
         if (x1 > 640) x1 = 640;
         if (y1 > 480) y1 = 480;
+        x0 = (x0 * vp_w) / 640;
+        x1 = (x1 * vp_w) / 640;
+        y0 = (y0 * vp_h) / 480;
+        y1 = (y1 * vp_h) / 480;
         w = x1 > x0 ? x1 - x0 : 0;
         h = y1 > y0 ? y1 - y0 : 0;
-        sy = 480 - y1;
+        sy = vp_h - y1;
         glScissor(x0, sy, w, h);
         glEnable(GL_SCISSOR_TEST);
         user_clip_on = 1;
@@ -1796,6 +1807,8 @@ void Sa1Hello_Resize(int w, int h)
     static int probed;
 
     if (w > 0 && h > 0) {
+        vp_w = w;
+        vp_h = h;
         glViewport(0, 0, w, h);
     }
     if (!probed) { /* uma vez: o que o driver (zeebx ou Adreno) expoe */

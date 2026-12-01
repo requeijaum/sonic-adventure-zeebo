@@ -1398,17 +1398,20 @@ void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned
         draw_hbar(496, ry + 1, 132, 6, hud_st.live_tex, 1024u, 0xFFCE93D8u);
         ry += 12;
 
-        /* 5. Orcamento de RAM + LND + DD% */
+        /* 5. Orcamento de RAM + Resolucao + DD% */
         {
             unsigned tot_m = (total_kb >= free_kb && total_kb > 0)
                                  ? total_kb
                                  : (free_kb > 32768u ? 65536u : 32768u);
             unsigned used_kb = tot_m > free_kb ? (tot_m - free_kb) : 0u;
             int dd = &zdraw_pct != 0 ? zdraw_pct : 100;
+            int vpw = 640, vph = 480;
 
-            p = ps(line, e, "RAM ");
-            p = ptenths(p, e, (free_kb * 10u) / 1024u, 2);
-            p = ps(p, e, "M L:");
+            zstrip_viewport_size(&vpw, &vph);
+            p = pu(line, e, (unsigned)vpw);
+            p = ps(p, e, "X");
+            p = pu(p, e, (unsigned)vph);
+            p = ps(p, e, " L:");
             p = pu_pad(p, e, hud_st.land_pf, 3);
             p = ps(p, e, " D:");
             p = pu(p, e, (unsigned)dd);
