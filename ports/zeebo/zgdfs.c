@@ -54,6 +54,7 @@ static int try_open(const char *name, struct GDS_FS_HANDLE *h)
 }
 
 void zlog(const char *what, const char *name, int value);
+unsigned zinst_ms(void);
 
 /* os programas de campo, stage, chefe, jardim e evento: o .mod ainda não os
  * tem (game.mk PROGRAMS só linka advertise e summary). Abrir um deles hoje
@@ -132,18 +133,19 @@ unsigned zprs_skipped;
  * 'OVL2' traz, depois das 11 palavras: contagem de relocs, bytes crus, bytes em PRS, bytes do
  * codigo, bytes em PRS, endereco de link e tamanho da regiao. at = onde as duas partes PRS
  * (relocs, codigo) comecam no arquivo */
-static void zovl_load_code(unsigned char *buf, unsigned int at, unsigned int delta_ro,
-                           unsigned int delta_rw)
+static int zovl_load_code(unsigned char *buf, unsigned int at, unsigned int delta_ro,
+                          unsigned int delta_rw, unsigned int *code_bytes)
 {
     unsigned int c[7], i;
     unsigned char *region, *rel;
 
+    *code_bytes = 0;
     for (i = 0; i < 7; i++) {
         c[i] = zovl_rd(buf + 44 + 4 * i);
     }
     if (c[3] > c[6]) {
         zlog("ovl", "codigo maior que a regiao", (int)c[3]);
-        return;
+        return 0;
     }
     region = (unsigned char *)(unsigned long)(c[5] + delta_rw);
     rel = (unsigned char *)malloc(c[1] + 4);
@@ -151,7 +153,7 @@ static void zovl_load_code(unsigned char *buf, unsigned int at, unsigned int del
         prs_unpack(buf + at + c[2], (int)c[4], region, (int)c[3]) < 0) {
         zlog("ovl", "PRS do codigo invalido", (int)c[3]);
         free(rel);
-        return;
+        return 0;
     }
     for (i = 0; i < c[0]; i++) {
         unsigned int e = zovl_rd(rel + 4 * i);
@@ -176,16 +178,39 @@ static void zovl_load_code(unsigned char *buf, unsigned int at, unsigned int del
     }
     zcache_sync_code(region, c[3]);
     zlog("ovl", "codigo", (int)c[3]);
+    *code_bytes = c[3];
     free(rel);
+    return 1;
+}
+
+static int parse_ev_id(const char *low)
+{
+    int v = 0, i;
+
+    if (low[0] != 'e' || low[1] != 'v' || low[6] != 0) {
+        return -1;
+    }
+    for (i = 2; i < 6; i++) {
+        char c = low[i];
+        int d = (c >= '0' && c <= '9') ? (c - '0')
+              : (c >= 'a' && c <= 'f') ? (c - 'a' + 10) : -1;
+
+        if (d < 0) {
+            return -1;
+        }
+        v = (v << 4) | d;
+    }
+    return v;
 }
 
 static void zovl_load(const char *low)
 {
     char name[40];
     unsigned char *buf, *rel;
-    unsigned int h[11], i, delta_ro, delta_rw, hdr;
+    unsigned int h[11], i, delta_ro, delta_rw, hdr, code_bytes = 0;
+    unsigned int t0;
     unsigned char *region;
-    int n, size;
+    int n, size, ev_id;
 
     if (zovl_region == 0) {
         return;
@@ -198,9 +223,11 @@ static void zovl_load(const char *low)
     if (size < 44) {
         return; /* programa sem overlay (advertise, summary, ...) */
     }
+    t0 = zinst_ms();
     buf = (unsigned char *)malloc((unsigned int)size);
     if (buf == 0 || zfile_read(name, buf, size) != size) {
         zlog("ovl", "falha ao ler", size);
+        zinst_ovl_add(0, 0, 0, 1);
         free(buf);
         return;
     }
@@ -210,6 +237,7 @@ static void zovl_load(const char *low)
     /* 'OVL1': so dados; 'OVL2': dados e o codigo do programa (7 palavras a mais no cabecalho) */
     if (h[0] != 0x314c564fu && h[0] != 0x324c564fu) {
         zlog("ovl", "magia invalida", (int)h[0]);
+        zinst_ovl_add(0, 0, 0, 1);
         free(buf);
         return;
     }
@@ -219,6 +247,7 @@ static void zovl_load(const char *low)
     region = (unsigned char *)(unsigned long)(h[9] + delta_rw);
     if (h[7] > h[10]) {
         zlog("ovl", "maior que a regiao", (int)h[7]);
+        zinst_ovl_add(0, 0, 0, 1);
         free(buf);
         return;
     }
@@ -226,6 +255,7 @@ static void zovl_load(const char *low)
     if (rel == 0 || prs_unpack(buf + hdr, (int)h[6], rel, (int)h[5]) < 0 ||
         prs_unpack(buf + hdr + h[6], (int)h[8], region, (int)h[7]) < 0) {
         zlog("ovl", "PRS invalido", size);
+        zinst_ovl_add(0, 0, 0, 1);
         free(rel);
         free(buf);
         return;
@@ -243,11 +273,20 @@ static void zovl_load(const char *low)
         p[3] = (unsigned char)(v >> 24);
     }
     zlog("ovl", name, (int)h[7]);
+    ev_id = parse_ev_id(low);
+    if (ev_id >= 0) {
+        zinst_note_event_ovl(ev_id);
+    }
     zovl_ok = 1;
     free(rel);
     if (hdr == 72u) {
-        zovl_load_code(buf, hdr + h[6] + h[8], delta_ro, delta_rw);
+        if (!zovl_load_code(buf, hdr + h[6] + h[8], delta_ro, delta_rw, &code_bytes)) {
+            zinst_ovl_add(0, 0, 1, 1);
+            free(buf);
+            return;
+        }
     }
+    zinst_ovl_add(h[7] + code_bytes, zinst_ms() - t0, hdr == 72u, 0);
     free(buf);
 }
 

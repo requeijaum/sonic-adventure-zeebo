@@ -50,6 +50,7 @@ void *sdgWrkPtr;
 /* --- API do engine/dc que o jogo chama (HUD de depuração, 16:9, sprites) --- */
 
 void zlog(const char *what, const char *name, int value);
+void zlogd(const char *what, const char *name, int value);
 #define STUB(name) int name() { zlog("stub", #name, (int)__builtin_return_address(0)); return 0; }
 
 /* HUD de desempenho/depuração do engine/dc/overlay.c: desligado */
@@ -372,12 +373,15 @@ static void vmu_store(int drive)
     vmu_udata_path(drive, udata);
     (void)zfile_mkdir("udata");
     if (zfile_write(udata, c, bytes) > 0) {
+        zlogd("tbu", "cartao gravado em udata (bytes)", bytes);
         return;
     }
     vmu_file_name(drive, file);
-    if (zfile_write(file, c, bytes) <= 0) {
-        zlog("bu", "falha ao gravar o cartao", drive);
+    if (zfile_write(file, c, bytes) > 0) {
+        zlogd("tbu", "cartao gravado na raiz fallback (bytes)", bytes);
+        return;
     }
+    zlogd("tbu", "ALERTA: falha ao gravar o cartao (drive)", drive);
 }
 
 static void vmu_close(int drive)
@@ -426,6 +430,9 @@ static void vmu_open(int drive)
                 return;
             }
             memset(c, 0, sizeof *c);
+        } else {
+            zlogd("tbu", src == udata ? "cartao lido de udata (drive)"
+                                      : "cartao lido da raiz legado (drive)", drive);
         }
     }
     vmu_cards[drive] = c;

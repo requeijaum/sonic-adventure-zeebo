@@ -11,11 +11,14 @@
 #include "zstrip.h"
 
 void zhost_call(void (*fn)(void *), void *arg);
+void zlogd(const char *what, const char *name, int value);
 
 static IFileMgr *fm;
 static IShell *file_shell;
 static IMemCache1 *mem_cache;
 static int mc_tried;
+static int mc_logged;
+static unsigned mc_syncs;
 
 int zfile_open(IShell *shell)
 {
@@ -68,6 +71,7 @@ static void cache_sync_host(void *arg)
                                     MEMSPACE_CACHE_FLUSH, MEMSPACE_DATACACHE);
         (void)IMemCache1_ClearCache(mem_cache, op->addr, op->size,
                                     MEMSPACE_CACHE_INVALIDATE, MEMSPACE_INSTCACHE);
+        mc_syncs++;
     }
 }
 
@@ -84,6 +88,20 @@ void zcache_sync_code(void *addr, unsigned int size)
     op.addr = (uint32)(unsigned long)addr;
     op.size = (uint32)size;
     zhost_call(cache_sync_host, &op);
+    if (!mc_logged && mc_tried) {
+        mc_logged = 1;
+        zlogd("tovl", "cache IMemCache1 ativo (aparelho)", mem_cache != 0 ? 1 : 0);
+    }
+}
+
+unsigned zcache_sync_count(void)
+{
+    return mc_syncs;
+}
+
+int zcache_hw_status(void)
+{
+    return !mc_tried ? -1 : (mem_cache != 0 ? 1 : 0);
 }
 
 /* tamanho do arquivo, ou -1 */

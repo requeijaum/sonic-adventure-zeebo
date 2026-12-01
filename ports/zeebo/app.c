@@ -200,6 +200,7 @@ extern unsigned zs_hash __attribute__((weak));
 extern unsigned zs_tstrips __attribute__((weak));
 extern unsigned zs_tex16 __attribute__((weak));
 extern unsigned zs_tshift __attribute__((weak));
+extern void zlive_report(void) __attribute__((weak));
 
 static void vprof_report(void)
 {
@@ -234,7 +235,11 @@ static void vprof_report(void)
     p_ticks = 0;
     zinst_tex_report();
     zinst_prs_report();
+    zinst_ovl_report();
     zfog_report();
+    if (zlive_report != 0) {
+        zlive_report();
+    }
     zaudio_report();
     zhid_report();
     zlog("vprof", "jogo", (int)vprof_game);

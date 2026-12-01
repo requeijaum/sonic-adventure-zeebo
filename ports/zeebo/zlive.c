@@ -179,6 +179,8 @@ static Uint32 material_flags(const NJS_MATERIAL *m)
 }
 
 /* liga a textura n do texlist corrente (como njSetTextureNum, sem o PVR) */
+static unsigned zl_vbind_oob, zl_vbind_null;
+
 static int bind_texture(Uint32 n)
 {
     NJS_TEXMEMLIST *mem;
@@ -186,6 +188,7 @@ static int bind_texture(Uint32 n)
     static int shown;
 
     if (_nj_current_texlist == NULL || n >= _nj_current_texlist->nbTexture) {
+        zl_vbind_oob++;
         if (shown < 30) {
             shown++;
             zlog("vbind", _nj_current_texlist == NULL ? "sem texlist" : "n fora", (int)n);
@@ -194,6 +197,7 @@ static int bind_texture(Uint32 n)
     }
     mem = (NJS_TEXMEMLIST *)_nj_current_texlist->textures[n].texaddr;
     if (mem == NULL) {
+        zl_vbind_null++;
         if (shown < 30) {
             shown++;
             zlog("vbind", "textura nao carregada", (int)n | ((int)_nj_current_texlist->nbTexture << 16));
@@ -584,12 +588,34 @@ static unsigned int mc_used;
 #define ZLIVE_NOSHADE 0
 #endif
 static int zlive_gl = 1; /* 0: tudo pelo caminho de CPU (A/B) */
+static unsigned zl_nan_pts, zl_clamp_pts, zl_mc_rebuilds, zl_mc_resets;
+static const NJS_MODEL *zl_cur_model;
 
 static int fixf(float v)
 {
+    static int warned;
+
+    if (!(v == v)) {
+        zl_nan_pts++;
+        if (warned < 5) {
+            warned++;
+            zlog("vlive", "ALERTA: vertice/matriz NaN em modelo", (int)(unsigned long)zl_cur_model);
+        }
+        return 0;
+    }
     if (v > 32767.0F) {
+        zl_clamp_pts++;
+        if (warned < 5) {
+            warned++;
+            zlog("vlive", "ALERTA: vertice >32767 em modelo", (int)(unsigned long)zl_cur_model);
+        }
         v = 32767.0F;
     } else if (v < -32767.0F) {
+        zl_clamp_pts++;
+        if (warned < 5) {
+            warned++;
+            zlog("vlive", "ALERTA: vertice <-32767 em modelo", (int)(unsigned long)zl_cur_model);
+        }
         v = -32767.0F;
     }
     return (int)(v * 65536.0F);
@@ -624,6 +650,7 @@ static struct mcache *mcache_get(const NJS_MODEL *model)
             if (c->sum == sum && c->n == n) {
                 return c;
             }
+            zl_mc_rebuilds++;
             e = c; /* mudou: reconverte no mesmo lugar */
             break;
         }
@@ -640,6 +667,7 @@ static struct mcache *mcache_get(const NJS_MODEL *model)
     }
     if (e == 0 || mc_used + need > MC_ARENA) {
         /* cheio: recomeça (a próxima passada reconverte o que usar) */
+        zl_mc_resets++;
         for (i = 0; i < MC_SLOTS; i++) {
             mc[i].model = 0;
         }
@@ -649,6 +677,7 @@ static struct mcache *mcache_get(const NJS_MODEL *model)
         }
         e = &mc[h];
     }
+    zl_cur_model = model;
     e->model = model;
     e->n = n;
     e->sum = sum;
@@ -671,6 +700,34 @@ static struct mcache *mcache_get(const NJS_MODEL *model)
         }
     }
     return e;
+}
+
+void zlive_report(void)
+{
+    static unsigned prev[6];
+    unsigned now[6];
+    static const char *const names[6] = {
+        "mcache reconversoes de morph (total)",
+        "mcache resets da arena (total)",
+        "vbind indice fora de texlist (total)",
+        "vbind textura nao carregada (total)",
+        "ALERTA: vertices/matriz NaN (total)",
+        "ALERTA: vertices saturados >32767 (total)",
+    };
+    int i;
+
+    now[0] = zl_mc_rebuilds;
+    now[1] = zl_mc_resets;
+    now[2] = zl_vbind_oob;
+    now[3] = zl_vbind_null;
+    now[4] = zl_nan_pts;
+    now[5] = zl_clamp_pts;
+    for (i = 0; i < 6; i++) {
+        if (now[i] != prev[i]) {
+            zlogd("tzl", names[i], (int)now[i]);
+            prev[i] = now[i];
+        }
+    }
 }
 
 float *native_xmtrx(void);

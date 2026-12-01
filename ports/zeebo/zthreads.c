@@ -385,9 +385,15 @@ void zhost_call(void (*fn)(void *), void *arg)
 extern int game_mode __attribute__((weak));
 extern int frame_step_count __attribute__((weak));
 extern int frame_interval __attribute__((weak));
+extern short stage_current __attribute__((weak));
+extern short act_current __attribute__((weak));
+extern unsigned short character_current __attribute__((weak));
+extern unsigned char demo_playing __attribute__((weak));
+extern int event_in_control(void) __attribute__((weak));
 void zlog(const char *what, const char *name, int value);
 
 void zinst_mode(int mode, unsigned frames, int movie_request_now);
+void zinst_scene(int stage, int act, int character, int demo, int ev_active, unsigned frames);
 
 int zgame_step(void)
 {
@@ -400,6 +406,14 @@ int zgame_step(void)
         zinst_mode(game_mode, (unsigned)frames, &movie_request != 0 ? movie_request : -1);
         last_mode = game_mode;
         zlog("modo", "game_mode", game_mode);
+    }
+    if (&game_mode != 0) {
+        zinst_scene(&stage_current != 0 ? (int)stage_current : -1,
+                    &act_current != 0 ? (int)act_current : -1,
+                    &character_current != 0 ? (int)character_current : -1,
+                    &demo_playing != 0 ? (int)demo_playing : 0,
+                    event_in_control != 0 ? (event_in_control() != 0) : 0,
+                    (unsigned)frames);
     }
     {
         /* quantos passos de logica por quadro e quantos vsyncs por quadro (o jogo

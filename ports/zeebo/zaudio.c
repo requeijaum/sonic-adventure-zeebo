@@ -628,12 +628,16 @@ typedef struct {
 
 /* contadores do som: o relatorio de cada janela (zaudio_report) so imprime o que mudou */
 static struct {
-    int sfx_play, sfx_seq, sfx_miss, sfx_steal, sfx_loopsw;
+    int sfx_play, sfx_seq, sfx_miss, sfx_steal, sfx_loopsw, sfx_evict;
     int sfx_e_open, sfx_e_read, sfx_e_inst, sfx_e_data, sfx_e_play, sfx_e_big;
     int sfx_last_play, sfx_last_miss;
-    int voz_req, voz_nat, voz_mix;
+    int voz_req, voz_nat, voz_mix, voz_end_notify, voz_end_timeout;
+    int voz_e_open, voz_e_inst, voz_e_play, riff_fix;
     int mus_nat, mus_mix, mus_loopsw, filme_nat;
 } zst;
+static int last_voice_flid = -1;
+
+extern void zlogd(const char *what, const char *name, int value);
 
 static ZNat nat_music, nat_movie, nat_voice;
 
@@ -680,6 +684,7 @@ static uint32 wav_fix_and_dur_ms(unsigned char *buf, int len)
             buf[5] = (unsigned char)(riff_sz >> 8);
             buf[6] = (unsigned char)(riff_sz >> 16);
             buf[7] = (unsigned char)(riff_sz >> 24);
+            zst.riff_fix++;
         }
     }
     while (at + 8 <= len) {
@@ -872,27 +877,32 @@ static int nat_start_voice(int flid)
 
     nat_free(&nat_voice);
     if (h == 0) {
+        zst.voz_e_open++;
         return 0;
     }
     if (zfile_handle_read(h, hd, 8) != 8 || hd[0] != 'Z' || hd[1] != 'V' || hd[2] != 'A') {
         zfile_handle_close(h);
+        zst.voz_e_open++;
         return 0;
     }
     n = (int)(hd[4] | (hd[5] << 8) | (hd[6] << 16) | ((unsigned)hd[7] << 24));
     if (flid < 0 || flid >= n || zfile_handle_seek(h, 8 + flid * 8) != 0 ||
         zfile_handle_read(h, ent, 8) != 8) {
         zfile_handle_close(h);
+        zst.voz_e_open++;
         return 0;
     }
     off = (int)(ent[0] | (ent[1] << 8) | (ent[2] << 16) | ((unsigned)ent[3] << 24));
     len = (int)(ent[4] | (ent[5] << 8) | (ent[6] << 16) | ((unsigned)ent[7] << 24));
     if (len <= 44 || len > (1 << 20) || zfile_handle_seek(h, off) != 0) {
         zfile_handle_close(h);
+        zst.voz_e_open++;
         return 0;
     }
     nat_voice.buf = (unsigned char *)MALLOC((uint32)len);
     if (nat_voice.buf == 0 || zfile_handle_read(h, nat_voice.buf, len) != len) {
         zfile_handle_close(h);
+        zst.voz_e_open++;
         nat_free(&nat_voice);
         return 0;
     }
@@ -902,6 +912,7 @@ static int nat_start_voice(int flid)
             AEE_SUCCESS ||
         nat_voice.m == 0) {
         nat_voice.m = 0;
+        zst.voz_e_inst++;
         nat_free(&nat_voice);
         return 0;
     }
@@ -912,11 +923,13 @@ static int nat_start_voice(int flid)
     md.dwSize = (uint32)len;
     IMEDIA_RegisterNotify(nat_voice.m, nat_notify, &nat_voice);
     if (IMEDIA_SetMediaData(nat_voice.m, &md) != AEE_SUCCESS) {
+        zst.voz_e_inst++;
         nat_free(&nat_voice);
         return 0;
     }
     nat_volume(&nat_voice);
     if (IMEDIA_Play(nat_voice.m) != AEE_SUCCESS) {
+        zst.voz_e_play++;
         nat_free(&nat_voice);
         return 0;
     }
@@ -926,6 +939,8 @@ static int nat_start_voice(int flid)
     if (nat_voice.rate < 8000u || nat_voice.rate > 48000u) {
         nat_voice.rate = 22050u;
     }
+    last_voice_flid = flid;
+    zinst_note_voice(flid);
     return 1;
 }
 
@@ -1037,6 +1052,9 @@ static void sfx_register(const char *mlt)
             }
             covered = (unsigned short)(covered | sfx_sets[i].bank_mask);
         }
+    }
+    if (sfx_sets[k].idx != 0) {
+        zst.sfx_evict++;
     }
     sfx_set_free(&sfx_sets[k]);
     for (; k > 0; k--) {
@@ -1632,9 +1650,17 @@ Sint32 zADXT_GetStat(ADXT adxt)
             uint32 elapsed = GETUPTIMEMS() - slot_start_ms[slot];
             uint32 limit_ms = (slot == 1 && n->dur_ms != 0) ? (n->dur_ms + 250u) : 45000u;
 
-            if ((n->done && !n->loop && !n->looped) ||
-                (slot == 1 && elapsed >= limit_ms)) {
+            if (n->done && !n->loop && !n->looped) {
                 slot_state[slot] = ADXT_STAT_PLAYEND;
+                if (slot == 1) {
+                    zst.voz_end_notify++;
+                    zinst_note_voice(last_voice_flid);
+                }
+            } else if (slot == 1 && elapsed >= limit_ms) {
+                slot_state[slot] = ADXT_STAT_PLAYEND;
+                zst.voz_end_timeout++;
+                zinst_note_voice(last_voice_flid);
+                zlogd("tvoz", "ALERTA: voz encerrada por timeout dur_ms (flid)", last_voice_flid);
             }
         } else if (!zmix_stream_playing(slot)) {
             slot_state[slot] = ADXT_STAT_PLAYEND;
@@ -1677,17 +1703,19 @@ extern void zlogd(const char *what, const char *name, int value);
 void zaudio_report(void)
 {
 #ifndef ZAUDIO_OFF
-    static int prev[24];
+    static int prev[30];
     static int first = 1;
     int busy = 0, i;
-    int now[24];
-    static const char *const names[24] = {
+    int now[30];
+    static const char *const names[30] = {
         "sfx tocados", "sfx sequencias", "sfx ausentes", "sfx roubados", "sfx emendas laco",
         "sfx erro abrir", "sfx erro ler", "sfx erro instancia", "sfx erro dados", "sfx erro tocar",
         "sfx clipe grande", "sfx ultimo tocado (tipo<<16|banco<<8|num)",
         "sfx ultimo ausente (tipo<<16|banco<<8|num)", "voz pedidas", "voz nativas", "voz mixer",
         "musica nativa", "musica mixer", "musica emendas laco", "filme nativo", "sfx pool ocupado (de 2)",
-        "mixer ativo", "sfx conjuntos .zsf", "(reservado)"};
+        "mixer ativo", "sfx conjuntos .zsf", "sfx conjuntos despejados",
+        "voz fim notify", "voz fim timeout", "voz erro abrir/ler", "voz erro instancia",
+        "voz erro tocar", "wav cabecalhos RIFF corrigidos"};
 
     for (i = 0; i < SFX_POOL; i++) {
         busy += sfx_pool[i].m != 0 && !sfx_pool[i].done;
@@ -1703,8 +1731,11 @@ void zaudio_report(void)
     for (i = 0; i < SFX_SETS; i++) {
         now[22] += sfx_sets[i].idx != 0;
     }
-    now[23] = 0;
-    for (i = 0; i < 23; i++) {
+    now[23] = zst.sfx_evict;
+    now[24] = zst.voz_end_notify; now[25] = zst.voz_end_timeout;
+    now[26] = zst.voz_e_open; now[27] = zst.voz_e_inst;
+    now[28] = zst.voz_e_play; now[29] = zst.riff_fix;
+    for (i = 0; i < 30; i++) {
         if (first ? now[i] != 0 : now[i] != prev[i]) {
             zlogd("tau", names[i], now[i]);
         }

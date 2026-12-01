@@ -185,6 +185,111 @@ void zinst_mode(int mode, unsigned frames, int movie_request_now)
     mode_since_frame = frames;
 }
 
+/* contexto fino de cena/cutscene e sentinela de softlock em eventos */
+static int sc_stage = -2, sc_act = -2, sc_char = -2, sc_demo = -1;
+static int ev_running, ev_last_ovl = -1, ev_warn_stage;
+static unsigned ev_since_ms, ev_since_frame, ev_progress_ms, ev_voices;
+
+void zinst_note_event_ovl(int ev_id)
+{
+    ev_last_ovl = ev_id;
+    ev_progress_ms = (unsigned)GETUPTIMEMS();
+    ev_warn_stage = 0;
+}
+
+void zinst_note_voice(int flid)
+{
+    (void)flid;
+    ev_progress_ms = (unsigned)GETUPTIMEMS();
+    ev_voices++;
+    ev_warn_stage = 0;
+}
+
+void zinst_scene(int stage, int act, int character, int demo, int ev_active, unsigned frames)
+{
+    unsigned now = (unsigned)GETUPTIMEMS();
+
+    if (stage >= 0 && (stage != sc_stage || act != sc_act)) {
+        sc_stage = stage;
+        sc_act = act;
+        zlogd("tjogo", "estagio (stage<<8|act)", (stage << 8) | (act & 0xff));
+    }
+    if (character >= 0 && character != sc_char) {
+        sc_char = character;
+        zlogd("tjogo", "personagem", character);
+    }
+    if (demo != sc_demo) {
+        sc_demo = demo;
+        zlogd("tjogo", "demo attract", demo);
+    }
+    if (ev_active && !ev_running) {
+        ev_running = 1;
+        ev_since_ms = now;
+        ev_since_frame = frames;
+        ev_progress_ms = now;
+        ev_voices = 0;
+        ev_warn_stage = 0;
+        zlogd("tjogo", "entrou no evento (ev id)", ev_last_ovl);
+    } else if (!ev_active && ev_running) {
+        ev_running = 0;
+        zlogd("tjogo", "saiu do evento: ms", (int)(now - ev_since_ms));
+        zlogd("tjogo", "saiu do evento: quadros", (int)(frames - ev_since_frame));
+        zlogd("tjogo", "saiu do evento: vozes", (int)ev_voices);
+    } else if (ev_running) {
+        unsigned idle = now - ev_progress_ms;
+
+        if (idle >= 30000u && ev_warn_stage == 0) {
+            ev_warn_stage = 1;
+            zlogd("tjogo", "ALERTA: evento sem avanco de fala >=30s (ev id)", ev_last_ovl);
+            zlogd("tjogo", "ALERTA: evento ms decorridos", (int)(now - ev_since_ms));
+        } else if (idle >= 60000u && ev_warn_stage == 1) {
+            ev_warn_stage = 2;
+            zlogd("tjogo", "ALERTA: possivel softlock em evento >=60s (ev id)", ev_last_ovl);
+        }
+    }
+}
+
+/* --- tovl: carga de overlays (.ovl) e sincronia de cache ARM11 ----------------------- */
+
+static unsigned ovl_n, ovl_code_n, ovl_bytes, ovl_ms, ovl_err;
+
+void zinst_ovl_add(unsigned raw_bytes, unsigned ms, int has_code, int err)
+{
+    if (err) {
+        ovl_err++;
+        return;
+    }
+    ovl_n++;
+    ovl_code_n += has_code != 0;
+    ovl_bytes += raw_bytes;
+    ovl_ms += ms;
+}
+
+void zinst_ovl_report(void)
+{
+    static unsigned pn, pcn, pms, perr, psync;
+    unsigned syncs = zcache_sync_count();
+
+    if (ovl_n != pn || ovl_code_n != pcn || ovl_err != perr || syncs != psync) {
+        zlogd("tovl", "overlays carregados (total)", (int)ovl_n);
+        zlogd("tovl", "overlays com codigo ARM (total)", (int)ovl_code_n);
+        zlogd("tovl", "KB relocados (total)", (int)(ovl_bytes >> 10));
+        zlogd("tovl", "ms carregando (total)", (int)ovl_ms);
+        zlogd("tovl", "ms na janela", (int)(ovl_ms - pms));
+        if (syncs != 0) {
+            zlogd("tovl", "sincronias IMemCache1 D+I (total)", (int)syncs);
+        }
+        if (ovl_err != 0) {
+            zlogd("tovl", "ALERTA: erros de overlay (total)", (int)ovl_err);
+        }
+        pn = ovl_n;
+        pcn = ovl_code_n;
+        pms = ovl_ms;
+        perr = ovl_err;
+        psync = syncs;
+    }
+}
+
 /* --- ttex: texturas vivas, formatos e custo de subir -------------------------------- */
 
 #define TEX_SLOTS 2048
