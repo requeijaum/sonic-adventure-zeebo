@@ -727,7 +727,20 @@ static const char *mode_short(int m)
     }
 }
 
-/* Emite resumo estruturado da janela de 4s (ou troca de cena) em DBGPRINTF("%s", line) */
+static void emit_tprof_line(char *line)
+{
+    int len = 0;
+
+    DBGPRINTF("%s", line);
+    while (line[len] != 0) {
+        len++;
+    }
+    line[len] = '\n';
+    (void)zfile_append("udata/tprof.log", line, len + 1);
+    line[len] = 0;
+}
+
+/* Emite resumo estruturado da janela de 4s (ou troca de cena) em DBGPRINTF e udata/tprof.log */
 static void flush_tprof_log(unsigned now_ms, const char *reason, unsigned free_kb)
 {
     unsigned dt_win = now_ms - log_since_ms;
@@ -799,7 +812,7 @@ static void flush_tprof_log(unsigned now_ms, const char *reason, unsigned free_k
     p = ps(p, e, " mc="); p = pu(p, e, (morph_now - log_prev_morph) / nf);
     p = ps(p, e, " ram="); p = pu(p, e, free_kb);
     *p = 0;
-    DBGPRINTF("%s", line);
+    emit_tprof_line(line);
 
     /* Top 8 tasks mais custosas nesta janela (com simbolo ELF/OVL exato) */
     for (n = 0; n < 8; n++) {
@@ -829,7 +842,7 @@ static void flush_tprof_log(unsigned now_ms, const char *reason, unsigned free_k
         p = ps(p, e, "-"); p = pu(p, e, (unsigned)(log_last_act < 0 ? 0 : log_last_act));
         p = ps(p, e, " ovl="); p = ps(p, e, zp_last_ovl);
         *p = 0;
-        DBGPRINTF("%s", line);
+        emit_tprof_line(line);
         zp_tasks[bi].log_incl_ms = 0;
         zp_tasks[bi].log_self_ms = 0;
         zp_tasks[bi].log_calls = 0;
@@ -981,6 +994,10 @@ void zhud_init(void)
         }
     }
     if (zprof_mode != 0) {
+        static const char hdr[] = "# sa1z tprof log\n";
+
+        (void)zfile_mkdir("udata");
+        (void)zfile_write("udata/tprof.log", hdr, (int)sizeof hdr - 1);
         zlogd("tprof", "profiler HUD ativo no boot (modo)", zprof_mode);
     }
 }

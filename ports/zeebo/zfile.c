@@ -155,6 +155,27 @@ int zfile_write(const char *path, const void *src, int len)
     return n;
 }
 
+int zfile_append(const char *path, const void *src, int len)
+{
+    IFile *f;
+    int n;
+
+    if (fm == 0 || path == 0 || src == 0 || len <= 0) {
+        return -1;
+    }
+    f = IFILEMGR_OpenFile(fm, path, _OFM_APPEND);
+    if (f == 0) {
+        f = IFILEMGR_OpenFile(fm, path, _OFM_CREATE);
+    }
+    if (f == 0) {
+        return -1;
+    }
+    (void)IFILE_Seek(f, _SEEK_END, 0);
+    n = IFILE_Write(f, (const char *)src, (uint32)len);
+    IFILE_Release(f);
+    return n;
+}
+
 int zfile_mkdir(const char *path)
 {
     int r;

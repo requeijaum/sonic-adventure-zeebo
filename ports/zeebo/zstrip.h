@@ -111,6 +111,7 @@ void zfile_close(void);
 int zfile_size(const char *path);
 int zfile_read(const char *path, void *dst, int cap);
 int zfile_write(const char *path, const void *src, int len);
+int zfile_append(const char *path, const void *src, int len);
 int zfile_mkdir(const char *path);
 void zcache_sync_code(void *addr, unsigned int size);
 unsigned zcache_sync_count(void);
