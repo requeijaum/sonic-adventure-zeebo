@@ -10,6 +10,8 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#include "zstrip.h"
+
 void native_vsync(void);
 /* do njSystem.c do jogo (só existe com o jogo linkado): contextos, luzes, clip */
 extern void njInitGlobal(void) __attribute__((weak));
@@ -83,4 +85,33 @@ void njWaitVSync(void)
     }
     zframe_end = 1;
     native_vsync();
+}
+
+/* njUserClipping (src/draw/inset.c): o original em sdk/ninja/njSystem.c desreferencia p[0]
+ * mesmo com NJD_CLIP_DISABLE e p == NULL (valido na RAM 0x0 do DC, falha no ARM).
+ * Retangulo em blocos de 32 px: NJD_CLIP_INSIDE ativa glScissor; NJD_CLIP_OUTSIDE nao tem
+ * equivalente de 1 retangulo no GLES 1.0 e mantem a cena inteira antes do quadro interno. */
+void njUserClipping(Int mode, NJS_POINT2 *p)
+{
+    if (_nj_current_ctx_ != 0) {
+        _nj_current_ctx_->UserClipMode = mode;
+    }
+    if (mode == NJD_CLIP_INSIDE && p != 0) {
+        int x0 = (int)(p[0].x * 32.0F);
+        int y0 = (int)(p[0].y * 32.0F);
+        int x1 = (int)((p[1].x + 1.0F) * 32.0F);
+        int y1 = (int)((p[1].y + 1.0F) * 32.0F);
+
+        _nj_2d_clip_[0].x = (Float)x0;
+        _nj_2d_clip_[0].y = (Float)y0;
+        _nj_2d_clip_[1].x = (Float)(x1 - 1);
+        _nj_2d_clip_[1].y = (Float)(y1 - 1);
+        zstrip_user_clip(1, x0, y0, x1, y1);
+    } else {
+        _nj_2d_clip_[0].x = 0.0F;
+        _nj_2d_clip_[0].y = 0.0F;
+        _nj_2d_clip_[1].x = _nj_screen_.w - 1.0F;
+        _nj_2d_clip_[1].y = _nj_screen_.h - 1.0F;
+        zstrip_user_clip(0, 0, 0, 0, 0);
+    }
 }

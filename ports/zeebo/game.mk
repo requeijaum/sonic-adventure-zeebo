@@ -342,8 +342,8 @@ $(OUT)/obj/zninjasys.o: $(CURDIR)/zninjasys.c
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU zninjasys.c"; rm -f $@; exit 1; }
 # o njSystem do jogo fica, mas as funções de vídeo do DC cedem a zninjasys.c
-$(OUT)/obj/sdk/ninja/njSystem_w.o: $(OUT)/obj/sdk/ninja/njSystem.o
-	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,njInitSystem njExitSystem njSetVSyncFunction njSetEORflag njWaitVSync) $< $@
+$(OUT)/obj/sdk/ninja/njSystem_w.o: $(OUT)/obj/sdk/ninja/njSystem.o $(CURDIR)/game.mk
+	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,njInitSystem njExitSystem njSetVSyncFunction njSetEORflag njWaitVSync njUserClipping) $< $@
 $(OUT)/obj/zgame.o: $(CURDIR)/zgame.c
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU zgame.c"; rm -f $@; exit 1; }

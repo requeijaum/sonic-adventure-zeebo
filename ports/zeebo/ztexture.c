@@ -289,3 +289,25 @@ int ztexture_index(const void *surface)
 
     return (s != 0 && s->surface != 0) ? (int)s->surface - 1 : -1;
 }
+
+/* kmRenderTexture / kmRenderTextureDirect: captura o framebuffer para a superficie via glCopyTexImage2D */
+int kmRenderTexture(struct surface *s)
+{
+    int idx;
+
+    if (s == 0 || s->width == 0 || s->height == 0) {
+        return -1;
+    }
+    idx = zstrip_copy_fb_to_tex(s->surface != 0 ? (int)s->surface - 1 : -1,
+                                (int)s->width, (int)s->height);
+    if (idx < 0) {
+        return -1;
+    }
+    s->surface = (uint32)idx + 1u;
+    return 0;
+}
+
+int kmRenderTextureDirect(struct surface *s)
+{
+    return kmRenderTexture(s);
+}

@@ -129,7 +129,9 @@ static int screen_exempt;
 /* Sprites 3D (njDrawSprite3D / sprite_draw_3d) chegam com z = 1/vz: remapeia o Z do vertice para
  * a mesma janela (1 - 1/vz)/2 dos modelos 3D sob SCREEN_NEAR..SCREEN_FAR e liga GL_DEPTH_TEST. */
 static int sprite_3d;
+static int user_clip_on;
 static void opaque_flush(void);
+static void gl_bind_raw(unsigned name);
 
 void zstrip_screen_depth(int on)
 {
@@ -152,6 +154,64 @@ void zstrip_sprite_3d(int on)
         opaque_flush();
     }
     sprite_3d = on;
+}
+
+void zstrip_user_clip(int inside, int x0, int y0, int x1, int y1)
+{
+    if (inside) {
+        int w, h, sy;
+
+        zstrip_flush();
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > 640) x1 = 640;
+        if (y1 > 480) y1 = 480;
+        w = x1 > x0 ? x1 - x0 : 0;
+        h = y1 > y0 ? y1 - y0 : 0;
+        sy = 480 - y1;
+        glScissor(x0, sy, w, h);
+        glEnable(GL_SCISSOR_TEST);
+        user_clip_on = 1;
+    } else if (user_clip_on) {
+        zstrip_flush();
+        glDisable(GL_SCISSOR_TEST);
+        user_clip_on = 0;
+    }
+}
+
+int zstrip_copy_fb_to_tex(int index, int w, int h)
+{
+    GLuint name = 0;
+    int slot = index;
+
+    if (w <= 0 || h <= 0) {
+        return -1;
+    }
+    if (w > 640) w = 640;
+    if (h > 480) h = 480;
+    zstrip_flush();
+    if (slot < 0 || slot >= tex_count || tex_names[slot] == 0) {
+        for (slot = 0; slot < tex_count && tex_names[slot] != 0; slot++) {
+        }
+        if (slot >= ZTEX_MOST) {
+            return -1;
+        }
+        glGenTextures(1, &name);
+        gl_bind_raw(name);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        tex_names[slot] = name;
+        if (slot == tex_count) {
+            tex_count++;
+        }
+    } else {
+        gl_bind_raw(tex_names[slot]);
+    }
+    wrap_cache[tex_names[slot] & 2047u] = 0;
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 480 - h, w, h, 0);
+    tex_opq[slot] = 1;
+    tex_fmt16[slot] = 1;
+    return slot;
 }
 
 static void screen_depth_apply(void)
@@ -1763,6 +1823,10 @@ void zscene_game_frame(void)
     screen_depth_test = 0;
     screen_exempt = 0;
     sprite_3d = 0;
+    if (user_clip_on) {
+        glDisable(GL_SCISSOR_TEST);
+        user_clip_on = 0;
+    }
     gl_shadow_reset();
     glClearDepthx(1 << 16);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1778,6 +1842,10 @@ void zscene_frame(uint32_t tick)
     screen_depth_test = 0;
     screen_exempt = 0;
     sprite_3d = 0;
+    if (user_clip_on) {
+        glDisable(GL_SCISSOR_TEST);
+        user_clip_on = 0;
+    }
     gl_shadow_reset();
     /* passe 3D: depth padrão (menor = mais perto), clear em 1 */
     glClearDepthx(1 << 16);

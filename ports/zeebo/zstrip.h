@@ -33,6 +33,8 @@ void zstrip_frame_drop(void); /* quadro nao apresentado: descarta os translucido
 void zstrip_screen_depth(int on);
 void zstrip_screen_depth_exempt(int on); /* quads seguintes nunca testam o Z do cenario */
 void zstrip_sprite_3d(int on); /* billboards/planos 3D: z=1/vz mapeado ao depth 3D com GL_LEQUAL */
+void zstrip_user_clip(int inside, int x0, int y0, int x1, int y1); /* njUserClipping / kmSetUserClipping -> glScissor */
+int zstrip_copy_fb_to_tex(int index, int w, int h); /* kmRenderTexture -> glCopyTexImage2D */
 
 /* estado por strip, como o njDraw.c do decomp escolhe ao abrir */
 void zstrip_blend(int on);

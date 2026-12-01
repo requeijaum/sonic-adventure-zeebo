@@ -26,7 +26,7 @@ int kmFlipFrameBuffer(void)
     return 0;
 }
 STUB(kmResetPointer)
-STUB(kmRenderTexture)       /* TODO: render-para-textura (reflexos) */
+/* kmRenderTexture / kmRenderTextureDirect: em ztexture.c (glCopyTexImage2D) */
 STUB(kmDiscardVertexBuffer)
 STUB(kmSetEndOfVertexCallback)
 STUB(kmSetEORCallback)
@@ -59,7 +59,17 @@ STUB(kmSetColorClampValue)
 STUB(kmSetCullingRegister)
 STUB(kmSetPaletteMode)
 STUB(kmSetPixelClipping)
-STUB(kmSetUserClipping)     /* TODO: glScissor */
+/* kmSetUserClipping: coordenadas em blocos de 32 px; o modo vem por njUserClipping (zninjasys.c) */
+int kmSetUserClipping(void *vbuf, int list, int x0, int y0, int x1, int y1)
+{
+    (void)vbuf;
+    (void)list;
+    (void)x0;
+    (void)y0;
+    (void)x1;
+    (void)y1;
+    return 0;
+}
 /* nevoa: guardada em zstrip.c e aplicada como GL_FOG linear nos modelos da via GL */
 void zfog_density(unsigned d);
 void zfog_table(const unsigned *t);
