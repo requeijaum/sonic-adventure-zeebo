@@ -1,9 +1,20 @@
-/* Overlay de desempenho (FPSHUD=1; padrao desligado): FPS, ms de game code por
- * quadro e RAM livre, no canto inferior direito. Serve para amostrar o jogo no
- * aparelho fase a fase; no zeebx o numero mede a emulacao, nao o Zeebo.
+/* zhud.c — Profiler em tela (CPU + GPU + tasks + timeline 64 quadros) e log tprof.
  *
- * Fonte 3x5 propria, desenhada em quadrados (sem textura): o jogo nem sempre
- * carrega a fonte de debug do Ninja, e este texto nao pode depender do jogo. */
+ * Modos (zprof_mode):
+ *   0 = desligado (padrao: zero chamadas extras ao relogio/GL -> hash_ref IGUAL)
+ *   1 = overlay completo (CPU + Top 6 tasks + GPU/GLES1 + timeline 64F + cargas)
+ *   2 = barra compacta no topo (FPS + barras empilhadas CPU/GPU + timeline 64F)
+ *
+ * Ativacao sem recompilar:
+ *   - Arquivo udata/prof.cfg ou prof.cfg contendo '1' ou '2'
+ *   - Teclas '#' ou '*' no teclado/controle BREW
+ *   - Combo L + R + Baixo segurado por 1 s no gamepad
+ *   - Flag de compilacao FPSHUD=1 (define modo inicial 1)
+ *
+ * Renderizacao em 1 unica chamada glDrawArrays(GL_TRIANGLES) apos zstrip_flush(),
+ * usando atlas procedural 128x64 (fonte 5x7 com contorno escuro + bloco branco
+ * solido em (124,60)). 100% inteiro/ponto fixo s15.16: zero instrucoes VFP. */
+
 #include "AEEStdLib.h"
 #include "zstrip.h"
 
@@ -11,116 +22,1386 @@
 #define Z_FPSHUD 0
 #endif
 
-#if Z_FPSHUD
-/* 3 colunas x 5 linhas, bit 14 = canto superior esquerdo */
-static const struct {
-    char c;
-    unsigned short bits;
-} glyphs[] = {
-    {'0', 0x7B6F}, {'1', 0x2C97}, {'2', 0x73E7}, {'3', 0x73CF},
-    {'4', 0x5BC9}, {'5', 0x79CF}, {'6', 0x79EF}, {'7', 0x7249},
-    {'8', 0x7BEF}, {'9', 0x7BCF}, {'F', 0x79E4}, {'P', 0x7BE4},
-    {'S', 0x79CF}, {'G', 0x796F}, {'M', 0x5FED}, {'.', 0x0002},
-};
+int zprof_mode = Z_FPSHUD ? 1 : 0;
+struct zprof_snap zp_acc;
 
-#define CELL 3
-#define HUD_Z 0.99F
+void zlog(const char *what, const char *name, int value);
+void zlogd(const char *what, const char *name, int value);
 
-static void quad(float x, float y, float w, float h, unsigned argb)
+/* Simbolos fracos do jogo para contexto de cena e classificacao de tasks raiz */
+extern char __module_start__[] __attribute__((weak));
+extern int game_mode __attribute__((weak));
+extern short stage_current __attribute__((weak));
+extern short act_current __attribute__((weak));
+extern unsigned short character_current __attribute__((weak));
+extern unsigned char demo_playing __attribute__((weak));
+extern int demo_event __attribute__((weak));
+extern int zdraw_pct __attribute__((weak));
+extern unsigned zdraw_land_sum __attribute__((weak));
+extern unsigned zdraw_land_n __attribute__((weak));
+extern unsigned zlive_morph_rebuilds(void) __attribute__((weak));
+
+/* Tasks globais conhecidas do 1st_read (nomes diretos na tela) */
+extern void sonic_step(void) __attribute__((weak));
+extern void tails_step(void) __attribute__((weak));
+extern void knuckles_step(void) __attribute__((weak));
+extern void amy_step(void) __attribute__((weak));
+extern void e102_step(void) __attribute__((weak));
+extern void big_step(void) __attribute__((weak));
+extern void world_land_step(void) __attribute__((weak));
+extern void ring_step(void) __attribute__((weak));
+extern void ring_group_step(void) __attribute__((weak));
+extern void spring_step(void) __attribute__((weak));
+extern void dash_panel_step(void) __attribute__((weak));
+extern void event_actor_step(void) __attribute__((weak));
+extern void event_motions_draw(void) __attribute__((weak));
+extern void event_camera_step(void) __attribute__((weak));
+extern void event_mouth_step(void) __attribute__((weak));
+extern void hud_draw(void) __attribute__((weak));
+extern void time_step(void) __attribute__((weak));
+extern void score_step(void) __attribute__((weak));
+extern void press_start_step(void) __attribute__((weak));
+extern void pause_draw(void) __attribute__((weak));
+extern void shadow_draw(void) __attribute__((weak));
+extern void sprite_step(void) __attribute__((weak));
+extern void sprite_play_step(void) __attribute__((weak));
+extern void title_step(void) __attribute__((weak));
+extern void advertise_step(void) __attribute__((weak));
+
+/* Ancoras de diretorio em sa1g.elf para classificar tasks static por subsistema */
+extern void animal_create(void) __attribute__((weak));
+extern void camera_start_battle(void) __attribute__((weak));
+extern void chao_get_records(void) __attribute__((weak));
+extern void chaos_list_nodes(void) __attribute__((weak));
+extern void collision_set_radius(void) __attribute__((weak));
+extern void debug_name_frame(void) __attribute__((weak));
+extern void draw_action(void) __attribute__((weak));
+extern void beam_create(void) __attribute__((weak));
+extern void amenbo_start(void) __attribute__((weak));
+extern void event_alloc(void) __attribute__((weak));
+extern void hud_draw_board_score(void) __attribute__((weak));
+extern void balloon_step(void) __attribute__((weak));
+extern void path_curve_sample(void) __attribute__((weak));
+extern void logo_start(void) __attribute__((weak));
+extern void card_progress(void) __attribute__((weak));
+extern void music_start_later(void) __attribute__((weak));
+extern void act_change(void) __attribute__((weak));
+extern void njb_relocate(void) __attribute__((weak));
+extern void vmu_clear(void) __attribute__((weak));
+
+/* --- Rastreamento de overlays de codigo ativos (.ovlc_*) --- */
+#define ZP_OVL_SLOTS 8
+static struct {
+    unsigned long base;
+    unsigned int size;
+    char name[12];
+} zp_ovl[ZP_OVL_SLOTS];
+static char zp_last_ovl[12] = "boot";
+static int zp_ovl_dirty;
+
+void zprof_ovl_set_code(const void *base, unsigned size, const char *low_name)
 {
-    zstrip_begin();
-    zstrip_vertex(x, y, HUD_Z, 0.0F, 0.0F, argb);
-    zstrip_vertex(x, y + h, HUD_Z, 0.0F, 0.0F, argb);
-    zstrip_vertex(x + w, y, HUD_Z, 0.0F, 0.0F, argb);
-    zstrip_vertex(x + w, y + h, HUD_Z, 0.0F, 0.0F, argb);
-    zstrip_end();
-}
+    unsigned long b = (unsigned long)base;
+    int i, k = -1;
 
-static void glyph(char c, float x, float y)
-{
-    unsigned i, j;
-
-    for (i = 0; i < sizeof glyphs / sizeof glyphs[0]; i++) {
-        if (glyphs[i].c != c) {
-            continue;
-        }
-        for (j = 0; j < 15; j++) {
-            if (glyphs[i].bits & (1u << (14 - j))) {
-                quad(x + (float)(j % 3) * CELL, y + (float)(j / 3) * CELL,
-                     CELL, CELL, 0xffffffffu);
-            }
-        }
+    if (b == 0 || size == 0 || low_name == 0) {
         return;
     }
+    for (i = 0; i < ZP_OVL_SLOTS; i++) {
+        if (zp_ovl[i].base == b) {
+            k = i;
+            break;
+        }
+        if (zp_ovl[i].base == 0 && k < 0) {
+            k = i;
+        }
+    }
+    if (k < 0) {
+        k = 0;
+    }
+    zp_ovl[k].base = b;
+    zp_ovl[k].size = size;
+    for (i = 0; i < 11 && low_name[i] != 0; i++) {
+        zp_ovl[k].name[i] = low_name[i];
+        zp_last_ovl[i] = low_name[i];
+    }
+    zp_ovl[k].name[i] = 0;
+    zp_last_ovl[i] = 0;
+    zp_ovl_dirty = 1;
 }
 
-/* v em decimos: "34.8" */
-static char *put_tenths(char *d, unsigned v)
-{
-    unsigned t = v / 10;
+/* --- Tabela hash aberta para tasks raiz (fn, is_draw) --- */
+#define ZP_TASK_CAP 256 /* potencia de 2 */
+struct zp_task_ent {
+    unsigned long key; /* fn | is_draw */
+    void *fn;
+    unsigned char is_draw;
+    unsigned int hud_incl_ms, hud_self_ms, hud_calls;
+    unsigned int log_incl_ms, log_self_ms, log_calls;
+};
+static struct zp_task_ent zp_tasks[ZP_TASK_CAP];
+static void *zp_cur_fn;
+static int zp_cur_draw;
+static unsigned zp_cur_t0;
+static unsigned zp_cur_sub0;
 
-    if (t >= 100) {
-        *d++ = (char)('0' + (t / 100) % 10);
+static unsigned zp_nested_ms(void)
+{
+    return zp_acc.cpu_zlive_ms + zp_acc.gpu_opq3d_ms + zp_acc.gpu_opq2d_ms +
+           zp_acc.cpu_io_ms + zp_acc.gpu_tex_ms + zp_acc.cpu_audio_ms + zp_acc.cpu_fmv_ms;
+}
+
+void zprof_task_begin(void *fn, int is_draw)
+{
+    zp_cur_fn = fn;
+    zp_cur_draw = is_draw != 0;
+    zp_cur_sub0 = zp_nested_ms();
+    zp_cur_t0 = zprof_clock_ms();
+}
+
+void zprof_task_end(int is_draw)
+{
+    unsigned now = zprof_clock_ms();
+    unsigned dt = now - zp_cur_t0;
+    unsigned sub_dt = zp_nested_ms() - zp_cur_sub0;
+    unsigned self_dt = dt > sub_dt ? (dt - sub_dt) : 0u;
+    unsigned long key;
+    unsigned h, probe;
+
+    if (zp_cur_fn == 0) {
+        return;
     }
-    if (t >= 10) {
-        *d++ = (char)('0' + (t / 10) % 10);
+    is_draw = is_draw != 0;
+    if (is_draw) {
+        zp_acc.cpu_draw_ms += self_dt;
+    } else {
+        zp_acc.cpu_step_ms += self_dt;
     }
-    *d++ = (char)('0' + t % 10);
-    *d++ = '.';
-    *d++ = (char)('0' + v % 10);
+    key = ((unsigned long)zp_cur_fn & ~1ul) | (unsigned long)is_draw;
+    h = (unsigned)((key * 2654435761ul) >> 24) & (ZP_TASK_CAP - 1u);
+    for (probe = 0; probe < 32u; probe++) {
+        struct zp_task_ent *e = &zp_tasks[(h + probe) & (ZP_TASK_CAP - 1u)];
+
+        if (e->key == key || e->key == 0) {
+            e->key = key;
+            e->fn = zp_cur_fn;
+            e->is_draw = (unsigned char)is_draw;
+            e->hud_incl_ms += dt;
+            e->hud_self_ms += self_dt;
+            e->hud_calls++;
+            e->log_incl_ms += dt;
+            e->log_self_ms += self_dt;
+            e->log_calls++;
+            break;
+        }
+    }
+    zp_cur_fn = 0;
+}
+
+/* --- Historico circular de 64 quadros (para o histograma empilhado) --- */
+#define HIST_N 64
+static struct {
+    unsigned char cpu_ms;
+    unsigned char gpu_ms;
+    unsigned char swap_ms;
+} zp_hist[HIST_N];
+static unsigned zp_hist_wr;
+static unsigned zp_vs2_hud, zp_vs3_hud, zp_vs4_hud;
+static unsigned zp_vs2_log, zp_vs3_log, zp_vs4_log;
+static unsigned zp_peak_work_hud, zp_peak_work_log;
+
+void zhud_note_frame(unsigned work_ms, unsigned cpu_ms, unsigned gpu_sub_ms, unsigned swap_ms)
+{
+    unsigned period = work_ms + swap_ms;
+    unsigned idx = zp_hist_wr++ & (HIST_N - 1u);
+
+    zp_hist[idx].cpu_ms = (unsigned char)(cpu_ms > 200u ? 200u : cpu_ms);
+    zp_hist[idx].gpu_ms = (unsigned char)(gpu_sub_ms > 200u ? 200u : gpu_sub_ms);
+    zp_hist[idx].swap_ms = (unsigned char)(swap_ms > 200u ? 200u : swap_ms);
+    if (work_ms > zp_peak_work_hud) {
+        zp_peak_work_hud = work_ms;
+    }
+    if (work_ms > zp_peak_work_log) {
+        zp_peak_work_log = work_ms;
+    }
+    if (period <= 41u) {
+        zp_vs2_hud++;
+        zp_vs2_log++;
+    } else if (period <= 58u) {
+        zp_vs3_hud++;
+        zp_vs3_log++;
+    } else {
+        zp_vs4_hud++;
+        zp_vs4_log++;
+    }
+}
+
+/* --- Formatacao leve sem stdio --- */
+static char *ps(char *d, char *end, const char *s)
+{
+    while (*s != 0 && d < end) {
+        *d++ = *s++;
+    }
     return d;
 }
-#endif
 
-/* uma vez por quadro apresentado, antes do zstrip_flush.
- * game_total_ms: tempo acumulado dentro do jogo (zgame_step); free_kb: RAM livre */
-void zhud_frame(unsigned now_ms, unsigned game_total_ms, unsigned free_kb)
+static char *pu(char *d, char *end, unsigned v)
 {
-#if Z_FPSHUD
-    static unsigned since, frames, game0;
-    static char text[40];
-    char *d;
+    char t[12];
+    int n = 0;
+
+    do {
+        t[n++] = (char)('0' + (v % 10u));
+        v /= 10u;
+    } while (v != 0);
+    while (n > 0 && d < end) {
+        *d++ = t[--n];
+    }
+    return d;
+}
+
+static char *pu_pad(char *d, char *end, unsigned v, int width)
+{
+    char t[12];
+    int n = 0;
+
+    do {
+        t[n++] = (char)('0' + (v % 10u));
+        v /= 10u;
+    } while (v != 0);
+    while (width > n && d < end) {
+        *d++ = ' ';
+        width--;
+    }
+    while (n > 0 && d < end) {
+        *d++ = t[--n];
+    }
+    return d;
+}
+
+/* decimos: 348 -> "34.8" */
+static char *ptenths(char *d, char *end, unsigned tenths, int width_int)
+{
+    d = pu_pad(d, end, tenths / 10u, width_int);
+    if (d < end) {
+        *d++ = '.';
+    }
+    if (d < end) {
+        *d++ = (char)('0' + (tenths % 10u));
+    }
+    return d;
+}
+
+static char *phex(char *d, char *end, unsigned v, int digits)
+{
+    static const char hx[] = "0123456789ABCDEF";
+    int sh;
+
+    for (sh = (digits - 1) * 4; sh >= 0 && d < end; sh -= 4) {
+        *d++ = hx[(v >> sh) & 15u];
+    }
+    return d;
+}
+
+/* --- Resolucao de nomes de funcoes em tempo real (tela + log) --- */
+static void resolve_task_name(void *fn, char *out, int cap, char *log_id, int log_cap)
+{
+    unsigned long a = (unsigned long)fn;
+    unsigned long mod0 = (unsigned long)&__module_start__;
+    char *d = out, *end = out + cap - 1;
+    char *ld = log_id, *lend = log_id + log_cap - 1;
     int i;
 
-    frames++;
-    if (since == 0) {
-        since = now_ms;
-        game0 = game_total_ms;
-        return;
-    }
-    if (now_ms - since >= 1000) {
-        unsigned win = now_ms - since;
+    static const struct {
+        void (*sym)(void);
+        const char *label;
+    } exact[] = {
+        {sonic_step,         "SONIC_STEP"},
+        {tails_step,         "TAILS_STEP"},
+        {knuckles_step,      "KNUCK_STEP"},
+        {amy_step,           "AMY_STEP"},
+        {e102_step,          "E102_STEP"},
+        {big_step,           "BIG_STEP"},
+        {world_land_step,    "WORLD_LAND"},
+        {ring_step,          "RING_STEP"},
+        {ring_group_step,    "RING_GROUP"},
+        {spring_step,        "SPRING_STEP"},
+        {dash_panel_step,    "DASH_PANEL"},
+        {event_actor_step,   "EVT_ACTOR"},
+        {event_motions_draw, "EVT_MOTION"},
+        {event_camera_step,  "EVT_CAMERA"},
+        {event_mouth_step,   "EVT_MOUTH"},
+        {hud_draw,           "HUD_DRAW"},
+        {time_step,          "HUD_TIME"},
+        {score_step,         "HUD_SCORE"},
+        {press_start_step,   "PRESS_START"},
+        {pause_draw,         "PAUSE_DRAW"},
+        {shadow_draw,        "SHADOW_DRW"},
+        {sprite_step,        "SPRITE_STP"},
+        {sprite_play_step,   "SPR_PLAY"},
+        {title_step,         "TITLE_STEP"},
+        {advertise_step,     "ADVERTISE"},
+    };
+    static const struct {
+        void (*sym)(void);
+        const char *cat;
+    } spans[] = {
+        {advertise_step,      "ADV"},
+        {animal_create,       "ANM"},
+        {camera_start_battle, "CAM"},
+        {chao_get_records,    "CHO"},
+        {chaos_list_nodes,    "CHS"},
+        {collision_set_radius,"COL"},
+        {debug_name_frame,    "DBG"},
+        {draw_action,         "DRW"},
+        {beam_create,         "EFX"},
+        {amenbo_start,        "ENM"},
+        {event_alloc,         "EVT"},
+        {hud_draw_board_score,"HUD"},
+        {balloon_step,        "OBJ"},
+        {path_curve_sample,   "PTH"},
+        {amy_step,            "PLR"},
+        {logo_start,          "PRG"},
+        {card_progress,       "SAV"},
+        {music_start_later,   "SND"},
+        {act_change,          "STG"},
+        {njb_relocate,        "SYS"},
+        {vmu_clear,           "VMU"},
+    };
 
-        d = text;
-        *d++ = 'F'; *d++ = 'P'; *d++ = 'S'; *d++ = ' ';
-        d = put_tenths(d, frames * 10000u / win);
-        *d++ = ' '; *d++ = 'G'; *d++ = ' ';
-        d = put_tenths(d, (game_total_ms - game0) * 10u / frames);
-        *d++ = ' '; *d++ = 'M'; *d++ = ' ';
-        d = put_tenths(d, free_kb * 10u / 1024u);
-        *d = 0;
-        since = now_ms;
-        frames = 0;
-        game0 = game_total_ms;
-    }
-    if (text[0] == 0) {
-        return;
-    }
-    zstrip_no_texture();
-    zstrip_blend_pvr(4, 5);
-    zstrip_blend(1);
-    quad(636.0F - 4.0F * 13.0F * CELL - 130.0F, 440.0F, 4.0F * 13.0F * CELL + 134.0F, 32.0F,
-         0xa0000000u);
-    for (i = 0; text[i] != 0; i++) {
-        if (text[i] != ' ') {
-            glyph(text[i], 636.0F - 4.0F * 13.0F * CELL - 128.0F + (float)i * 4.0F * CELL,
-                  449.0F);
+    /* 1. Overlays dinamicos (.ovlc_*) */
+    for (i = 0; i < ZP_OVL_SLOTS; i++) {
+        if (zp_ovl[i].base != 0 && a >= zp_ovl[i].base && a < zp_ovl[i].base + zp_ovl[i].size) {
+            unsigned off = (unsigned)(a - zp_ovl[i].base);
+
+            d = ps(d, end, zp_ovl[i].name);
+            if (d < end) *d++ = '+';
+            d = phex(d, end, off, 4);
+            *d = 0;
+
+            ld = ps(ld, lend, "ovl:");
+            ld = ps(ld, lend, zp_ovl[i].name);
+            if (ld < lend) *ld++ = '+';
+            ld = phex(ld, lend, off, 5);
+            *ld = 0;
+            return;
         }
     }
-    zstrip_blend(0);
-#else
-    (void)now_ms;
-    (void)game_total_ms;
-    (void)free_kb;
-#endif
+
+    /* ID de log para simbolos residentes em sa1g.elf */
+    if (mod0 != 0 && a >= mod0 && a - mod0 < 0x02000000ul) {
+        ld = ps(ld, lend, "elf+0x");
+        ld = phex(ld, lend, (unsigned)(a - mod0), 6);
+        *ld = 0;
+    } else {
+        ld = ps(ld, lend, "raw+0x");
+        ld = phex(ld, lend, (unsigned)a, 8);
+        *ld = 0;
+    }
+
+    /* 2. Tasks globais com nome exato */
+    for (i = 0; i < (int)(sizeof exact / sizeof exact[0]); i++) {
+        if (exact[i].sym != 0 && (unsigned long)exact[i].sym == a) {
+            d = ps(d, end, exact[i].label);
+            *d = 0;
+            return;
+        }
+    }
+
+    /* 3. Classificacao por faixa de subsistema (ancora mais proxima <= a) */
+    {
+        unsigned long best_base = 0;
+        const char *best_cat = 0;
+
+        for (i = 0; i < (int)(sizeof spans / sizeof spans[0]); i++) {
+            unsigned long sb = (unsigned long)spans[i].sym;
+
+            if (sb != 0 && sb <= a && sb >= best_base && (a - sb) < 0x90000ul) {
+                best_base = sb;
+                best_cat = spans[i].cat;
+            }
+        }
+        if (best_cat != 0) {
+            d = ps(d, end, best_cat);
+            if (d < end) *d++ = '+';
+            d = phex(d, end, (unsigned)(a - best_base), 4);
+            *d = 0;
+            return;
+        }
+    }
+
+    if (mod0 != 0 && a >= mod0) {
+        d = ps(d, end, "ELF+");
+        d = phex(d, end, (unsigned)(a - mod0), 5);
+    } else {
+        d = phex(d, end, (unsigned)a, 8);
+    }
+    *d = 0;
+}
+
+/* --- Fonte 5x7 ASCII (0x20..0x5F) + atlas 128x64 com contorno escuro --- */
+static const unsigned char font5x7[64][7] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' */
+    {0x04,0x04,0x04,0x04,0x04,0x00,0x04}, /* '!' */
+    {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00}, /* '"' */
+    {0x0A,0x1F,0x0A,0x0A,0x1F,0x0A,0x00}, /* '#' */
+    {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, /* '$' */
+    {0x19,0x19,0x02,0x04,0x08,0x13,0x13}, /* '%' */
+    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, /* '&' */
+    {0x04,0x04,0x00,0x00,0x00,0x00,0x00}, /* '\'' */
+    {0x02,0x04,0x08,0x08,0x08,0x04,0x02}, /* '(' */
+    {0x08,0x04,0x02,0x02,0x02,0x04,0x08}, /* ')' */
+    {0x00,0x04,0x15,0x0E,0x15,0x04,0x00}, /* '*' */
+    {0x00,0x04,0x04,0x1F,0x04,0x04,0x00}, /* '+' */
+    {0x00,0x00,0x00,0x00,0x04,0x04,0x08}, /* ',' */
+    {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, /* '-' */
+    {0x00,0x00,0x00,0x00,0x00,0x06,0x06}, /* '.' */
+    {0x01,0x02,0x02,0x04,0x08,0x08,0x10}, /* '/' */
+    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, /* '0' */
+    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, /* '1' */
+    {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}, /* '2' */
+    {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E}, /* '3' */
+    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, /* '4' */
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, /* '5' */
+    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, /* '6' */
+    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, /* '7' */
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, /* '8' */
+    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, /* '9' */
+    {0x00,0x06,0x06,0x00,0x06,0x06,0x00}, /* ':' */
+    {0x00,0x04,0x00,0x00,0x04,0x04,0x08}, /* ';' */
+    {0x02,0x04,0x08,0x10,0x08,0x04,0x02}, /* '<' */
+    {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00}, /* '=' */
+    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, /* '>' */
+    {0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, /* '?' */
+    {0x0E,0x11,0x17,0x15,0x17,0x10,0x0E}, /* '@' */
+    {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 'A' */
+    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, /* 'B' */
+    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, /* 'C' */
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, /* 'D' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, /* 'E' */
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, /* 'F' */
+    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, /* 'G' */
+    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, /* 'H' */
+    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, /* 'I' */
+    {0x07,0x02,0x02,0x02,0x02,0x12,0x0C}, /* 'J' */
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* 'K' */
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, /* 'L' */
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, /* 'M' */
+    {0x11,0x19,0x15,0x13,0x11,0x11,0x11}, /* 'N' */
+    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 'O' */
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, /* 'P' */
+    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, /* 'Q' */
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, /* 'R' */
+    {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, /* 'S' */
+    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, /* 'T' */
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, /* 'U' */
+    {0x11,0x11,0x11,0x11,0x0A,0x0A,0x04}, /* 'V' */
+    {0x11,0x11,0x11,0x15,0x15,0x1B,0x11}, /* 'W' */
+    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, /* 'X' */
+    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, /* 'Y' */
+    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, /* 'Z' */
+    {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}, /* '[' */
+    {0x04,0x04,0x04,0x04,0x04,0x04,0x04}, /* '\\' -> '|' */
+    {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, /* ']' */
+    {0x04,0x0A,0x11,0x00,0x00,0x00,0x00}, /* '^' */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F}, /* '_' */
+};
+
+static unsigned hud_atlas_tex;
+
+static unsigned ensure_atlas(void)
+{
+    unsigned char *px;
+    int gi, r, c, dx, dy, x, y;
+
+    if (hud_atlas_tex != 0) {
+        return hud_atlas_tex;
+    }
+    px = (unsigned char *)MALLOC(128u * 64u * 4u);
+    if (px == 0) {
+        return 0;
+    }
+    MEMSET(px, 0, 128u * 64u * 4u);
+    for (gi = 0; gi < 64; gi++) {
+        int gx = (gi & 15) * 8;
+        int gy = (gi >> 4) * 8;
+
+        /* sombra/contorno 1px dentro da celula 8x8 */
+        for (r = 0; r < 7; r++) {
+            unsigned char bits = font5x7[gi][r];
+
+            for (c = 0; c < 5; c++) {
+                if (!(bits & (1u << (4 - c)))) {
+                    continue;
+                }
+                for (dy = 0; dy <= 1; dy++) {
+                    for (dx = -1; dx <= 1; dx++) {
+                        int xx = gx + 1 + c + dx;
+                        int yy = gy + r + dy;
+
+                        if (xx >= gx && xx < gx + 8 && yy >= gy && yy < gy + 8) {
+                            unsigned char *p = &px[(yy * 128 + xx) * 4];
+
+                            p[0] = 0;
+                            p[1] = 0;
+                            p[2] = 0;
+                            p[3] = 220;
+                        }
+                    }
+                }
+            }
+        }
+        /* corpo branco do glifo (tingido pelo rgba do vertice) */
+        for (r = 0; r < 7; r++) {
+            unsigned char bits = font5x7[gi][r];
+
+            for (c = 0; c < 5; c++) {
+                if (bits & (1u << (4 - c))) {
+                    unsigned char *p = &px[((gy + r) * 128 + (gx + 1 + c)) * 4];
+
+                    p[0] = 255;
+                    p[1] = 255;
+                    p[2] = 255;
+                    p[3] = 255;
+                }
+            }
+        }
+    }
+    /* bloco solido branco 8x8 em (120..127, 56..63) para barras e fundos */
+    for (y = 56; y < 64; y++) {
+        for (x = 120; x < 128; x++) {
+            unsigned char *p = &px[(y * 128 + x) * 4];
+
+            p[0] = 255;
+            p[1] = 255;
+            p[2] = 255;
+            p[3] = 255;
+        }
+    }
+    hud_atlas_tex = zstrip_hud_tex_create(px, 128, 64);
+    FREE(px);
+    return hud_atlas_tex;
+}
+
+/* --- Acumulador de lote 2D unico (GL_TRIANGLES, s15.16) --- */
+#define HUD_MAX_VERTS 7200
+static int hud_xy[HUD_MAX_VERTS * 2];
+static short hud_uv[HUD_MAX_VERTS * 2];
+static unsigned char hud_rgba[HUD_MAX_VERTS * 4];
+static int hud_nv;
+
+static void emit_quad_uv(int x0, int y0, int w, int h,
+                         int u0, int v0, int u1, int v1, unsigned argb)
+{
+    int i, x1 = x0 + w, y1 = y0 + h;
+    unsigned char r = (unsigned char)(argb >> 16);
+    unsigned char g = (unsigned char)(argb >> 8);
+    unsigned char b = (unsigned char)argb;
+    unsigned char a = (unsigned char)(argb >> 24);
+    int vx[6], vy[6];
+    short uu[6], vv[6];
+
+    if (w <= 0 || h <= 0 || hud_nv + 6 > HUD_MAX_VERTS) {
+        return;
+    }
+    vx[0] = x0; vy[0] = y0; uu[0] = (short)u0; vv[0] = (short)v0;
+    vx[1] = x0; vy[1] = y1; uu[1] = (short)u0; vv[1] = (short)v1;
+    vx[2] = x1; vy[2] = y0; uu[2] = (short)u1; vv[2] = (short)v0;
+    vx[3] = x1; vy[3] = y0; uu[3] = (short)u1; vv[3] = (short)v0;
+    vx[4] = x0; vy[4] = y1; uu[4] = (short)u0; vv[4] = (short)v1;
+    vx[5] = x1; vy[5] = y1; uu[5] = (short)u1; vv[5] = (short)v1;
+    for (i = 0; i < 6; i++) {
+        int at = hud_nv + i;
+
+        hud_xy[at * 2 + 0] = vx[i] << 16;
+        hud_xy[at * 2 + 1] = vy[i] << 16;
+        hud_uv[at * 2 + 0] = uu[i];
+        hud_uv[at * 2 + 1] = vv[i];
+        hud_rgba[at * 4 + 0] = r;
+        hud_rgba[at * 4 + 1] = g;
+        hud_rgba[at * 4 + 2] = b;
+        hud_rgba[at * 4 + 3] = a;
+    }
+    hud_nv += 6;
+}
+
+static void fill_rect(int x, int y, int w, int h, unsigned argb)
+{
+    emit_quad_uv(x, y, w, h, 124, 60, 124, 60, argb);
+}
+
+static void draw_str(int x, int y, const char *s, unsigned argb)
+{
+    for (; *s != 0; s++, x += 6) {
+        unsigned char c = (unsigned char)*s;
+        int gi, u0, v0;
+
+        if (c == ' ') {
+            continue;
+        }
+        if (c >= 'a' && c <= 'z') {
+            c = (unsigned char)(c - 32);
+        } else if (c == '|') {
+            c = '\\';
+        }
+        if (c < 0x20 || c > 0x5f) {
+            c = '?';
+        }
+        gi = (int)(c - 0x20);
+        u0 = (gi & 15) * 8;
+        v0 = (gi >> 4) * 8;
+        emit_quad_uv(x, y, 7, 8, u0, v0, u0 + 7, v0 + 8, argb);
+    }
+}
+
+static void draw_hbar(int x, int y, int w, int h, unsigned val, unsigned maxv, unsigned argb)
+{
+    int fw;
+
+    fill_rect(x, y, w, h, 0x90182232u);
+    if (maxv == 0) {
+        return;
+    }
+    if (val > maxv) {
+        val = maxv;
+    }
+    fw = (int)((val * (unsigned)w) / maxv);
+    if (fw == 0 && val > 0) {
+        fw = 1;
+    }
+    if (fw > 0) {
+        fill_rect(x, y, fw, h, argb);
+    }
+}
+
+/* --- Estado amostrado por segundo (HUD) e por janela de 4s/cena (log tprof) --- */
+struct top_row {
+    void *fn;
+    unsigned char is_draw;
+    unsigned incl_t10; /* decimos de ms/quadro */
+    unsigned self_t10;
+    unsigned calls_pf;
+    char label[16];
+};
+
+static struct {
+    unsigned fps_t10;
+    unsigned work_t10, peak_ms;
+    unsigned vs2, vs3, vs4;
+    unsigned cpu_total_t10, step_t10, draw_t10, zlive_t10, sort_t10, ioaud_t10, fmv_t10;
+    unsigned gpu_sub_t10, opq3d_t10, trn_t10, opq2d_t10, tex_t10, swap_t10;
+    unsigned d3d_pf, d2d_pf, dtrn_pf;
+    unsigned v3d_pf, v2d_pf, vtrn_pf, tstrips_pf;
+    unsigned binds_pf, uniq_tex, live_tex;
+    unsigned morph_pf, land_pf;
+    struct top_row top[6];
+    int top_n;
+    int valid;
+} hud_st;
+
+static struct zprof_snap hud_prev_snap, log_prev_snap;
+static unsigned hud_since_ms, hud_frames, hud_prev_morph;
+static unsigned log_since_ms, log_frames, log_prev_morph;
+static int log_last_mode = -1, log_last_stage = -1, log_last_act = -1, log_last_ev = -99;
+
+static const char *char_short(int ch)
+{
+    static const char *const n[8] = {"SON", "EGG", "TLS", "KNK", "TIK", "AMY", "E102", "BIG"};
+
+    return (ch >= 0 && ch < 8) ? n[ch] : "---";
+}
+
+static const char *mode_short(int m)
+{
+    switch (m) {
+    case 4:  return "ACT";
+    case 5:  return "ADV";
+    case 9:  return "EVT";
+    case 10:
+    case 11: return "MNU";
+    case 12: return "TTL";
+    case 17: return "LGO";
+    case 18: return "END";
+    case 20: return "FMV";
+    default: return "SYS";
+    }
+}
+
+/* Emite resumo estruturado da janela de 4s (ou troca de cena) em DBGPRINTF("%s", line) */
+static void flush_tprof_log(unsigned now_ms, const char *reason, unsigned free_kb)
+{
+    unsigned dt_win = now_ms - log_since_ms;
+    unsigned nf = log_frames ? log_frames : 1u;
+    unsigned morph_now = zlive_morph_rebuilds != 0 ? zlive_morph_rebuilds() : 0u;
+    struct zprof_snap d;
+    char line[256], *p, *e = line + sizeof line - 1;
+    int k, n;
+
+    if (log_frames == 0 || dt_win == 0) {
+        log_since_ms = now_ms;
+        log_prev_snap = zp_acc;
+        log_prev_morph = morph_now;
+        zp_ovl_dirty = 0;
+        return;
+    }
+    d.cpu_game_ms  = zp_acc.cpu_game_ms  - log_prev_snap.cpu_game_ms;
+    d.cpu_step_ms  = zp_acc.cpu_step_ms  - log_prev_snap.cpu_step_ms;
+    d.cpu_draw_ms  = zp_acc.cpu_draw_ms  - log_prev_snap.cpu_draw_ms;
+    d.cpu_zlive_ms = zp_acc.cpu_zlive_ms - log_prev_snap.cpu_zlive_ms;
+    d.cpu_sort_ms  = zp_acc.cpu_sort_ms  - log_prev_snap.cpu_sort_ms;
+    d.cpu_io_ms    = zp_acc.cpu_io_ms    - log_prev_snap.cpu_io_ms;
+    d.cpu_audio_ms = zp_acc.cpu_audio_ms - log_prev_snap.cpu_audio_ms;
+    d.cpu_fmv_ms   = zp_acc.cpu_fmv_ms   - log_prev_snap.cpu_fmv_ms;
+    d.gpu_opq3d_ms = zp_acc.gpu_opq3d_ms - log_prev_snap.gpu_opq3d_ms;
+    d.gpu_opq2d_ms = zp_acc.gpu_opq2d_ms - log_prev_snap.gpu_opq2d_ms;
+    d.gpu_trn_ms   = zp_acc.gpu_trn_ms   - log_prev_snap.gpu_trn_ms;
+    d.gpu_tex_ms   = zp_acc.gpu_tex_ms   - log_prev_snap.gpu_tex_ms;
+    d.gpu_swap_ms  = zp_acc.gpu_swap_ms  - log_prev_snap.gpu_swap_ms;
+    d.draws_3d     = zp_acc.draws_3d     - log_prev_snap.draws_3d;
+    d.draws_2d     = zp_acc.draws_2d     - log_prev_snap.draws_2d;
+    d.draws_trn    = zp_acc.draws_trn    - log_prev_snap.draws_trn;
+    d.verts_3d     = zp_acc.verts_3d     - log_prev_snap.verts_3d;
+    d.verts_2d     = zp_acc.verts_2d     - log_prev_snap.verts_2d;
+    d.verts_trn    = zp_acc.verts_trn    - log_prev_snap.verts_trn;
+    d.tstrips_cnt  = zp_acc.tstrips_cnt  - log_prev_snap.tstrips_cnt;
+
+    p = ps(line, e, "sa1z: tprof_win why=");
+    p = ps(p, e, reason);
+    p = ps(p, e, " t="); p = pu(p, e, now_ms);
+    p = ps(p, e, " win="); p = pu(p, e, dt_win);
+    p = ps(p, e, " f="); p = pu(p, e, log_frames);
+    p = ps(p, e, " mode="); p = pu(p, e, (unsigned)(log_last_mode < 0 ? 0 : log_last_mode));
+    p = ps(p, e, " stg="); p = pu(p, e, (unsigned)(log_last_stage < 0 ? 99 : log_last_stage));
+    p = ps(p, e, "-"); p = pu(p, e, (unsigned)(log_last_act < 0 ? 0 : log_last_act));
+    p = ps(p, e, " ev="); p = pu(p, e, (unsigned)(log_last_ev < 0 ? 0 : log_last_ev));
+    p = ps(p, e, " ovl="); p = ps(p, e, zp_last_ovl);
+    p = ps(p, e, " vs="); p = pu(p, e, zp_vs2_log);
+    p = ps(p, e, "/"); p = pu(p, e, zp_vs3_log);
+    p = ps(p, e, "/"); p = pu(p, e, zp_vs4_log);
+    p = ps(p, e, " pk="); p = pu(p, e, zp_peak_work_log);
+    p = ps(p, e, " cpu="); p = pu(p, e, d.cpu_step_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.cpu_draw_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.cpu_zlive_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.cpu_sort_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.cpu_io_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.cpu_audio_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.cpu_fmv_ms);
+    p = ps(p, e, " gpu="); p = pu(p, e, d.gpu_opq3d_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.gpu_opq2d_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.gpu_trn_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.gpu_tex_ms);
+    p = ps(p, e, ","); p = pu(p, e, d.gpu_swap_ms);
+    p = ps(p, e, " drw="); p = pu(p, e, d.draws_3d / nf);
+    p = ps(p, e, ","); p = pu(p, e, d.draws_2d / nf);
+    p = ps(p, e, ","); p = pu(p, e, d.draws_trn / nf);
+    p = ps(p, e, " vrt="); p = pu(p, e, d.verts_3d / nf);
+    p = ps(p, e, ","); p = pu(p, e, d.verts_trn / nf);
+    p = ps(p, e, " mc="); p = pu(p, e, (morph_now - log_prev_morph) / nf);
+    p = ps(p, e, " ram="); p = pu(p, e, free_kb);
+    *p = 0;
+    DBGPRINTF("%s", line);
+
+    /* Top 8 tasks mais custosas nesta janela (com simbolo ELF/OVL exato) */
+    for (n = 0; n < 8; n++) {
+        unsigned best = 0;
+        int bi = -1;
+        char sname[20], lid[32];
+
+        for (k = 0; k < ZP_TASK_CAP; k++) {
+            if (zp_tasks[k].key != 0 && zp_tasks[k].log_incl_ms > best) {
+                best = zp_tasks[k].log_incl_ms;
+                bi = k;
+            }
+        }
+        if (bi < 0 || best == 0) {
+            break;
+        }
+        resolve_task_name(zp_tasks[bi].fn, sname, sizeof sname, lid, sizeof lid);
+        p = ps(line, e, "sa1z: tprof_tsk rank=");
+        p = pu(p, e, (unsigned)(n + 1));
+        p = ps(p, e, zp_tasks[bi].is_draw ? " kind=D sym=" : " kind=S sym=");
+        p = ps(p, e, lid);
+        p = ps(p, e, " ui="); p = ps(p, e, sname);
+        p = ps(p, e, " incl="); p = pu(p, e, zp_tasks[bi].log_incl_ms);
+        p = ps(p, e, " self="); p = pu(p, e, zp_tasks[bi].log_self_ms);
+        p = ps(p, e, " calls="); p = pu(p, e, zp_tasks[bi].log_calls);
+        p = ps(p, e, " stg="); p = pu(p, e, (unsigned)(log_last_stage < 0 ? 99 : log_last_stage));
+        p = ps(p, e, "-"); p = pu(p, e, (unsigned)(log_last_act < 0 ? 0 : log_last_act));
+        p = ps(p, e, " ovl="); p = ps(p, e, zp_last_ovl);
+        *p = 0;
+        DBGPRINTF("%s", line);
+        zp_tasks[bi].log_incl_ms = 0;
+        zp_tasks[bi].log_self_ms = 0;
+        zp_tasks[bi].log_calls = 0;
+    }
+    for (k = 0; k < ZP_TASK_CAP; k++) {
+        zp_tasks[k].log_incl_ms = 0;
+        zp_tasks[k].log_self_ms = 0;
+        zp_tasks[k].log_calls = 0;
+    }
+    log_prev_snap = zp_acc;
+    log_prev_morph = morph_now;
+    log_since_ms = now_ms;
+    log_frames = 0;
+    zp_vs2_log = zp_vs3_log = zp_vs4_log = 0;
+    zp_peak_work_log = 0;
+    zp_ovl_dirty = 0;
+}
+
+static void update_hud_window(unsigned now_ms)
+{
+    unsigned win = now_ms - hud_since_ms;
+    unsigned nf = hud_frames ? hud_frames : 1u;
+    unsigned morph_now = zlive_morph_rebuilds != 0 ? zlive_morph_rebuilds() : 0u;
+    unsigned binds = 0, uniq = 0;
+    struct zprof_snap d;
+    int i, k;
+
+    d.cpu_game_ms  = zp_acc.cpu_game_ms  - hud_prev_snap.cpu_game_ms;
+    d.cpu_step_ms  = zp_acc.cpu_step_ms  - hud_prev_snap.cpu_step_ms;
+    d.cpu_draw_ms  = zp_acc.cpu_draw_ms  - hud_prev_snap.cpu_draw_ms;
+    d.cpu_zlive_ms = zp_acc.cpu_zlive_ms - hud_prev_snap.cpu_zlive_ms;
+    d.cpu_sort_ms  = zp_acc.cpu_sort_ms  - hud_prev_snap.cpu_sort_ms;
+    d.cpu_io_ms    = zp_acc.cpu_io_ms    - hud_prev_snap.cpu_io_ms;
+    d.cpu_audio_ms = zp_acc.cpu_audio_ms - hud_prev_snap.cpu_audio_ms;
+    d.cpu_fmv_ms   = zp_acc.cpu_fmv_ms   - hud_prev_snap.cpu_fmv_ms;
+    d.gpu_opq3d_ms = zp_acc.gpu_opq3d_ms - hud_prev_snap.gpu_opq3d_ms;
+    d.gpu_opq2d_ms = zp_acc.gpu_opq2d_ms - hud_prev_snap.gpu_opq2d_ms;
+    d.gpu_trn_ms   = zp_acc.gpu_trn_ms   - hud_prev_snap.gpu_trn_ms;
+    d.gpu_tex_ms   = zp_acc.gpu_tex_ms   - hud_prev_snap.gpu_tex_ms;
+    d.gpu_swap_ms  = zp_acc.gpu_swap_ms  - hud_prev_snap.gpu_swap_ms;
+
+    hud_st.fps_t10 = win ? (hud_frames * 10000u) / win : 0u;
+    hud_st.step_t10  = (d.cpu_step_ms * 10u) / nf;
+    hud_st.draw_t10  = (d.cpu_draw_ms * 10u) / nf;
+    hud_st.zlive_t10 = (d.cpu_zlive_ms * 10u) / nf;
+    hud_st.sort_t10  = (d.cpu_sort_ms * 10u) / nf;
+    hud_st.ioaud_t10 = ((d.cpu_io_ms + d.cpu_audio_ms) * 10u) / nf;
+    hud_st.fmv_t10   = (d.cpu_fmv_ms * 10u) / nf;
+    if (hud_st.fmv_t10 > 0) {
+        hud_st.ioaud_t10 += hud_st.fmv_t10;
+    }
+    hud_st.cpu_total_t10 = hud_st.step_t10 + hud_st.draw_t10 + hud_st.zlive_t10 +
+                           hud_st.sort_t10 + hud_st.ioaud_t10;
+
+    hud_st.opq3d_t10 = (d.gpu_opq3d_ms * 10u) / nf;
+    hud_st.opq2d_t10 = (d.gpu_opq2d_ms * 10u) / nf;
+    hud_st.trn_t10   = (d.gpu_trn_ms * 10u) / nf;
+    hud_st.tex_t10   = (d.gpu_tex_ms * 10u) / nf;
+    hud_st.swap_t10  = (d.gpu_swap_ms * 10u) / nf;
+    hud_st.gpu_sub_t10 = hud_st.opq3d_t10 + hud_st.opq2d_t10 + hud_st.trn_t10 + hud_st.tex_t10;
+
+    /* work_t10 real medido pelo laco do applet (ou soma quando maior) */
+    {
+        unsigned game_gl_ms = d.cpu_game_ms + d.cpu_sort_ms + d.gpu_trn_ms;
+        unsigned measured_t10 = (game_gl_ms * 10u) / nf;
+
+        hud_st.work_t10 = measured_t10 > (hud_st.cpu_total_t10 + hud_st.gpu_sub_t10)
+                              ? measured_t10
+                              : (hud_st.cpu_total_t10 + hud_st.gpu_sub_t10);
+    }
+    hud_st.peak_ms = zp_peak_work_hud;
+    hud_st.vs2 = zp_vs2_hud;
+    hud_st.vs3 = zp_vs3_hud;
+    hud_st.vs4 = zp_vs4_hud;
+
+    hud_st.d3d_pf  = (zp_acc.draws_3d - hud_prev_snap.draws_3d) / nf;
+    hud_st.d2d_pf  = (zp_acc.draws_2d - hud_prev_snap.draws_2d) / nf;
+    hud_st.dtrn_pf = (zp_acc.draws_trn - hud_prev_snap.draws_trn) / nf;
+    hud_st.v3d_pf  = (zp_acc.verts_3d - hud_prev_snap.verts_3d) / nf;
+    hud_st.v2d_pf  = (zp_acc.verts_2d - hud_prev_snap.verts_2d) / nf;
+    hud_st.vtrn_pf = (zp_acc.verts_trn - hud_prev_snap.verts_trn) / nf;
+    hud_st.tstrips_pf = (zp_acc.tstrips_cnt - hud_prev_snap.tstrips_cnt) / nf;
+
+    zstrip_peek_tex_window(&binds, &uniq);
+    hud_st.binds_pf = binds / nf;
+    hud_st.uniq_tex = uniq;
+    hud_st.live_tex = zstrip_tex_live_count();
+    hud_st.morph_pf = (morph_now - hud_prev_morph) / nf;
+    hud_st.land_pf  = (&zdraw_land_n != 0 && zdraw_land_n > 0) ? (zdraw_land_sum / zdraw_land_n) : 0u;
+
+    /* Seleciona Top 6 tasks raiz por incl_ms */
+    hud_st.top_n = 0;
+    for (i = 0; i < 6; i++) {
+        unsigned best = 0;
+        int bi = -1;
+        char dummy[32];
+
+        for (k = 0; k < ZP_TASK_CAP; k++) {
+            if (zp_tasks[k].key != 0 && zp_tasks[k].hud_incl_ms > best) {
+                best = zp_tasks[k].hud_incl_ms;
+                bi = k;
+            }
+        }
+        if (bi < 0 || best == 0) {
+            break;
+        }
+        hud_st.top[i].fn = zp_tasks[bi].fn;
+        hud_st.top[i].is_draw = zp_tasks[bi].is_draw;
+        hud_st.top[i].incl_t10 = (zp_tasks[bi].hud_incl_ms * 10u) / nf;
+        hud_st.top[i].self_t10 = (zp_tasks[bi].hud_self_ms * 10u) / nf;
+        hud_st.top[i].calls_pf = (zp_tasks[bi].hud_calls + nf / 2u) / nf;
+        resolve_task_name(zp_tasks[bi].fn, hud_st.top[i].label,
+                          (int)sizeof hud_st.top[i].label, dummy, (int)sizeof dummy);
+        zp_tasks[bi].hud_incl_ms = 0;
+        zp_tasks[bi].hud_self_ms = 0;
+        zp_tasks[bi].hud_calls = 0;
+        hud_st.top_n++;
+    }
+    for (k = 0; k < ZP_TASK_CAP; k++) {
+        zp_tasks[k].hud_incl_ms = 0;
+        zp_tasks[k].hud_self_ms = 0;
+        zp_tasks[k].hud_calls = 0;
+    }
+
+    hud_prev_snap = zp_acc;
+    hud_prev_morph = morph_now;
+    hud_since_ms = now_ms;
+    hud_frames = 0;
+    zp_vs2_hud = zp_vs3_hud = zp_vs4_hud = 0;
+    zp_peak_work_hud = 0;
+    hud_st.valid = 1;
+}
+
+void zhud_init(void)
+{
+    char buf[8];
+    int n = zfile_read("udata/prof.cfg", buf, 7);
+
+    if (n <= 0) {
+        n = zfile_read("prof.cfg", buf, 7);
+    }
+    if (n > 0) {
+        if (buf[0] == '1') {
+            zprof_mode = 1;
+        } else if (buf[0] == '2') {
+            zprof_mode = 2;
+        } else if (buf[0] == '0') {
+            zprof_mode = 0;
+        }
+    }
+    if (zprof_mode != 0) {
+        zlogd("tprof", "profiler HUD ativo no boot (modo)", zprof_mode);
+    }
+}
+
+void zhud_toggle(void)
+{
+    zprof_mode = (zprof_mode + 1) % 3;
+    hud_since_ms = 0;
+    hud_frames = 0;
+    hud_st.valid = 0;
+    zlogd("tprof", "profiler HUD alternado (modo)", zprof_mode);
+}
+
+static void draw_timeline_64f(int x0, int y0, int w, int h)
+{
+    int i, bx = x0 + 4, by = y0 + h - 3, max_h = h - 13;
+
+    fill_rect(x0, y0, w, h, 0xC8080E18u);
+    fill_rect(x0, y0, w, 1, 0x8037474Fu);
+    draw_str(x0 + 4, y0 + 2, "TIMELINE 64F (AZUL:CPU LRNJ:GL VERM:>33MS)", 0xFFB0BEC5u);
+
+    /* Escala vertical: 0..50 ms -> max_h px (16.7ms = 33%, 33.3ms = 67%) */
+    for (i = 0; i < HIST_N; i++) {
+        unsigned idx = (zp_hist_wr + (unsigned)i) & (HIST_N - 1u);
+        unsigned c_ms = zp_hist[idx].cpu_ms;
+        unsigned g_ms = zp_hist[idx].gpu_ms;
+        unsigned s_ms = zp_hist[idx].swap_ms;
+        unsigned work = c_ms + g_ms;
+        int ch = (int)((c_ms * (unsigned)max_h) / 50u);
+        int gh = (int)((g_ms * (unsigned)max_h) / 50u);
+        int sh = (int)((s_ms * (unsigned)max_h) / 50u);
+        int xx = bx + i * 4;
+        unsigned c_col = work > 34u ? 0xFFFF5252u : 0xFF29B6F6u;
+        unsigned g_col = work > 34u ? 0xFFFF7043u : 0xFFFFA726u;
+
+        if (ch > max_h) ch = max_h;
+        if (ch + gh > max_h) gh = max_h - ch;
+        if (ch + gh + sh > max_h) sh = max_h - ch - gh;
+        if (sh > 0) {
+            fill_rect(xx, by - ch - gh - sh, 3, sh, 0x88263238u);
+        }
+        if (gh > 0) {
+            fill_rect(xx, by - ch - gh, 3, gh, g_col);
+        }
+        if (ch > 0) {
+            fill_rect(xx, by - ch, 3, ch, c_col);
+        }
+    }
+    /* Linhas tracejadas de referencia: 33.3 ms (30 fps) e 16.7 ms (60 fps) */
+    {
+        int y30 = by - (max_h * 2) / 3;
+        int y60 = by - max_h / 3;
+
+        for (i = 0; i < 64 * 4; i += 8) {
+            fill_rect(bx + i, y30, 5, 1, 0xE0FFD740u);
+            fill_rect(bx + i, y60, 4, 1, 0xB069F0AEu);
+        }
+        draw_str(bx + 258, y30 - 4, "33M", 0xFFFFD740u);
+        draw_str(bx + 258, y60 - 4, "16M", 0xFF69F0AEu);
+    }
+}
+
+static void draw_stacked_bar(int x, int y, int w, int h,
+                             const unsigned *vals_t10, const unsigned *cols, int n,
+                             unsigned scale_t10)
+{
+    int i, cur = x;
+
+    fill_rect(x, y, w, h, 0xA0141E2Cu);
+    for (i = 0; i < n; i++) {
+        int seg = (int)((vals_t10[i] * (unsigned)w) / scale_t10);
+
+        if (seg <= 0 && vals_t10[i] >= 2u) {
+            seg = 1;
+        }
+        if (cur + seg > x + w) {
+            seg = x + w - cur;
+        }
+        if (seg > 0) {
+            fill_rect(cur, y, seg, h, cols[i]);
+            cur += seg;
+        }
+    }
+    /* Marcador de 16.7 ms (meio do orcamento de 33.3 ms) */
+    fill_rect(x + w / 2, y, 1, h, 0xC0FFFFFFu);
+}
+
+void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned total_kb)
+{
+    int cur_mode = &game_mode != 0 ? game_mode : -1;
+    int cur_stg  = &stage_current != 0 ? (int)stage_current : -1;
+    int cur_act  = &act_current != 0 ? (int)act_current : -1;
+    int cur_chr  = &character_current != 0 ? (int)character_current : -1;
+    int cur_ev   = (&demo_playing != 0 && demo_playing && &demo_event != 0) ? demo_event : -1;
+    unsigned tex;
+    char line[120], *p, *e = line + sizeof line - 1;
+
+    if (zprof_mode == 0) {
+        return;
+    }
+
+    hud_frames++;
+    log_frames++;
+    if (hud_since_ms == 0) {
+        hud_since_ms = now_ms;
+        log_since_ms = now_ms;
+        hud_prev_snap = zp_acc;
+        log_prev_snap = zp_acc;
+        hud_prev_morph = zlive_morph_rebuilds != 0 ? zlive_morph_rebuilds() : 0u;
+        log_prev_morph = hud_prev_morph;
+        log_last_mode = cur_mode;
+        log_last_stage = cur_stg;
+        log_last_act = cur_act;
+        log_last_ev = cur_ev;
+    }
+
+    /* Troca de cena/modo/overlay descarrega imediatamente a janela anterior no log */
+    if (zp_ovl_dirty || cur_mode != log_last_mode || cur_stg != log_last_stage ||
+        cur_act != log_last_act || cur_ev != log_last_ev) {
+        if (log_frames > 4u) {
+            flush_tprof_log(now_ms, "scene", free_kb);
+        } else {
+            log_since_ms = now_ms;
+            log_prev_snap = zp_acc;
+            log_frames = 0;
+            zp_ovl_dirty = 0;
+        }
+        log_last_mode = cur_mode;
+        log_last_stage = cur_stg;
+        log_last_act = cur_act;
+        log_last_ev = cur_ev;
+    } else if (now_ms - log_since_ms >= 4000u) {
+        flush_tprof_log(now_ms, "4s", free_kb);
+    }
+
+    if (now_ms - hud_since_ms >= 1000u) {
+        update_hud_window(now_ms);
+    }
+    if (!hud_st.valid) {
+        return;
+    }
+
+    tex = ensure_atlas();
+    if (tex == 0) {
+        return;
+    }
+    hud_nv = 0;
+
+    /* 1. Faixa superior (comum aos modos 1 e 2) */
+    fill_rect(6, 4, 628, 13, 0xD808101Cu);
+    fill_rect(6, 17, 628, 1, 0xA029B6F6u);
+    {
+        unsigned fps_col = hud_st.fps_t10 >= 285u ? 0xFF69F0AEu
+                         : hud_st.fps_t10 >= 195u ? 0xFFFFD740u : 0xFFFF5252u;
+
+        p = ps(line, e, "FPS ");
+        p = ptenths(p, e, hud_st.fps_t10, 2);
+        *p = 0;
+        draw_str(10, 6, line, fps_col);
+
+        p = ps(line, e, "WORK ");
+        p = ptenths(p, e, hud_st.work_t10, 2);
+        p = ps(p, e, "/33.3M PK:");
+        p = pu_pad(p, e, hud_st.peak_ms, 2);
+        p = ps(p, e, "  VS ");
+        p = pu(p, e, hud_st.vs2); p = ps(p, e, "/");
+        p = pu(p, e, hud_st.vs3); p = ps(p, e, "/");
+        p = pu(p, e, hud_st.vs4);
+        p = ps(p, e, "  ");
+        p = ps(p, e, mode_short(cur_mode));
+        p = ps(p, e, " ");
+        if (cur_stg >= 0) {
+            p = pu_pad(p, e, (unsigned)cur_stg, 2);
+            p = ps(p, e, "-");
+            p = pu(p, e, (unsigned)(cur_act < 0 ? 0 : cur_act));
+        } else {
+            p = ps(p, e, "--");
+        }
+        p = ps(p, e, " ");
+        p = ps(p, e, char_short(cur_chr));
+        p = ps(p, e, " [");
+        p = ps(p, e, zp_last_ovl);
+        p = ps(p, e, "]  RAM ");
+        p = ptenths(p, e, (free_kb * 10u) / 1024u, 2);
+        p = ps(p, e, "M(MIN ");
+        p = ptenths(p, e, (min_free_kb * 10u) / 1024u, 2);
+        p = ps(p, e, "M)");
+        *p = 0;
+        draw_str(66, 6, line, 0xFFECEFF1u);
+    }
+
+    /* Modo 2: compacto (faixa + 2 barras empilhadas + timeline 64F) */
+    if (zprof_mode == 2) {
+        unsigned cvals[5], gvals[4];
+        static const unsigned ccols[5] = {
+            0xFF29B6F6u, 0xFF26C6DAu, 0xFF66BB6Au, 0xFFAB47BCu, 0xFFFFCA28u
+        };
+        static const unsigned gcols[4] = {
+            0xFFFFA726u, 0xFFEC407Au, 0xFFFFEE58u, 0xFFE040FBu
+        };
+
+        fill_rect(6, 20, 314, 34, 0xC408101Cu);
+        cvals[0] = hud_st.step_t10; cvals[1] = hud_st.draw_t10;
+        cvals[2] = hud_st.zlive_t10; cvals[3] = hud_st.sort_t10; cvals[4] = hud_st.ioaud_t10;
+        gvals[0] = hud_st.opq3d_t10; gvals[1] = hud_st.trn_t10;
+        gvals[2] = hud_st.opq2d_t10; gvals[3] = hud_st.tex_t10;
+
+        p = ps(line, e, "CPU "); p = ptenths(p, e, hud_st.cpu_total_t10, 2); p = ps(p, e, "M"); *p = 0;
+        draw_str(10, 23, line, 0xFF29B6F6u);
+        draw_stacked_bar(78, 24, 236, 6, cvals, ccols, 5, 333u);
+
+        p = ps(line, e, "GPU "); p = ptenths(p, e, hud_st.gpu_sub_t10, 2); p = ps(p, e, "M"); *p = 0;
+        draw_str(10, 34, line, 0xFFFFA726u);
+        draw_stacked_bar(78, 35, 236, 6, gvals, gcols, 4, 333u);
+
+        draw_timeline_64f(324, 20, 310, 44);
+        zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);
+        return;
+    }
+
+    /* Modo 1: Overlay Completo de Perfil CPU + GPU + Tasks + Cargas */
+    /* Painel Esquerdo: CPU + Top 6 Tasks Raiz */
+    fill_rect(6, 20, 314, 202, 0xDC060C16u);
+    fill_rect(6, 20, 314, 1, 0xB029B6F6u);
+    {
+        unsigned cvals[5];
+        static const unsigned ccols[5] = {
+            0xFF4FC3F7u, 0xFF4DD0E1u, 0xFF81C784u, 0xFFCE93D8u, 0xFFFFD54Fu
+        };
+        static const char *const cnames[5] = {
+            "STEP LOGIC", "TASK DRAW ", "ZLIVE 3D  ", "TRN SORT  ", "IO+AUD+FMV"
+        };
+        int i, ry = 44;
+
+        cvals[0] = hud_st.step_t10;
+        cvals[1] = hud_st.draw_t10;
+        cvals[2] = hud_st.zlive_t10;
+        cvals[3] = hud_st.sort_t10;
+        cvals[4] = hud_st.ioaud_t10;
+
+        p = ps(line, e, "CPU TOTAL ");
+        p = ptenths(p, e, hud_st.cpu_total_t10, 2);
+        p = ps(p, e, "MS / 33.3MS (");
+        p = pu_pad(p, e, (hud_st.cpu_total_t10 * 100u) / 333u, 3);
+        p = ps(p, e, "%)");
+        *p = 0;
+        draw_str(10, 23, line, 0xFFB3E5FCu);
+        draw_stacked_bar(10, 33, 304, 8, cvals, ccols, 5, 333u);
+
+        for (i = 0; i < 5; i++, ry += 11) {
+            unsigned pct = hud_st.work_t10 ? (cvals[i] * 100u) / hud_st.work_t10 : 0u;
+
+            p = ps(line, e, cnames[i]);
+            p = ps(p, e, " ");
+            p = ptenths(p, e, cvals[i], 2);
+            p = ps(p, e, "MS ");
+            p = pu_pad(p, e, pct, 2);
+            p = ps(p, e, "%");
+            *p = 0;
+            draw_str(10, ry, line, ccols[i]);
+            draw_hbar(150, ry + 1, 164, 6, cvals[i], 200u, ccols[i]);
+        }
+
+        fill_rect(10, 102, 304, 1, 0x80455A64u);
+        draw_str(10, 105, "TOP ROOT TASKS (INCL/SELF MS  BAR=SELF+3D)", 0xFFCFD8DCu);
+        ry = 116;
+        for (i = 0; i < 6; i++, ry += 17) {
+            if (i >= hud_st.top_n) {
+                draw_str(10, ry, "- SEM ATIVIDADE ACIMA DE 0.1MS -", 0xFF78909Cu);
+                break;
+            }
+            p = pu(line, e, (unsigned)(i + 1));
+            p = ps(p, e, hud_st.top[i].is_draw ? " D " : " S ");
+            p = ps(p, e, hud_st.top[i].label);
+            *p = 0;
+            draw_str(10, ry, line, hud_st.top[i].is_draw ? 0xFF80DEEAu : 0xFFFFF59Du);
+
+            p = ptenths(line, e, hud_st.top[i].incl_t10, 2);
+            p = ps(p, e, "/");
+            p = ptenths(p, e, hud_st.top[i].self_t10, 2);
+            p = ps(p, e, "MS X");
+            p = pu(p, e, hud_st.top[i].calls_pf);
+            *p = 0;
+            draw_str(142, ry, line, 0xFFECEFF1u);
+
+            /* Barra dupla 5px: cor cheia = self CPU; ciano translucido = 3D/GL filho */
+            fill_rect(10, ry + 9, 304, 5, 0xA0141E2Cu);
+            {
+                unsigned incl = hud_st.top[i].incl_t10 > 200u ? 200u : hud_st.top[i].incl_t10;
+                unsigned self = hud_st.top[i].self_t10 > incl ? incl : hud_st.top[i].self_t10;
+                int w_incl = (int)((incl * 304u) / 200u);
+                int w_self = (int)((self * 304u) / 200u);
+
+                if (w_incl > 0) {
+                    fill_rect(10, ry + 9, w_incl, 5, 0x9826C6DAu);
+                }
+                if (w_self > 0) {
+                    fill_rect(10, ry + 9, w_self, 5,
+                              hud_st.top[i].is_draw ? 0xFF84FFFFu : 0xFFFFD740u);
+                }
+            }
+        }
+    }
+
+    /* Painel Direito Superior: Histograma de 64 Quadros */
+    draw_timeline_64f(324, 20, 310, 52);
+
+    /* Painel Direito Inferior: GPU / GLES1 + Barras de Carga/Pools */
+    fill_rect(324, 75, 310, 147, 0xDC060C16u);
+    fill_rect(324, 75, 310, 1, 0xB0FFA726u);
+    {
+        unsigned gvals[4];
+        static const unsigned gcols[4] = {
+            0xFFFFB74Du, 0xFFF48FB1u, 0xFFFFF176u, 0xFFEA80FCu
+        };
+        static const char *const gnames[5] = {
+            "GL OPQ 3D ", "GL TRN 3D2", "GL OPQ 2D ", "GL TEX UP ", "VSYNC SWAP"
+        };
+        unsigned g5[5];
+        static const unsigned gc5[5] = {
+            0xFFFFB74Du, 0xFFF48FB1u, 0xFFFFF176u, 0xFFEA80FCu, 0xFFB0BEC5u
+        };
+        int i, ry = 99;
+
+        gvals[0] = hud_st.opq3d_t10;
+        gvals[1] = hud_st.trn_t10;
+        gvals[2] = hud_st.opq2d_t10;
+        gvals[3] = hud_st.tex_t10;
+        g5[0] = gvals[0]; g5[1] = gvals[1]; g5[2] = gvals[2]; g5[3] = gvals[3];
+        g5[4] = hud_st.swap_t10;
+
+        p = ps(line, e, "GPU GL ");
+        p = ptenths(p, e, hud_st.gpu_sub_t10, 2);
+        p = ps(p, e, "MS | SWAP ");
+        p = ptenths(p, e, hud_st.swap_t10, 2);
+        p = ps(p, e, "MS");
+        *p = 0;
+        draw_str(328, 78, line, 0xFFFFE082u);
+        draw_stacked_bar(328, 88, 300, 8, gvals, gcols, 4, 333u);
+
+        for (i = 0; i < 5; i++, ry += 11) {
+            p = ps(line, e, gnames[i]);
+            p = ps(p, e, " ");
+            p = ptenths(p, e, g5[i], 2);
+            p = ps(p, e, "MS");
+            *p = 0;
+            draw_str(328, ry, line, gc5[i]);
+            draw_hbar(444, ry + 1, 184, 6, g5[i], i == 4 ? 333u : 200u, gc5[i]);
+        }
+
+        fill_rect(328, 156, 300, 1, 0x80455A64u);
+        ry = 160;
+
+        /* 1. Draw calls/quadro (<=23 chars -> x fim <= 466; barra em x=496..628) */
+        {
+            unsigned tot_d = hud_st.d3d_pf + hud_st.d2d_pf + hud_st.dtrn_pf;
+
+            p = ps(line, e, "DRW ");
+            p = pu_pad(p, e, tot_d, 3);
+            p = ps(p, e, " 3D:");
+            p = pu_pad(p, e, hud_st.d3d_pf, 3);
+            p = ps(p, e, " T:");
+            p = pu_pad(p, e, hud_st.dtrn_pf, 3);
+            *p = 0;
+            draw_str(328, ry, line, 0xFFFFE082u);
+            draw_hbar(496, ry + 1, 132, 6, tot_d, 400u, 0xFFFFB74Du);
+            ry += 12;
+        }
+        /* 2. Vertices 3D/quadro */
+        p = ps(line, e, "V3D ");
+        p = pu_pad(p, e, hud_st.v3d_pf, 5);
+        p = ps(p, e, " 2D:");
+        p = pu_pad(p, e, hud_st.v2d_pf, 4);
+        *p = 0;
+        draw_str(328, ry, line, 0xFFC8E6C9u);
+        draw_hbar(496, ry + 1, 132, 6, hud_st.v3d_pf, 24000u, 0xFF81C784u);
+        ry += 12;
+
+        /* 3. Pool translucido (TLIST_VERTS = 8192) */
+        p = ps(line, e, "TRN ");
+        p = pu_pad(p, e, hud_st.vtrn_pf, 4);
+        p = ps(p, e, "/8K STR:");
+        p = pu_pad(p, e, hud_st.tstrips_pf, 3);
+        *p = 0;
+        draw_str(328, ry, line, 0xFFF8BBD0u);
+        draw_hbar(496, ry + 1, 132, 6, hud_st.vtrn_pf, 8192u, 0xFFF48FB1u);
+        ry += 12;
+
+        /* 4. Texturas + Morph + Terreno */
+        p = ps(line, e, "TX:");
+        p = pu_pad(p, e, hud_st.live_tex, 3);
+        p = ps(p, e, " B:");
+        p = pu_pad(p, e, hud_st.binds_pf, 3);
+        p = ps(p, e, " MC:");
+        p = pu_pad(p, e, hud_st.morph_pf, 2);
+        *p = 0;
+        draw_str(328, ry, line, 0xFFE1BEE7u);
+        draw_hbar(496, ry + 1, 132, 6, hud_st.live_tex, 1024u, 0xFFCE93D8u);
+        ry += 12;
+
+        /* 5. Orcamento de RAM + LND + DD% */
+        {
+            unsigned tot_m = (total_kb >= free_kb && total_kb > 0)
+                                 ? total_kb
+                                 : (free_kb > 32768u ? 65536u : 32768u);
+            unsigned used_kb = tot_m > free_kb ? (tot_m - free_kb) : 0u;
+            int dd = &zdraw_pct != 0 ? zdraw_pct : 100;
+
+            p = ps(line, e, "RAM ");
+            p = ptenths(p, e, (free_kb * 10u) / 1024u, 2);
+            p = ps(p, e, "M L:");
+            p = pu_pad(p, e, hud_st.land_pf, 3);
+            p = ps(p, e, " D:");
+            p = pu(p, e, (unsigned)dd);
+            p = ps(p, e, "%");
+            *p = 0;
+            draw_str(328, ry, line, free_kb < 6144u ? 0xFFFF5252u : 0xFFB2DFDBu);
+            draw_hbar(496, ry + 1, 132, 6, used_kb, tot_m,
+                      free_kb < 6144u ? 0xFFFF5252u : 0xFF4DB6ACu);
+        }
+    }
+
+    zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);
 }

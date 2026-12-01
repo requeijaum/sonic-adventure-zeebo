@@ -128,4 +128,40 @@ int zsys_timer_ok(void);
 void zsprite_frame(uint32_t tick);
 void zcube_frame(uint32_t tick);
 
+/* Perfil em tela (zhud.c) e telemetria detalhada CPU/GPU (ligado por prof.cfg, * / # ou L+R+Baixo):
+ * quando zprof_mode == 0 (padrao), nenhum relogio ou GL extra roda (hash_ref permanece IGUAL). */
+extern int zprof_mode; /* 0=desligado, 1=completo, 2=compacto */
+struct zprof_snap {
+    unsigned cpu_game_ms;
+    unsigned cpu_step_ms;
+    unsigned cpu_draw_ms;
+    unsigned cpu_zlive_ms;
+    unsigned cpu_sort_ms;
+    unsigned cpu_io_ms;
+    unsigned cpu_audio_ms;
+    unsigned cpu_fmv_ms;
+    unsigned gpu_opq3d_ms;
+    unsigned gpu_opq2d_ms;
+    unsigned gpu_trn_ms;
+    unsigned gpu_tex_ms;
+    unsigned gpu_swap_ms;
+    unsigned draws_3d, draws_2d, draws_trn;
+    unsigned verts_3d, verts_2d, verts_trn;
+    unsigned tstrips_cnt;
+};
+extern struct zprof_snap zp_acc;
+unsigned zprof_clock_ms(void);
+void zprof_ovl_set_code(const void *base, unsigned size, const char *low_name);
+void zprof_task_begin(void *fn, int is_draw);
+void zprof_task_end(int is_draw);
+void zhud_init(void);
+void zhud_toggle(void);
+void zhud_note_frame(unsigned work_ms, unsigned cpu_ms, unsigned gpu_sub_ms, unsigned swap_ms);
+void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned total_kb);
+unsigned zstrip_hud_tex_create(const unsigned char *rgba, int w, int h);
+void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
+                       const unsigned char *rgba, int nverts);
+unsigned zstrip_tex_live_count(void);
+void zstrip_peek_tex_window(unsigned *binds, unsigned *distinct);
+
 #endif /* SA1Z_ZSTRIP_H */

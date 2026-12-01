@@ -285,8 +285,17 @@ static void zovl_load(const char *low)
             free(buf);
             return;
         }
+        zprof_ovl_set_code((const void *)(unsigned long)(zovl_rd(buf + 64) + delta_rw),
+                           code_bytes, low);
     }
-    zinst_ovl_add(h[7] + code_bytes, zinst_ms() - t0, hdr == 72u, 0);
+    {
+        unsigned int dt_ovl = zinst_ms() - t0;
+
+        zinst_ovl_add(h[7] + code_bytes, dt_ovl, hdr == 72u, 0);
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.cpu_io_ms += dt_ovl;
+        }
+    }
     free(buf);
 }
 

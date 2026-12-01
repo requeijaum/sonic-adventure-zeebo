@@ -200,6 +200,9 @@ static int movie_run(const char *name)
         prof[0] += t1 - t0;
         prof[1] += t2 - t1;
         prof[2] += t3 - t2;
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.cpu_fmv_ms += (unsigned)((t2 - t0 + 500u) / 1000u);
+        }
         if (index >= 0) {
             draw_frame(index, w, h);
         }

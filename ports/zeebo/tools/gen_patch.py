@@ -48,24 +48,34 @@ DC_PATCHES = {
     ],
 }
 
-# o tempo de cada step/draw de task raiz, por endereço (zprof.c). Sem
-# -DZPROF (make PROF=1) os ganchos são vazios e o código é o do jogo
+# o tempo de cada step/draw de task raiz, por endereço (zhud.c). Quando
+# zprof_mode == 0 (padrao), nenhum relogio e lido e o hash_ref fica identico.
 PRESENT_PROF = [
     ('#include <ninja.h>\n',
      '#include <ninja.h>\n'
-     '#ifdef ZPROF\n'
-     'void zprof_begin(void *fn, int root);\n'
-     'void zprof_end(int root);\n'
-     '#define ZPROF_BEGIN(f, o) zprof_begin((void *)(f), (o) == 0)\n'
-     '#define ZPROF_END(o) zprof_end((o) == 0)\n'
-     '#else\n'
-     '#define ZPROF_BEGIN(f, o) ((void)0)\n'
-     '#define ZPROF_END(o) ((void)0)\n'
-     '#endif\n'),
-    ('    } else {\n        step(task);\n    }\n    present_task = outer;',
-     '    } else {\n        ZPROF_BEGIN(step, outer);\n        step(task);\n        ZPROF_END(outer);\n    }\n    present_task = outer;'),
+     'extern int zprof_mode;\n'
+     'void zprof_task_begin(void *fn, int is_draw);\n'
+     'void zprof_task_end(int is_draw);\n'
+     '#define ZPROF_STEP_BEGIN(f, o) do { if (__builtin_expect(zprof_mode != 0, 0) && (o) == 0) zprof_task_begin((void *)(f), 0); } while (0)\n'
+     '#define ZPROF_STEP_END(o)      do { if (__builtin_expect(zprof_mode != 0, 0) && (o) == 0) zprof_task_end(0); } while (0)\n'
+     '#define ZPROF_DRAW_BEGIN(f)    do { if (__builtin_expect(zprof_mode != 0, 0)) zprof_task_begin((void *)(f), 1); } while (0)\n'
+     '#define ZPROF_DRAW_END()       do { if (__builtin_expect(zprof_mode != 0, 0)) zprof_task_end(1); } while (0)\n'),
+    ('    if (keeping == KEEP_FIRST && frame_step == 0) {\n'
+     '        step_measured(task, step);\n'
+     '    } else {\n'
+     '        step(task);\n'
+     '    }\n'
+     '    present_task = outer;',
+     '    ZPROF_STEP_BEGIN(step, outer);\n'
+     '    if (keeping == KEEP_FIRST && frame_step == 0) {\n'
+     '        step_measured(task, step);\n'
+     '    } else {\n'
+     '        step(task);\n'
+     '    }\n'
+     '    ZPROF_STEP_END(outer);\n'
+     '    present_task = outer;'),
     ('            draw(task);\n            present_wide(WIDE_MIDDLE, FALSE);\n        }\n        return;',
-     '            ZPROF_BEGIN(draw, 0);\n            draw(task);\n            ZPROF_END(0);\n            present_wide(WIDE_MIDDLE, FALSE);\n        }\n        return;'),
+     '            ZPROF_DRAW_BEGIN(draw);\n            draw(task);\n            ZPROF_DRAW_END();\n            present_wide(WIDE_MIDDLE, FALSE);\n        }\n        return;'),
 ]
 
 PATCHES = {

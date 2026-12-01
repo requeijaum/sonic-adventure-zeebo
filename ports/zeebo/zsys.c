@@ -33,6 +33,18 @@ unsigned int zprof_ms(void)
     return GETUPTIMEMS();
 }
 
+/* Relogio do profiler ativo: reseta o contador spin_polls do zeebx a cada 32 leituras
+ * (SPIN_THRESHOLD = 64) para que medir centenas de tasks num quadro nunca simule espera ociosa. */
+unsigned zprof_clock_ms(void)
+{
+    static unsigned polls;
+
+    if ((++polls & 31u) == 0) {
+        (void)STRLEN("");
+    }
+    return GETUPTIMEMS();
+}
+
 Uint32 syTmrGetCount(void)
 {
     zlog("poll", "syTmrGetCount", (int)__builtin_return_address(0));
@@ -90,6 +102,10 @@ void zsys_key(int down, uint16 key)
 {
     Uint32 bit = key_bit(key);
 
+    if (down && (key == AVK_POUND || key == AVK_STAR)) {
+        zhud_toggle();
+        return;
+    }
     if (down) {
         zlog("pad", bit != 0 ? "tecla" : "tecla sem botao", key);
     }
@@ -156,6 +172,29 @@ static void zdebug_menu_watch(Uint32 now)
     }
 }
 
+#define ZPROFHUD_HOLD_MS 1000u
+#define ZPROFHUD_COMBO (PDD_DGT_TL | PDD_DGT_TR | PDD_DGT_KD)
+
+static void zprof_hud_watch(Uint32 now)
+{
+    static int state;
+    static Uint32 since;
+
+    if ((now & ZPROFHUD_COMBO) != ZPROFHUD_COMBO) {
+        state = 0;
+        return;
+    }
+    if (state == 0) {
+        state = 1;
+        since = syTmrGetCount();
+        return;
+    }
+    if (state == 1 && syTmrGetCount() - since >= ZPROFHUD_HOLD_MS * 781u) {
+        state = 2;
+        zhud_toggle();
+    }
+}
+
 void pdExecPeripheralServer(void)
 {
     Uint32 now = held | latched;
@@ -197,6 +236,7 @@ void pdExecPeripheralServer(void)
         pad.r = (b & (1u << ZHID_ZR)) ? 255 : 0;
     }
     zdebug_menu_watch(now);
+    zprof_hud_watch(now);
     pad.id = PDD_DEV_CONTROLLER;
     /* o Dreamcast reporta botão pressionado como bit 0 em `on`/1 em `off`?
      * Não: `on` é o mask dos pressionados (ver comentário em shinobi.h) */

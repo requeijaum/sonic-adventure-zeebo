@@ -149,6 +149,7 @@ static int surface_upload(struct surface *s, const unsigned char *data,
     int index;
     int mips;
     uint32 t_start = GETUPTIMEMS();
+    unsigned gl_tex0 = __builtin_expect(zprof_mode != 0, 0) ? zp_acc.gpu_tex_ms : 0u;
     int reload;
 
     if (s == 0 || data == 0 || s->width == 0 || s->height == 0) {
@@ -200,8 +201,18 @@ static int surface_upload(struct surface *s, const unsigned char *data,
         return -1;
     }
     s->surface = (uint32)index + 1u;
-    zinst_tex_upload(1, s->type, (int)s->width, (int)s->height, index,
-                     (unsigned)(GETUPTIMEMS() - t_start), reload);
+    {
+        unsigned total_ms = (unsigned)(GETUPTIMEMS() - t_start);
+
+        zinst_tex_upload(1, s->type, (int)s->width, (int)s->height, index, total_ms, reload);
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            unsigned gl_dt = zp_acc.gpu_tex_ms - gl_tex0;
+
+            if (total_ms > gl_dt) {
+                zp_acc.cpu_io_ms += total_ms - gl_dt;
+            }
+        }
+    }
     return 0;
 }
 

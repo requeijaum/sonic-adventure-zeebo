@@ -182,6 +182,7 @@ int zstrip_copy_fb_to_tex(int index, int w, int h)
 {
     GLuint name = 0;
     int slot = index;
+    unsigned t0;
 
     if (w <= 0 || h <= 0) {
         return -1;
@@ -189,6 +190,7 @@ int zstrip_copy_fb_to_tex(int index, int w, int h)
     if (w > 640) w = 640;
     if (h > 480) h = 480;
     zstrip_flush();
+    t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
     if (slot < 0 || slot >= tex_count || tex_names[slot] == 0) {
         for (slot = 0; slot < tex_count && tex_names[slot] != 0; slot++) {
         }
@@ -208,6 +210,9 @@ int zstrip_copy_fb_to_tex(int index, int w, int h)
     }
     wrap_cache[tex_names[slot] & 2047u] = 0;
     glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 480 - h, w, h, 0);
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+    }
     tex_opq[slot] = 1;
     tex_fmt16[slot] = 1;
     return slot;
@@ -642,71 +647,71 @@ static void model_flush(void)
         tm_capture();
         return;
     }
-    if (m_defer) { /* pool cheio: desenha agora, na ordem do jogo, ainda translucido */
-        gl_blend(1);
-        gl_dmask(0);
-        glBlendFunc(st_src, st_dst);
-    }
-    if (!m_mode) {
-        m_mode = 1;
-        gl_mm(GL_TEXTURE);
-        glLoadIdentity();
-        glScalex(256, 256, 1 << 16); /* uv em 8.8 */
-    }
-    /* a projeção quase nunca muda entre modelos; glLoadMatrix já substitui a
-     * matriz, então o glLoadIdentity antes dele não faz nada */
-    if (!Z_STATECACHE || !sh_proj_ok || proj_differs()) {
-        gl_mm(GL_PROJECTION);
-        glLoadMatrixx(m_proj);
-        for (i = 0; i < 16; i++) {
-            l_proj[i] = m_proj[i];
-        }
-        sh_proj_ok = 1;
-    } else {
-        zs_redundant++;
-    }
-    /* a matriz do modelo tambem se repete: particulas, sprites e efeitos reusam a do
-     * objeto anterior, e cada LoadMatrixx custa 16 GLfixed. LoadMatrix substitui a
-     * matriz, entao nao ha identidade antes quando o cache vale.
-     * A comparacao e contra o que esta no GL AGORA, aqui no flush: uma flag marcada no
-     * zstrip_model_begin mentia quando outro modelo (ou o passe 2D) mexia na MODELVIEW
-     * entre o begin e este flush -- o modelo deferido era desenhado com a matriz de
-     * outro objeto e a sprite saia esticada/trocada (halo do sol, painel do menu). */
-    gl_mm(GL_MODELVIEW);
     {
-        int same = sh_model_ok != 0;
+        unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
 
-        for (i = 0; same && i < 16; i++) {
-            if (l_model[i] != m_model[i]) {
-                same = 0;
-            }
+        if (m_defer) { /* pool cheio: desenha agora, na ordem do jogo, ainda translucido */
+            gl_blend(1);
+            gl_dmask(0);
+            glBlendFunc(st_src, st_dst);
         }
-        if (!Z_STATECACHE || !same) {
-            if (!Z_STATECACHE) {
-                glLoadIdentity();
-            }
-            glLoadMatrixx(m_model);
+        if (!m_mode) {
+            m_mode = 1;
+            gl_mm(GL_TEXTURE);
+            glLoadIdentity();
+            glScalex(256, 256, 1 << 16); /* uv em 8.8 */
+        }
+        /* a projeção quase nunca muda entre modelos; glLoadMatrix já substitui a
+         * matriz, então o glLoadIdentity antes dele não faz nada */
+        if (!Z_STATECACHE || !sh_proj_ok || proj_differs()) {
+            gl_mm(GL_PROJECTION);
+            glLoadMatrixx(m_proj);
             for (i = 0; i < 16; i++) {
-                l_model[i] = m_model[i];
+                l_proj[i] = m_proj[i];
             }
-            sh_model_ok = 1;
+            sh_proj_ok = 1;
         } else {
             zs_redundant++;
         }
+        gl_mm(GL_MODELVIEW);
+        {
+            int same = sh_model_ok != 0;
+
+            for (i = 0; same && i < 16; i++) {
+                if (l_model[i] != m_model[i]) {
+                    same = 0;
+                }
+            }
+            if (!Z_STATECACHE || !same) {
+                if (!Z_STATECACHE) {
+                    glLoadIdentity();
+                }
+                glLoadMatrixx(m_model);
+                for (i = 0; i < 16; i++) {
+                    l_model[i] = m_model[i];
+                }
+                sh_model_ok = 1;
+            } else {
+                zs_redundant++;
+            }
+        }
+        hash_mix((unsigned)m_count);
+        for (i = 0; i < 16; i++) {
+            hash_mix((unsigned)m_model[i]);
+        }
+        hash_mix((unsigned)m_xyz[0]);
+        hash_mix((unsigned)m_xyz[1]);
+        hash_mix((unsigned)m_xyz[2]);
+        gl_arrays(m_xyz, m_uv, GL_SHORT, m_rgba);
+        fog_for_model();
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, m_count);
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.draws_3d++;
+            zp_acc.verts_3d += (unsigned)m_count;
+            zp_acc.gpu_opq3d_ms += zprof_clock_ms() - t0;
+        }
+        m_count = 0;
     }
-    /* o modelo entra no hash com a matriz (posicao e orientacao do objeto, camera) e o
-     * primeiro vertice: cobre o estado do jogo que so aparece em 3D */
-    hash_mix((unsigned)m_count);
-    for (i = 0; i < 16; i++) {
-        hash_mix((unsigned)m_model[i]);
-    }
-    hash_mix((unsigned)m_xyz[0]);
-    hash_mix((unsigned)m_xyz[1]);
-    hash_mix((unsigned)m_xyz[2]);
-    gl_arrays(m_xyz, m_uv, GL_SHORT, m_rgba);
-    fog_for_model();
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, m_count);
-    m_count = 0;
 }
 
 void zstrip_model_flush(void)
@@ -856,11 +861,14 @@ void zstrip_model_vertex(const int *xyz, int u, int v,
 
 static void opaque_flush(void)
 {
+    unsigned t0;
+
     model_flush();
     if (o_count < 3) {
         o_count = 0;
         return;
     }
+    t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
     mode_screen();
     /* A lista 2D fica sobre o quadro 3D. As prioridades do Ninja ordenam os
      * quads entre si; testar contra o Z da cena escondia a HUD. */
@@ -869,6 +877,11 @@ static void opaque_flush(void)
     glDrawArrays(GL_TRIANGLE_STRIP, 0, o_count);
     glEnable(GL_DEPTH_TEST);
     zs_draws++;
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.draws_2d++;
+        zp_acc.verts_2d += (unsigned)o_count;
+        zp_acc.gpu_opq2d_ms += zprof_clock_ms() - t0;
+    }
     o_count = 0;
 }
 
@@ -1011,12 +1024,14 @@ void zstrip_frame_drop(void)
 void zstrip_flush(void)
 {
     int i, j;
+    unsigned t_sort0, t_trn0, d0;
 
     opaque_flush();
     mode_screen(); /* o que vem depois é 2D: matrizes e luz do 2D */
     if (t_count == 0) {
         return;
     }
+    t_sort0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
     /* ordem: z médio crescente (longe primeiro), estável: radix LSD sobre os bits do float
      * (a inserção de antes era O(n^2) com comparação de float em software: ate 1024 strips
      * por quadro). Mesma ordem: o radix e estavel e o float vira inteiro ordenavel */
@@ -1069,6 +1084,13 @@ void zstrip_flush(void)
             }
         }
     }
+    t_trn0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.cpu_sort_ms += t_trn0 - t_sort0;
+        zp_acc.tstrips_cnt += (unsigned)t_count;
+        zp_acc.verts_trn += (unsigned)(t_verts + tm_verts);
+    }
+    d0 = zs_draws;
     /* os strips vêm em pixels de tela, como o passe 2D: projeção e matriz
      * do 2D, mesmo que o quadro tenha mexido nelas (cubo de teste, 3D) */
     gl_mm(GL_PROJECTION);
@@ -1203,6 +1225,10 @@ void zstrip_flush(void)
     gl_mm(GL_MODELVIEW);
     glPopMatrix();
     glEnable(GL_DEPTH_TEST);
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.draws_trn += zs_draws - d0;
+        zp_acc.gpu_trn_ms += zprof_clock_ms() - t_trn0;
+    }
     t_count = 0;
     t_verts = 0;
     tm_n = 0;
@@ -1456,18 +1482,21 @@ int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips)
         return -1;
     }
     glGenTextures(1, &name);
-    gl_bind_raw(name);
-    /* x e nao i: no Zeebo real AEEIID_GLES11 e NULL (dump do Pedro, 25/11/2026) e o wrapper do
-     * SDK deixa glTexParameteri/glTexEnvi (macro GL11_FUNC_*) sem efeito; as versoes x tem
-     * caminho ES 1.0. Com cadeia de mips usa GL_LINEAR_MIPMAP_NEAREST (Dev Guide 0.97 7.1.3:
-     * trilinear nao tem suporte em hardware e derruba o desempenho). */
-    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                    has_mips ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
-    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    fmt16 = tex16_upload(0, w, h, (const unsigned char *)rgba, 0);
-    if (!fmt16) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
-                     GL_UNSIGNED_BYTE, rgba);
+    {
+        unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+
+        gl_bind_raw(name);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                        has_mips ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        fmt16 = tex16_upload(0, w, h, (const unsigned char *)rgba, 0);
+        if (!fmt16) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, rgba);
+        }
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+        }
     }
     tex_names[slot] = name;
     tex_fmt16[slot] = (unsigned char)fmt16;
@@ -1514,10 +1543,17 @@ void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba)
         return;
     }
     gl_bind_raw(tex_names[index]);
-    fmt16 = tex_fmt16[index];
-    if (!fmt16 || !tex16_upload(level, w, h, (const unsigned char *)rgba, fmt16)) {
-        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA,
-                     GL_UNSIGNED_BYTE, rgba);
+    {
+        unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+
+        fmt16 = tex_fmt16[index];
+        if (!fmt16 || !tex16_upload(level, w, h, (const unsigned char *)rgba, fmt16)) {
+            glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, rgba);
+        }
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+        }
     }
 }
 
@@ -1602,8 +1638,15 @@ int zstrip_movie_upload(const unsigned short *rgb565, int w, int h)
         movie_index = slot;
     }
     gl_bind_raw(tex_names[movie_index]);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGB,
-                    GL_UNSIGNED_SHORT_5_6_5, rgb565);
+    {
+        unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGB,
+                        GL_UNSIGNED_SHORT_5_6_5, rgb565);
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+        }
+    }
     return movie_index;
 }
 
@@ -1624,10 +1667,101 @@ void zstrip_movie_free(void)
     movie_index = -1;
 }
 
+static GLuint hud_tex_name;
+
+unsigned zstrip_tex_live_count(void)
+{
+    int i;
+    unsigned live = 0;
+
+    for (i = 0; i < tex_count; i++) {
+        if (tex_names[i] != 0) {
+            live++;
+        }
+    }
+    return live;
+}
+
+void zstrip_peek_tex_window(unsigned *binds, unsigned *distinct)
+{
+    *binds = zs_texbinds;
+    *distinct = zs_texdistinct;
+}
+
+unsigned zstrip_hud_tex_create(const unsigned char *rgba, int w, int h)
+{
+    if (hud_tex_name == 0) {
+        glGenTextures(1, &hud_tex_name);
+    }
+    if (hud_tex_name == 0) {
+        return 0;
+    }
+    gl_bind_raw(hud_tex_name);
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    return (unsigned)hud_tex_name;
+}
+
+void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
+                       const unsigned char *rgba, int nverts)
+{
+    if (tex == 0 || nverts <= 0) {
+        return;
+    }
+    if (user_clip_on) {
+        glDisable(GL_SCISSOR_TEST);
+        user_clip_on = 0;
+    }
+    mode_screen();
+    gl_mm(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
+    gl_mm(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    gl_mm(GL_TEXTURE);
+    glLoadIdentity();
+    glScalex(512, 1024, 1 << 16); /* atlas 128x64 com UV inteiro em GL_SHORT */
+    glDisable(GL_DEPTH_TEST);
+    gl_dmask(0);
+    if (sh_cut) {
+        glDisable(GL_ALPHA_TEST);
+        sh_cut = 0;
+    }
+    gl_blend(1);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    gl_tex2d(1);
+    gl_bind_raw((GLuint)tex);
+    glVertexPointer(2, GL_FIXED, 0, xy_fixed);
+    glTexCoordPointer(2, GL_SHORT, 0, uv_s16);
+    glColorPointer(4, GL_UNSIGNED_BYTE, 0, rgba);
+    glDrawArrays(GL_TRIANGLES, 0, nverts);
+    sh_av = 0;
+    sh_at = 0;
+    sh_ac = 0;
+    gl_mm(GL_TEXTURE);
+    glLoadIdentity();
+    gl_mm(GL_PROJECTION);
+    glPopMatrix();
+    gl_mm(GL_MODELVIEW);
+    glPopMatrix();
+    glBlendFunc(st_src, st_dst);
+    gl_dmask(1);
+    glEnable(GL_DEPTH_TEST);
+}
+
 void zstrip_tex_release_all(void)
 {
     opaque_flush();
     movie_index = -1;
+    if (hud_tex_name != 0) {
+        glDeleteTextures(1, &hud_tex_name);
+        hud_tex_name = 0;
+    }
     if (tex_count > 0) {
         int i;
 

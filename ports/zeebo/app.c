@@ -105,6 +105,7 @@ static void sa1z_Iniciar(TSa1Z *me)
     syTmrInit();
     pdInitPeripheral(0, 0, 0);
     zfile_open(me->a.m_pIShell);
+    zhud_init();
     if (!zdc_selftest() || !zthreads_selftest()) {
         sa1z_Parar(me);
         return;
@@ -184,7 +185,7 @@ static boolean sa1z_HandleEvent(IApplet *pi, AEEEvent eCode, uint16 wParam,
     return FALSE;
 }
 
-/* njWaitVSync (zninjasys.c) põe 1: o jogo fechou um quadro */
+static uint32 app_free_min_kb = 0xffffffffu;
 int zframe_end;
 
 /* perfil: ms por segundo em cada parte, para saber onde o tempo vai */
@@ -281,16 +282,16 @@ static void vprof_report(void)
     zlog("vprof", "janela ms", (int)(now - vprof_since));
     {
         /* marca d'agua da RAM livre: o orcamento do console e 30-32 MB */
-        static uint32 livre_min = 0xffffffffu;
         uint32 total = 0;
         uint32 maior = 0;
         uint32 livre = GETRAMFREE(&total, &maior);
+        uint32 livre_kb = livre / 1024u;
 
-        if (livre < livre_min) {
-            livre_min = livre;
+        if (livre_kb < app_free_min_kb) {
+            app_free_min_kb = livre_kb;
         }
-        zlog("mem", "livre KB", (int)(livre / 1024));
-        zlog("mem", "minimo livre KB", (int)(livre_min / 1024));
+        zlog("mem", "livre KB", (int)livre_kb);
+        zlog("mem", "minimo livre KB", (int)app_free_min_kb);
         zlog("mem", "maior bloco KB", (int)(maior / 1024));
     }
     vprof_game = vprof_flush = vprof_swap = 0;
@@ -403,6 +404,9 @@ static void sa1z_Timer(IApplet *pi)
             step = GETUPTIMEMS() - t0;
             vprof_game += step;
             step_last = step;
+            if (__builtin_expect(zprof_mode != 0, 0)) {
+                zp_acc.cpu_game_ms += step;
+            }
         }
         me->tick++;
         if (!zframe_end && ++idle < 4) {
@@ -422,22 +426,36 @@ static void sa1z_Timer(IApplet *pi)
         zstrip_frame_drop();
     } else {
         uint32 t0 = GETUPTIMEMS();
-#if Z_FPSHUD
-        {
-            extern void zhud_frame(unsigned, unsigned, unsigned);
-            uint32 hud_total = 0, hud_max = 0;
+        uint32 flush_dt, swap_dt;
+        unsigned gl0 = __builtin_expect(zprof_mode != 0, 0)
+                           ? (zp_acc.gpu_opq3d_ms + zp_acc.gpu_opq2d_ms + zp_acc.gpu_trn_ms + zp_acc.gpu_tex_ms)
+                           : 0u;
 
-            zhud_frame(t0, (unsigned)vprof_game,
-                       (unsigned)(GETRAMFREE(&hud_total, &hud_max) >> 10));
-        }
-#endif
         zstrip_flush();
-        vprof_flush += GETUPTIMEMS() - t0;
+        flush_dt = GETUPTIMEMS() - t0;
+        vprof_flush += flush_dt;
         /* o tique que apresenta tambem gasta o flush dos translucidos antes do swap */
-        p_step_ms = (p_step_ms * 3 + step_last + (GETUPTIMEMS() - t0)) / 4;
+        p_step_ms = (p_step_ms * 3 + step_last + flush_dt) / 4;
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            uint32 hud_total = 0, hud_max = 0;
+            uint32 hud_free_kb = GETRAMFREE(&hud_total, &hud_max) >> 10;
+
+            if (hud_free_kb < app_free_min_kb) {
+                app_free_min_kb = hud_free_kb;
+            }
+            zhud_draw(GETUPTIMEMS(), hud_free_kb, app_free_min_kb, hud_total >> 10);
+        }
         t0 = GETUPTIMEMS();
         sa1_egl_swap(&me->egl);
-        vprof_swap += GETUPTIMEMS() - t0;
+        swap_dt = GETUPTIMEMS() - t0;
+        vprof_swap += swap_dt;
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            unsigned gl_sub = (zp_acc.gpu_opq3d_ms + zp_acc.gpu_opq2d_ms + zp_acc.gpu_trn_ms + zp_acc.gpu_tex_ms) - gl0;
+            unsigned cpu_part = step_last + flush_dt > gl_sub ? (step_last + flush_dt - gl_sub) : 0u;
+
+            zp_acc.gpu_swap_ms += swap_dt;
+            zhud_note_frame(step_last + flush_dt, cpu_part, gl_sub, swap_dt);
+        }
     }
     vprof_report();
     t_pres_end = GETUPTIMEMS();

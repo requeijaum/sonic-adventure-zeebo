@@ -463,6 +463,7 @@ static int32 src_read_fn(ZSrc *p, char *dst, int32 cb)
     int frames = cb / 4;
     int done = 0;
     short *out = (short *)dst;
+    unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
 
     (void)p;
     reads_total++;
@@ -498,6 +499,9 @@ static int32 src_read_fn(ZSrc *p, char *dst, int32 cb)
             out[done * 2 + i] = (short)v;
         }
         done += n;
+    }
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.cpu_audio_ms += zprof_clock_ms() - t0;
     }
     return frames * 4;
 }

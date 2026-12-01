@@ -708,6 +708,11 @@ static struct mcache *mcache_get(const NJS_MODEL *model)
     return e;
 }
 
+unsigned zlive_morph_rebuilds(void)
+{
+    return zl_mc_rebuilds;
+}
+
 void zlive_report(void)
 {
     static unsigned prev[6];
@@ -1042,13 +1047,22 @@ Uint32 zlive_us; /* tempo dentro do sa_present_live, para o perfil */
 
 int sa_present_live(sa_engine *engine, const sa_draw_live *draw)
 {
-    Uint32 t0 = zprof_ms();
+    Uint32 t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : zprof_ms();
+    unsigned gl0 = __builtin_expect(zprof_mode != 0, 0) ? zp_acc.gpu_opq3d_ms : 0u;
     int r = sa_present_live_(engine, draw);
+    Uint32 dt = (__builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : zprof_ms()) - t0;
     static Uint32 acc;
     static int calls;
 
-    acc += zprof_ms() - t0;
-    zlive_us += acc;
+    acc += dt;
+    zlive_us += dt;
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        unsigned gl_dt = zp_acc.gpu_opq3d_ms - gl0;
+
+        if (dt > gl_dt) {
+            zp_acc.cpu_zlive_ms += dt - gl_dt;
+        }
+    }
     if ((++calls & 1023) == 0) {
         zlog("vz", "ms em 1024 draws", (int)acc);
         acc = 0;
