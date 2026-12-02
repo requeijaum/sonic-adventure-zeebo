@@ -48,6 +48,15 @@ git) ou `ports/zeebo/tools/env.sh.example`:
     # Instalar na biblioteca do zeebx (.mod + todos os 249 .ovl correspondentes)
     ports/zeebo/tools/release.sh
 
+    # Gerar ou sincronizar a distribuicao enxuta para eNAND de 1 GB (~418 MiB / 76 arquivos)
+    python3 ports/zeebo/tools/pack_enand.py \
+      "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo Port)/mod/199258115" \
+      "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo eNAND)"
+    # Apos recompilar apenas codigo/.ovl/ptbr.ztx (<1 s):
+    python3 ports/zeebo/tools/pack_enand.py \
+      "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo Port)/mod/199258115" \
+      "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo eNAND)" --sync-code
+
 ## Configuração em runtime (`udata/` e Menu ao Vivo `L+R+Baixo`)
 
 Segurar **`L + R + Baixo` por 3 segundos** no gamepad (ou apertar **`*`** no teclado) abre o
@@ -57,7 +66,7 @@ resetar a partida (`B`/`Start` grava em `udata/` e fecha; `X` cancela; `L + R + 
 
 Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave válida antes da primeira execução, o jogo gera automaticamente um `udata/gfx.cfg` no boot com o perfil **`PADRAO DC`**):
 
-- `udata/gfx.cfg` (arquivo unificado com todas as 18 chaves):
+- `udata/gfx.cfg` (arquivo unificado com todas as 20 chaves):
   - `res3d=100|75|62|50|37|25|auto` + `upscale=linear|nearest`: `100` (padrão DC) mantém o 3D
     nativo em `640×480` sem passe de cópia; `25..80` ou `auto` renderizam o 3D em
     sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
@@ -89,6 +98,12 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
   - `dlc=0..8`: seletor de DLCs sazonais de 1999 sobre qualquer cartão VMU (`0` = usar o do
     cartão VMU, `1` = Natal `509`, `2` = Halloween `505`, `3` = Samba GP `511`, `4` = Y2K `510`,
     `5` = US Launch `501`, `6..8` = Missões `504/506/508`, lendo `udata/dlc_<code>.vms` ou `dlc/dlc_<code>.vms`);
+  - `supersonic=0|1|2`: Modo Super Sonic nas fases comuns (`1` padrão QoL = aperta Ação `B`/`X`
+    no ar com `50+` anéis, tocando `SPRSONIC` e consumindo `1` anel/s; `2` = sempre ativo; `0` = desligado);
+  - `lang=pt|en|es|jp`: idioma dos diálogos, cutscenes, dicas da Tikal, chefes e avisos de
+    sistema (`pt` padrão QoL = Português Brasileiro via `ptbr.ztx`; `en` = Inglês via `en.ztx`;
+    `es` = Espanhol via `es.ztx` com `¡`/`¿` invertidos e `ñ`/`ü`; `jp` = Japonês original,
+    trocando o arquivo `.ztx` em RAM na hora sem resetar a partida);
   - `vmu=0|1|2|3`: Picture-in-Picture da tela LCD `48×32` da VMU do Dreamcast no canto
     inferior direito (`0` = desligado por padrão, `1` = LCD clássico 2×, `2` = backlit verde 2×,
     `3` = LCD grande 3×);
@@ -101,11 +116,13 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
 ## Layout
 
 - `app.c`, `z*.c`: applet BREW, sink GLES 1.0 (`zstrip.c`, `zlive.c`,
-  `ztexture.c`), áudio (`zaudio.c`, `zmix.c`), GDFS/overlays (`zgdfs.c`),
-  Shinobi/VMU (`zshinobi.c`), entrada (`zhid.c`, `zboom.c`), arena (`zrebase.*`).
+  `ztexture.c`, com VBO estático `GL_ARB_vertex_buffer_object` e decode PVR 16 bpp
+  direto por aritmética tesseral Morton), áudio (`zaudio.c`, `zmix.c`, `ZSF2`),
+  containers VFS `ZPAK` v1 (`zfile.c`), localização PT-BR (`zloc.c`), GDFS/overlays
+  (`zgdfs.c`), Shinobi/VMU (`zshinobi.c`), entrada (`zhid.c`, `zboom.c`), arena (`zrebase.*`).
 - `ninja/`, `assets/`, `platform/`: shims Ninja, decoders PRS/PVM/PVR, EGL/libc.
-- `tools/`: `build.sh`, `gen_ovl.py`, `gen_dups.py`, `gen_patch.py`,
-  `gen_rebase.py`, `gen_traps.py`, `vmu_build.py`, `pvmdump.py` e gates.
+- `tools/`: `build.sh`, `gen_ovl.py`, `gen_dups.py`, `gen_patch.py`, `gen_ptbr.py`,
+  `pack_enand.py`, `gen_rebase.py`, `gen_traps.py`, `vmu_build.py`, `pvmdump.py` e gates.
 - `game.mk`: compilação e linkagem do jogo completo e overlays `.ovl`.
 
 Nenhum asset, ROM ou `1ST_READ.BIN` faz parte deste repositório.
