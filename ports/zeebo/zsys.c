@@ -72,12 +72,49 @@ Uint32 syTmrMicroToCount(Uint32 micro)
 /* --- pad --- */
 
 static PDS_PERIPHERAL pad;
+static PDS_PERIPHERAL pad2;
 static Uint32 held;
 /* toque: aperto e solta no mesmo intervalo de leitura ainda contam um quadro */
 static Uint32 latched;
 
 int zhid_ativo(void);
 int zhid_boomerang(void);
+
+static Uint32 map_hid_buttons(unsigned int b, int is_boom)
+{
+    Uint32 out = 0;
+
+    if (b & (1u << ZHID_UP))    out |= PDD_DGT_KU;
+    if (b & (1u << ZHID_DOWN))  out |= PDD_DGT_KD;
+    if (b & (1u << ZHID_LEFT))  out |= PDD_DGT_KL;
+    if (b & (1u << ZHID_RIGHT)) out |= PDD_DGT_KR;
+    if (b & ((1u << ZHID_START) | (1u << ZHID_BACK))) out |= PDD_DGT_ST;
+    if (is_boom) {
+        if (b & (1u << ZHID_B1)) out |= PDD_DGT_TA;
+        if (b & (1u << ZHID_B2)) out |= PDD_DGT_TB;
+        if (b & (1u << ZHID_B3)) out |= PDD_DGT_TX;
+        if (b & (1u << ZHID_B4)) out |= PDD_DGT_TY;
+    } else {
+        if (b & (1u << ZHID_B1)) out |= PDD_DGT_TA;
+        if (b & (1u << ZHID_B4)) out |= PDD_DGT_TB;
+        if (b & (1u << ZHID_B3)) out |= PDD_DGT_TY;
+        if (b & (1u << ZHID_B2)) out |= PDD_DGT_TX;
+    }
+    if (b & (1u << ZHID_ZL))    out |= PDD_DGT_TL;
+    if (b & (1u << ZHID_ZR))    out |= PDD_DGT_TR;
+    return out;
+}
+
+void zsys_right_stick(int *rx, int *ry)
+{
+    if (zmenu_is_open()) {
+        *rx = 0;
+        *ry = 0;
+        return;
+    }
+    *rx = (int)pad.x2;
+    *ry = (int)pad.y2;
+}
 
 static Uint32 key_bit(uint16 key)
 {
@@ -134,6 +171,8 @@ void pdInitPeripheral(Sint32 logic, void *recvbuf, void *sendbuf)
     pad.support = PDD_DEV_CONTROLLER;
     pad.old = 0;
     pad.on = pad.off = pad.press = pad.release = 0;
+    MEMSET(&pad2, 0, sizeof(pad2));
+    pad2.off = ~0u;
 }
 
 /* Menu de debug escondido: L + R + Cima segurados por 3 s reiniciam o jogo (o reset do
@@ -237,36 +276,43 @@ void pdExecPeripheralServer(void)
     {
         unsigned int b = zhid_poll(&lx, &ly, &rx, &ry);
 
-        /* IHID soma ao que o EVT_KEY ja deu */
-        if (b & (1u << ZHID_UP))    now |= PDD_DGT_KU;
-        if (b & (1u << ZHID_DOWN))  now |= PDD_DGT_KD;
-        if (b & (1u << ZHID_LEFT))  now |= PDD_DGT_KL;
-        if (b & (1u << ZHID_RIGHT)) now |= PDD_DGT_KR;
-        /* o HOME do Z-Pad chega como Back e Start juntos: os dois valem o Start do Dreamcast */
-        if (b & ((1u << ZHID_START) | (1u << ZHID_BACK))) now |= PDD_DGT_ST;
-        /* os quatro botoes do Z-Pad contra o losango do Dreamcast, de baixo no
-         * sentido anti-horario: 1 = A (baixo), 4 = B (direita), 3 = Y (cima),
-         * 2 = X (esquerda) */
-        if (zhid_boomerang()) {
-            /* o Boomerang (zboom.c) entrega 1/2 = A/B e HOME+1/2 = X/Y como bits B1..B4 */
-            if (b & (1u << ZHID_B1))    now |= PDD_DGT_TA;
-            if (b & (1u << ZHID_B2))    now |= PDD_DGT_TB;
-            if (b & (1u << ZHID_B3))    now |= PDD_DGT_TX;
-            if (b & (1u << ZHID_B4))    now |= PDD_DGT_TY;
-        } else {
-            if (b & (1u << ZHID_B1))    now |= PDD_DGT_TA;
-            if (b & (1u << ZHID_B4))    now |= PDD_DGT_TB;
-            if (b & (1u << ZHID_B3))    now |= PDD_DGT_TY;
-            if (b & (1u << ZHID_B2))    now |= PDD_DGT_TX;
-        }
-        if (b & (1u << ZHID_ZL))    now |= PDD_DGT_TL;
-        if (b & (1u << ZHID_ZR))    now |= PDD_DGT_TR;
+        now |= map_hid_buttons(b, zhid_boomerang());
         pad.x1 = (Sint16)lx;
         pad.y1 = (Sint16)ly;
         pad.x2 = (Sint16)rx;
         pad.y2 = (Sint16)ry;
         pad.l = (b & (1u << ZHID_ZL)) ? 255 : 0;
         pad.r = (b & (1u << ZHID_ZR)) ? 255 : 0;
+    }
+    /* Porta B0 (Co-op 2 Jogadores com Tails): sondagem automatica do 2o controle USB/HID */
+    {
+        int lx2 = 0, ly2 = 0, rx2 = 0, ry2 = 0;
+        unsigned int b2 = zhid_poll_port(1, &lx2, &ly2, &rx2, &ry2);
+
+        if (zhid_ativo_port(1)) {
+            Uint32 now2 = zmenu_is_open() ? 0u : map_hid_buttons(b2, zhid_boomerang_port(1));
+
+            pad2.id = PDD_DEV_CONTROLLER;
+            pad2.support = PDD_DEV_CONTROLLER;
+            pad2.x1 = zmenu_is_open() ? 0 : (Sint16)lx2;
+            pad2.y1 = zmenu_is_open() ? 0 : (Sint16)ly2;
+            pad2.x2 = zmenu_is_open() ? 0 : (Sint16)rx2;
+            pad2.y2 = zmenu_is_open() ? 0 : (Sint16)ry2;
+            pad2.l = (!zmenu_is_open() && (b2 & (1u << ZHID_ZL))) ? 255 : 0;
+            pad2.r = (!zmenu_is_open() && (b2 & (1u << ZHID_ZR))) ? 255 : 0;
+            pad2.press = now2 & ~pad2.old;
+            pad2.release = pad2.old & ~now2;
+            pad2.on = now2;
+            pad2.off = ~now2;
+            pad2.old = now2;
+        } else {
+            pad2.id = 0;
+            pad2.support = 0;
+            pad2.press = pad2.release = pad2.on = pad2.old = 0;
+            pad2.off = ~0u;
+            pad2.x1 = pad2.y1 = pad2.x2 = pad2.y2 = 0;
+            pad2.l = pad2.r = 0;
+        }
     }
     zdebug_menu_watch(now);
     zport_menu_watch(now);
@@ -314,7 +360,7 @@ const PDS_PERIPHERAL *pdGetPeripheral(Uint32 port)
     if (port == PDD_PORT_A0) {
         return &pad;
     }
-    if (port == PDD_PORT_B0) return &empty[0];
+    if (port == PDD_PORT_B0) return zhid_ativo_port(1) ? &pad2 : &empty[0];
     if (port == PDD_PORT_C0) return &empty[1];
     if (port == PDD_PORT_D0) return &empty[2];
     return 0;

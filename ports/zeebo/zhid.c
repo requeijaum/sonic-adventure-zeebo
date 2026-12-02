@@ -1,8 +1,8 @@
-/* controle do Zeebo pelo IHID: os 16 botoes e os 2 analogicos.
+/* controle do Zeebo pelo IHID: os 16 botoes, os 2 analogicos e suporte Co-op 2P (Tails).
  * EVT_KEY so entrega a cruz, o 1 e poucos botoes; o SA1 anda pelo analogico
  * e usa os gatilhos para a camera. Sem IHID (ou sem controle ligado) tudo
- * volta ao que o EVT_KEY ja da. Fonte: SDK do BREW 4 (AEEIHID.h,
- * AEEIHIDDevice.h, AEEHIDDevice_Joystick.h). */
+ * volta ao que o EVT_KEY ja da. Com 2 controles conectados (h[0] e h[1]),
+ * a porta B0 do Shinobi acorda automaticamente para o Jogador 2 controlar o Tails. */
 #include <AEEStdLib.h>
 #include <AEEShell.h>
 #include <AEEClassIDs.h>
@@ -16,16 +16,24 @@
 void zlog(const char *what, const char *name, int value);
 
 #define NAXES 4 /* LX, LY, RX, RY */
+#define ZHID_SLOTS 2
+
+struct zhid_slot {
+    IHIDDevice *dev;
+    int handle;
+    int is_boom;
+    zboom_t boom;
+    unsigned int btn_state;
+    int axis_field[NAXES];
+    int axis_min[6];
+    int axis_max[6];
+    int failures;
+};
 
 static IHID *hid;
-static IHIDDevice *dev;
-static int is_boom;            /* o controle e um Boomerang (zboom.c) */
-static zboom_t boom;
-static int retry;              /* leituras ate tentar abrir o controle de novo */
-static unsigned int btn_state; /* bit por botao, na ordem de ZHID_* */
-/* valor de cada eixo (nX,nY,nZ,nRx,nRy,nRz) e o campo que cada um ocupa */
-static int axis_field[NAXES] = {-1, -1, -1, -1};
-static int axis_min[6], axis_max[6];
+static struct zhid_slot slots[ZHID_SLOTS];
+static int retry_p1;
+static int retry_p2 = 120;
 
 static int field_of(const AEEHIDPositionInfo *p, int i)
 {
@@ -50,9 +58,7 @@ static int bit_of(int uid)
     case AEEUID_HIDJoystick_Back:                 return ZHID_BACK;
     /* o Z-Pad numera ao contrario do cabecalho do BREW: o botao 1 impresso (o de baixo) chega
      * com o UID que o AEEHIDDevice_Joystick.h chama de Button_2, e o 2 com o de Button_1
-     * (medido no aparelho pelo zeebx-emu, src/input/mod.rs). Sem a troca o 1 virava "2" (X, a
-     * acao: o Spin Dash) e, junto da tecla CONFIRM do mesmo botao (A, o pulo), o pulo e o
-     * Spin Dash saiam juntos */
+     * (medido no aparelho pelo zeebx-emu, src/input/mod.rs). */
     case AEEUID_HIDJoystick_Button_1:             return ZHID_B2;
     case AEEUID_HIDJoystick_Button_2:             return ZHID_B1;
     case AEEUID_HIDJoystick_Button_3:             return ZHID_B3;
@@ -65,114 +71,174 @@ static int bit_of(int uid)
     }
 }
 
-/* abre o primeiro controle ligado; 0 se ainda nao ha nenhum */
-static int open_device(void)
+static void init_slot_axes(struct zhid_slot *s)
 {
-    int n = 0;
-    int h[4];
     AEEHIDPositionInfo ax, lo, hi;
     AEEHIDDeviceInfo info;
-    int want[NAXES] = {AEEUID_HIDJoystick_LeftThumb_X,
-                       AEEUID_HIDJoystick_LeftThumb_Y,
-                       AEEUID_HIDJoystick_RightThumb_X,
-                       AEEUID_HIDJoystick_RightThumb_Y};
+    static const int want[NAXES] = {
+        AEEUID_HIDJoystick_LeftThumb_X,
+        AEEUID_HIDJoystick_LeftThumb_Y,
+        AEEUID_HIDJoystick_RightThumb_X,
+        AEEUID_HIDJoystick_RightThumb_Y
+    };
     int i, f;
 
-    if (IHID_GetConnectedDevices(hid, AEEUID_HID_Joystick_Device, h, 4, &n)
-            != SUCCESS || n < 1) {
-        return 0;
-    }
-    if (IHID_CreateDevice(hid, h[0], &dev) != SUCCESS) {
-        dev = 0;
-        zlog("hid", "CreateDevice falhou", 0);
-        return 0;
+    for (i = 0; i < NAXES; i++) {
+        s->axis_field[i] = -1;
     }
     MEMSET(&info, 0, sizeof(info));
-    is_boom = IHIDDevice_GetDeviceInfo(dev, &info) == SUCCESS
-              && info.wVendorID == ZBOOM_VENDOR
-              && info.wProductID == ZBOOM_PRODUCT;
-    zboom_reset(&boom);
+    s->is_boom = IHIDDevice_GetDeviceInfo(s->dev, &info) == SUCCESS &&
+                 info.wVendorID == ZBOOM_VENDOR &&
+                 info.wProductID == ZBOOM_PRODUCT;
+    zboom_reset(&s->boom);
+    s->btn_state = 0;
+    s->failures = 0;
+
     MEMSET(&ax, 0, sizeof(ax));
     MEMSET(&lo, 0, sizeof(lo));
     MEMSET(&hi, 0, sizeof(hi));
-    IHIDDevice_GetAxesInfo(dev, &ax);
-    IHIDDevice_GetMinPositionInfo(dev, &lo);
-    IHIDDevice_GetMaxPositionInfo(dev, &hi);
+    IHIDDevice_GetAxesInfo(s->dev, &ax);
+    IHIDDevice_GetMinPositionInfo(s->dev, &lo);
+    IHIDDevice_GetMaxPositionInfo(s->dev, &hi);
     for (f = 0; f < 6; f++) {
-        axis_min[f] = field_of(&lo, f);
-        axis_max[f] = field_of(&hi, f);
+        s->axis_min[f] = field_of(&lo, f);
+        s->axis_max[f] = field_of(&hi, f);
         for (i = 0; i < NAXES; i++) {
             if (field_of(&ax, f) == want[i]) {
-                axis_field[i] = f;
+                s->axis_field[i] = f;
             }
         }
     }
-    zlog("hid", is_boom ? "Boomerang aberto" : "controle aberto", h[0]);
-    return 1;
+}
+
+static int open_devices(void)
+{
+    int n = 0;
+    int h[4];
+    int k, opened = 0;
+
+    if (!hid || IHID_GetConnectedDevices(hid, AEEUID_HID_Joystick_Device, h, 4, &n) != SUCCESS || n < 1) {
+        return 0;
+    }
+    for (k = 0; k < n && k < 4; k++) {
+        int target = -1;
+
+        if (slots[0].dev && slots[0].handle == h[k]) {
+            continue;
+        }
+        if (slots[1].dev && slots[1].handle == h[k]) {
+            continue;
+        }
+        if (!slots[0].dev) {
+            target = 0;
+        } else if (!slots[1].dev) {
+            target = 1;
+        } else {
+            break;
+        }
+        if (IHID_CreateDevice(hid, h[k], &slots[target].dev) == SUCCESS && slots[target].dev != 0) {
+            slots[target].handle = h[k];
+            init_slot_axes(&slots[target]);
+            if (target == 0) {
+                zlog("hid", slots[0].is_boom ? "Boomerang P1 aberto" : "controle P1 aberto", h[k]);
+            } else {
+                zlog("hid", slots[1].is_boom ? "Boomerang P2 aberto (Tails)" : "controle P2 aberto (Tails)", h[k]);
+            }
+            opened++;
+        } else {
+            slots[target].dev = 0;
+        }
+    }
+    return opened > 0 || slots[0].dev != 0;
 }
 
 void zhid_open(IShell *shell)
 {
+    int s, i;
+
     if (hid || !shell) {
         return;
+    }
+    for (s = 0; s < ZHID_SLOTS; s++) {
+        for (i = 0; i < NAXES; i++) {
+            slots[s].axis_field[i] = -1;
+        }
     }
     if (ISHELL_CreateInstance(shell, AEECLSID_HID, (void **)&hid) != SUCCESS) {
         hid = 0;
         zlog("hid", "sem IHID", 0);
         return;
     }
-    if (!open_device()) {
-        zlog("hid", "sem controle", 0); /* zhid_poll tenta de novo */
+    if (!open_devices()) {
+        zlog("hid", "sem controle", 0);
     }
 }
 
-/* ha um controle IHID (com Start e Back proprios)? */
-int zhid_ativo(void)
+int zhid_ativo_port(int idx)
 {
-    return dev != 0;
+    return (idx >= 0 && idx < ZHID_SLOTS && slots[idx].dev != 0) ? 1 : 0;
 }
 
-/* o controle aberto e um Boomerang? zboom.c ja entrega os botoes no sentido do Dreamcast
- * (1 = A, 2 = B, HOME+1/2 = X/Y): nao passam pelo pareamento do Z-Pad em zsys.c */
+int zhid_ativo(void)
+{
+    return zhid_ativo_port(0);
+}
+
+int zhid_boomerang_port(int idx)
+{
+    return (idx >= 0 && idx < ZHID_SLOTS && slots[idx].dev != 0 && slots[idx].is_boom) ? 1 : 0;
+}
+
 int zhid_boomerang(void)
 {
-    return dev != 0 && is_boom;
+    return zhid_boomerang_port(0);
+}
+
+static void release_slot(struct zhid_slot *s)
+{
+    if (s->dev) {
+        IHIDDevice_Release(s->dev);
+        s->dev = 0;
+    }
+    s->handle = 0;
+    s->btn_state = 0;
+    s->is_boom = 0;
+    s->failures = 0;
 }
 
 void zhid_close(void)
 {
-    if (dev) {
-        IHIDDevice_Release(dev);
-        dev = 0;
+    int s;
+
+    for (s = 0; s < ZHID_SLOTS; s++) {
+        release_slot(&slots[s]);
     }
     if (hid) {
         IHID_Release(hid);
         hid = 0;
     }
-    btn_state = 0;
-    is_boom = 0;
-    retry = 0;
+    retry_p1 = 0;
+    retry_p2 = 120;
 }
 
-/* contadores da entrada: o relatorio da janela so imprime o que mudou */
+/* contadores da entrada (P1): o relatorio da janela so imprime o que mudou */
 static int in_polls, in_polls_axis, in_btn_changes;
 static int in_last_lx, in_last_ly, in_last_rx, in_last_ry, in_axis_seen;
 static unsigned in_last_btn;
 
-static int norm(int axis, const AEEHIDPositionInfo *p)
+static int norm_slot(const struct zhid_slot *s, int axis, const AEEHIDPositionInfo *p)
 {
-    int f = axis_field[axis];
+    int f = s->axis_field[axis];
     int span, v;
 
     if (f < 0) {
         return 0;
     }
-    span = axis_max[f] - axis_min[f];
+    span = s->axis_max[f] - s->axis_min[f];
     if (span <= 0) {
         return 0;
     }
-    /* 0..span -> -128..127, como o analogico do Dreamcast */
-    v = (int)(((long long)(field_of(p, f) - axis_min[f]) * 255) / span) - 128;
+    v = (int)(((long long)(field_of(p, f) - s->axis_min[f]) * 255) / span) - 128;
     if (v > -16 && v < 16) {
         v = 0;
     }
@@ -185,93 +251,99 @@ static int norm(int axis, const AEEHIDPositionInfo *p)
     return v;
 }
 
-#define ZHID_EVENTS 64 /* eventos de botao lidos por leitura */
-#define ZHID_FALHAS 120 /* leituras de posicao sem resposta ate dar o controle por perdido */
+#define ZHID_EVENTS 64
+#define ZHID_FALHAS 120
 
-unsigned int zhid_poll(int *lx, int *ly, int *rx, int *ry)
+unsigned int zhid_poll_port(int idx, int *lx, int *ly, int *rx, int *ry)
 {
+    struct zhid_slot *s;
     AEEHIDButtonInfo b;
     AEEHIDPositionInfo p;
     uint32 ts = 0;
     boolean lost = FALSE;
     int events;
-    static int failures;
 
     *lx = *ly = *rx = *ry = 0;
-    if (!dev) {
-        /* o Z-Pad e o Boomerang sao sem fio: podem ligar depois do jogo */
-        if (hid && --retry <= 0) {
-            retry = 60;
-            open_device();
-        }
+    if (idx < 0 || idx >= ZHID_SLOTS) {
         return 0;
     }
-    if (is_boom) {
+    s = &slots[idx];
+    if (!s->dev) {
+        if (hid) {
+            if (idx == 0 && --retry_p1 <= 0) {
+                retry_p1 = 60;
+                open_devices();
+            } else if (idx == 1 && --retry_p2 <= 0) {
+                retry_p2 = 120;
+                open_devices();
+            }
+        }
+        if (!s->dev) {
+            return 0;
+        }
+    }
+    if (s->is_boom) {
         MEMSET(&p, 0, sizeof(p));
-        if (IHIDDevice_GetPositionState(dev, &p) != SUCCESS) {
-            if (++failures >= ZHID_FALHAS) {
-                zlog("hid", "controle sumiu", failures);
-                IHIDDevice_Release(dev);
-                dev = 0;
-                btn_state = 0;
-                is_boom = 0;
-                failures = 0;
-                retry = 1;
+        if (IHIDDevice_GetPositionState(s->dev, &p) != SUCCESS) {
+            if (++s->failures >= ZHID_FALHAS) {
+                zlog("hid", "controle sumiu", idx + 1);
+                release_slot(s);
+                if (idx == 0) retry_p1 = 1;
+                else retry_p2 = 30;
             }
             return 0;
         }
-        failures = 0;
-        return zboom_update(&boom, (const unsigned int *)(void *)&p, lx, ly);
+        s->failures = 0;
+        return zboom_update(&s->boom, (const unsigned int *)(void *)&p, lx, ly);
     }
-    /* no maximo ZHID_EVENTS por leitura: um aparelho que despeje eventos sem parar nao pode
-     * prender o jogo neste laço */
     for (events = 0; events < ZHID_EVENTS &&
-         IHIDDevice_GetNextButtonEvent(dev, &b, &ts, &lost) == SUCCESS; events++) {
+         IHIDDevice_GetNextButtonEvent(s->dev, &b, &ts, &lost) == SUCCESS; events++) {
         int bit = bit_of(b.nButtonUID);
 
         if (bit >= 0) {
             if (b.nState) {
-                btn_state |= 1u << bit;
+                s->btn_state |= 1u << bit;
             } else {
-                btn_state &= ~(1u << bit);
+                s->btn_state &= ~(1u << bit);
             }
         }
     }
     MEMSET(&p, 0, sizeof(p));
-    if (IHIDDevice_GetPositionState(dev, &p) != SUCCESS) {
-        /* o controle sem fio sumiu (pilha, fora de alcance): depois de ZHID_FALHAS leituras
-         * seguidas sem resposta solta tudo, para nao deixar botao preso, e volta a procurar */
-        if (++failures >= ZHID_FALHAS) {
-            zlog("hid", "controle sumiu", failures);
-            IHIDDevice_Release(dev);
-            dev = 0;
-            btn_state = 0;
-            is_boom = 0;
-            failures = 0;
-            retry = 1;
+    if (IHIDDevice_GetPositionState(s->dev, &p) != SUCCESS) {
+        if (++s->failures >= ZHID_FALHAS) {
+            zlog("hid", "controle sumiu", idx + 1);
+            release_slot(s);
+            if (idx == 0) retry_p1 = 1;
+            else retry_p2 = 30;
             return 0;
         }
     } else {
-        failures = 0;
-        *lx = norm(0, &p);
-        *ly = norm(1, &p);
-        *rx = norm(2, &p);
-        *ry = norm(3, &p);
-        in_polls++;
-        if ((*lx | *ly | *rx | *ry) != 0) {
-            in_polls_axis++;
-            in_last_lx = *lx; in_last_ly = *ly; in_last_rx = *rx; in_last_ry = *ry;
+        s->failures = 0;
+        *lx = norm_slot(s, 0, &p);
+        *ly = norm_slot(s, 1, &p);
+        *rx = norm_slot(s, 2, &p);
+        *ry = norm_slot(s, 3, &p);
+        if (idx == 0) {
+            in_polls++;
+            if ((*lx | *ly | *rx | *ry) != 0) {
+                in_polls_axis++;
+                in_last_lx = *lx; in_last_ly = *ly; in_last_rx = *rx; in_last_ry = *ry;
+            }
         }
     }
-    if (btn_state != in_last_btn) {
+    if (idx == 0 && s->btn_state != in_last_btn) {
         in_btn_changes++;
-        in_last_btn = btn_state;
+        in_last_btn = s->btn_state;
     }
-    return btn_state;
+    return s->btn_state;
+}
+
+unsigned int zhid_poll(int *lx, int *ly, int *rx, int *ry)
+{
+    return zhid_poll_port(0, lx, ly, rx, ry);
 }
 
 extern void zlogd(const char *what, const char *name, int value);
-/* a conversao do jogo: pad_sticks (ang, stroke em bits de float) so existe com o jogo linkado */
 extern struct { int ang; unsigned stroke; } pad_sticks[] __attribute__((weak));
 
 void zhid_report(void)
@@ -287,7 +359,6 @@ void zhid_report(void)
         float f;
     } s;
 
-    /* leituras e leituras com eixo crescem a cada quadro: so a cada 8 janelas (16 s) */
     if ((windows++ & 7) == 0) {
         zlogd("tin", "leituras do controle (total)", in_polls);
         zlogd("tin", "leituras com eixo (total)", in_polls_axis);
