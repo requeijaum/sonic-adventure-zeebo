@@ -260,7 +260,7 @@ int zstrip_fps60_mode(void)
 }
 
 static int gfx_super = 1; /* 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo, 0 = off */
-static int gfx_lang = 1;  /* 1 = Portugues BR (padrao QoL), 0 = Japones original */
+static int gfx_lang = 1;  /* 0 = Japones, 1 = PT-BR (padrao QoL), 2 = Ingles (EN), 3 = Espanhol (ES) */
 
 int zstrip_dlc_mode(void)
 {
@@ -533,11 +533,17 @@ void zstrip_gfx_init(void)
             }
         } else if (cfg_match_ci(&buf[i], "lang=")) {
             i += 5;
-            if (cfg_match_ci(&buf[i], "jp") || buf[i] == '0') {
+            if (cfg_match_ci(&buf[i], "jp") || cfg_match_ci(&buf[i], "ja") || buf[i] == '0') {
                 gfx_lang = 0;
                 valid_keys++;
             } else if (cfg_match_ci(&buf[i], "pt") || buf[i] == '1') {
                 gfx_lang = 1;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "en") || buf[i] == '2') {
+                gfx_lang = 2;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "es") || buf[i] == '3') {
+                gfx_lang = 3;
                 valid_keys++;
             }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
@@ -708,7 +714,7 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_fps60 = cfg->fps60 ? 1 : 0;
     gfx_dlc = (cfg->dlc >= 0 && cfg->dlc <= 8) ? cfg->dlc : 0;
     gfx_super = (cfg->supersonic >= 0 && cfg->supersonic <= 2) ? cfg->supersonic : 1;
-    gfx_lang = cfg->lang ? 1 : 0;
+    gfx_lang = (cfg->lang >= 0 && cfg->lang <= 3) ? cfg->lang : 1;
     sync_port_wide_toggle();
     gfx_vmu_mode = (cfg->vmu >= 0 && cfg->vmu <= 3) ? cfg->vmu : 0;
     gfx_freecam = (cfg->freecam >= 0 && cfg->freecam <= 2) ? cfg->freecam : 1;

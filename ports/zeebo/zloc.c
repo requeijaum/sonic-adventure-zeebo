@@ -1,4 +1,4 @@
-/* zloc.c — Localizacao PT-BR enxuta (ptbr.ztx) e composicao de acentos UTF-8 24x24.
+/* zloc.c — Localizacao multi-idioma enxuta (ptbr.ztx, en.ztx, es.ztx) e UTF-8 24x24.
  *
  * Formato binario 'ZLOC' (0x434f4c5a LE):
  *   uint32 magic = 0x434f4c5a
@@ -8,8 +8,8 @@
  *     uint32 off_and_len  (bits 0..21 = offset no arquivo, bits 22..31 = tamanho <= 1023)
  *   pool UTF-8 contiguo terminado por '\0' para cada entrada.
  *
- * Carrega ptbr.ztx (~12-25 KB inteiro) numa unica leitura na primeira consulta:
- * zero I/O durante o jogo e ponteiros diretos para o pool UTF-8 quando sem prefixo. */
+ * Carrega o .ztx do idioma ativo (1=PT-BR, 2=EN, 3=ES) numa unica leitura em RAM
+ * e troca em tempo real se o usuario mudar o idioma no menu ao vivo L+R+Baixo. */
 
 #include "AEEStdLib.h"
 #include "zstrip.h"
@@ -17,7 +17,7 @@
 static unsigned char *zloc_blob;
 static int zloc_blob_sz;
 static int zloc_cnt;
-static int zloc_probed;
+static int zloc_loaded_lang = -1;
 static char zloc_ring[4][512];
 static unsigned zloc_ring_idx;
 static unsigned char zloc_glyph_buf[72];
@@ -45,16 +45,38 @@ static void fnv1a_64(const char *s, uint32 *out_lo, uint32 *out_hi)
     *out_hi = hi;
 }
 
-static void zloc_init_once(void)
+static const char *zloc_file_for_lang(int lang)
 {
+    if (lang == 2) {
+        return "en.ztx";
+    }
+    if (lang == 3) {
+        return "es.ztx";
+    }
+    return "ptbr.ztx";
+}
+
+static void zloc_ensure_lang(int lang)
+{
+    const char *fname;
     int sz;
     unsigned char *buf;
 
-    if (zloc_probed) {
+    if (zloc_loaded_lang == lang) {
         return;
     }
-    zloc_probed = 1;
-    sz = zfile_size("ptbr.ztx");
+    if (zloc_blob != 0) {
+        FREE(zloc_blob);
+        zloc_blob = 0;
+    }
+    zloc_blob_sz = 0;
+    zloc_cnt = 0;
+    zloc_loaded_lang = lang;
+    if (lang <= 0 || lang > 3) {
+        return;
+    }
+    fname = zloc_file_for_lang(lang);
+    sz = zfile_size(fname);
     if (sz < 20 || sz > 262144) {
         return;
     }
@@ -62,7 +84,7 @@ static void zloc_init_once(void)
     if (buf == 0) {
         return;
     }
-    if (zfile_read("ptbr.ztx", buf, sz) != sz || rd_u32(buf) != 0x434f4c5au) {
+    if (zfile_read(fname, buf, sz) != sz || rd_u32(buf) != 0x434f4c5au) {
         FREE(buf);
         return;
     }
@@ -86,11 +108,12 @@ const char *zloc_translate(const char *text)
     const char *body;
     uint32 h_lo, h_hi;
     int lo, hi;
+    int lang = zstrip_lang_mode();
 
-    if (text == 0 || text[0] == 0 || zstrip_lang_mode() == 0) {
+    if (text == 0 || text[0] == 0 || lang <= 0) {
         return text;
     }
-    zloc_init_once();
+    zloc_ensure_lang(lang);
     if (zloc_cnt <= 0 || zloc_blob == 0) {
         return text;
     }
@@ -148,7 +171,7 @@ const char *zloc_translate(const char *text)
 }
 
 /* Mapeia UTF-8 2 bytes (U+00A0..U+00FF -> code 0xC280..0xC3BF) para letra ASCII base + diacritico:
- * acc: 0=nenhum, 1=agudo, 2=grave, 3=circunflexo, 4=til, 5=trema, 6=cedilha */
+ * acc: 0=nenhum, 1=agudo, 2=grave, 3=circunflexo, 4=til, 5=trema, 6=cedilha, 7=invertido (¡ / ¿) */
 static int utf8_latin1_map(int code, char *out_base, int *out_acc)
 {
     int u;
@@ -162,8 +185,11 @@ static int utf8_latin1_map(int code, char *out_base, int *out_acc)
     }
     *out_acc = 0;
     switch (u) {
-    case 0xa1: *out_base = '!'; return 1;
-    case 0xbf: *out_base = '?'; return 1;
+    case 0xa0: *out_base = ' '; return 1;
+    case 0xa1: *out_base = '!'; *out_acc = 7; return 1;
+    case 0xab: *out_base = '"'; return 1;
+    case 0xbb: *out_base = '"'; return 1;
+    case 0xbf: *out_base = '?'; *out_acc = 7; return 1;
     case 0xc0: *out_base = 'A'; *out_acc = 2; return 1;
     case 0xc1: *out_base = 'A'; *out_acc = 1; return 1;
     case 0xc2: *out_base = 'A'; *out_acc = 3; return 1;
@@ -173,14 +199,17 @@ static int utf8_latin1_map(int code, char *out_base, int *out_acc)
     case 0xc8: *out_base = 'E'; *out_acc = 2; return 1;
     case 0xc9: *out_base = 'E'; *out_acc = 1; return 1;
     case 0xca: *out_base = 'E'; *out_acc = 3; return 1;
+    case 0xcb: *out_base = 'E'; *out_acc = 5; return 1;
     case 0xcc: *out_base = 'I'; *out_acc = 2; return 1;
     case 0xcd: *out_base = 'I'; *out_acc = 1; return 1;
     case 0xce: *out_base = 'I'; *out_acc = 3; return 1;
+    case 0xcf: *out_base = 'I'; *out_acc = 5; return 1;
     case 0xd1: *out_base = 'N'; *out_acc = 4; return 1;
     case 0xd2: *out_base = 'O'; *out_acc = 2; return 1;
     case 0xd3: *out_base = 'O'; *out_acc = 1; return 1;
     case 0xd4: *out_base = 'O'; *out_acc = 3; return 1;
     case 0xd5: *out_base = 'O'; *out_acc = 4; return 1;
+    case 0xd6: *out_base = 'O'; *out_acc = 5; return 1;
     case 0xd9: *out_base = 'U'; *out_acc = 2; return 1;
     case 0xda: *out_base = 'U'; *out_acc = 1; return 1;
     case 0xdb: *out_base = 'U'; *out_acc = 3; return 1;
@@ -194,14 +223,17 @@ static int utf8_latin1_map(int code, char *out_base, int *out_acc)
     case 0xe8: *out_base = 'e'; *out_acc = 2; return 1;
     case 0xe9: *out_base = 'e'; *out_acc = 1; return 1;
     case 0xea: *out_base = 'e'; *out_acc = 3; return 1;
+    case 0xeb: *out_base = 'e'; *out_acc = 5; return 1;
     case 0xec: *out_base = 'i'; *out_acc = 2; return 1;
     case 0xed: *out_base = 'i'; *out_acc = 1; return 1;
     case 0xee: *out_base = 'i'; *out_acc = 3; return 1;
+    case 0xef: *out_base = 'i'; *out_acc = 5; return 1;
     case 0xf1: *out_base = 'n'; *out_acc = 4; return 1;
     case 0xf2: *out_base = 'o'; *out_acc = 2; return 1;
     case 0xf3: *out_base = 'o'; *out_acc = 1; return 1;
     case 0xf4: *out_base = 'o'; *out_acc = 3; return 1;
     case 0xf5: *out_base = 'o'; *out_acc = 4; return 1;
+    case 0xf6: *out_base = 'o'; *out_acc = 5; return 1;
     case 0xf9: *out_base = 'u'; *out_acc = 2; return 1;
     case 0xfa: *out_base = 'u'; *out_acc = 1; return 1;
     case 0xfb: *out_base = 'u'; *out_acc = 3; return 1;
@@ -215,6 +247,14 @@ static void set_dot(unsigned char *g, int x, int y)
     if (x >= 0 && x < 24 && y >= 0 && y < 24) {
         g[y * 3 + (x >> 3)] |= (unsigned char)(1u << (x & 7));
     }
+}
+
+static int get_dot(const unsigned char *g, int x, int y)
+{
+    if (x < 0 || x >= 24 || y < 0 || y >= 24) {
+        return 0;
+    }
+    return (g[y * 3 + (x >> 3)] >> (x & 7)) & 1;
 }
 
 int zloc_utf8_width(int code, const unsigned char *font_widths)
@@ -242,6 +282,22 @@ const unsigned char *zloc_utf8_glyph(int code, const unsigned char *font_ascii_b
     w = (int)font_widths[(int)base - ' '];
     cx = w / 2;
     if (cx < 3) cx = 3;
+
+    /* Pontuacao invertida espanhola (¡ e ¿): rotacao de 180 graus dentro da caixa w x 22 */
+    if (acc == 7) {
+        int x, y;
+        for (i = 0; i < 72; i++) {
+            zloc_glyph_buf[i] = 0;
+        }
+        for (y = 0; y < 22; y++) {
+            for (x = 0; x < w; x++) {
+                if (get_dot(src, x, y)) {
+                    set_dot(zloc_glyph_buf, (w - 1) - x, 22 - y);
+                }
+            }
+        }
+        return zloc_glyph_buf;
+    }
 
     if (base >= 'A' && base <= 'Z' && acc >= 1 && acc <= 5) {
         for (i = 0; i < 9; i++) {

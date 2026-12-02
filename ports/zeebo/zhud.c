@@ -1700,7 +1700,10 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     p = ps(p, e, "\nsupersonic=");
     p = pu(p, e, (unsigned)c->supersonic);
     p = ps(p, e, "\nlang=");
-    p = ps(p, e, c->lang ? "pt\n" : "jp\n");
+    if (c->lang == 0) p = ps(p, e, "jp\n");
+    else if (c->lang == 2) p = ps(p, e, "en\n");
+    else if (c->lang == 3) p = ps(p, e, "es\n");
+    else p = ps(p, e, "pt\n");
     p = ps(p, e, "vmu=");
     p = pu(p, e, (unsigned)c->vmu);
     p = ps(p, e, "\nfreecam=");
@@ -1827,7 +1830,7 @@ static void zmenu_step_row(int row, int delta)
         menu_cfg.supersonic = (menu_cfg.supersonic + delta + 3) % 3;
         break;
     case ZM_ROW_LANG:
-        menu_cfg.lang ^= 1;
+        menu_cfg.lang = (menu_cfg.lang + delta + 4) % 4;
         break;
     case ZM_ROW_VMU:
         menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
@@ -2023,7 +2026,10 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else p = ps(p, end, "< DESATIVADO >");
         break;
     case ZM_ROW_LANG:
-        p = ps(p, end, c->lang ? "< PORTUGUES BR >" : "< JAPONES ORIG. >");
+        if (c->lang == 3) p = ps(p, end, "< ESPANHOL (ES) >");
+        else if (c->lang == 2) p = ps(p, end, "< INGLES (EN) >");
+        else if (c->lang == 1) p = ps(p, end, "< PORTUGUES BR >");
+        else p = ps(p, end, "< JAPONES ORIG. >");
         break;
     case ZM_ROW_VMU:
         if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
