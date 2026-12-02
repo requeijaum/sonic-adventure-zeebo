@@ -145,6 +145,8 @@ static int gfx_loaded_bpp = 32;/* BPP efetivo das texturas atualmente carregadas
 static int gfx_tex_nearest;    /* 1 = GL_NEAREST nas texturas do jogo (pula alpha_bleed) */
 static int gfx_fast_alpha;     /* 1 = promove alfa modulado comum para GL_ALPHA_TEST 1-bit */
 static int gfx_wobble;         /* 0 = off, 1 = GTE suave (Q9), 2 = GTE forte (Q7) */
+static int gfx_weld_off;       /* 0 = solda ativa (padrao), 1 = membros rigidos PS1 */
+static int gfx_anim_mode;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
 static int sub3d_tier;         /* auto: 0=100%, 1=75%, 2=62%, 3=50% */
 static unsigned sub3d_ema_ms = 20u;
 static int sub3d_cooldown;
@@ -211,6 +213,16 @@ int zstrip_tex_bpp_mode(void)
 int zstrip_wobble_mode(void)
 {
     return gfx_wobble;
+}
+
+int zstrip_weld_enabled(void)
+{
+    return !gfx_weld_off;
+}
+
+int zstrip_anim_mode(void)
+{
+    return gfx_anim_mode;
 }
 
 int zstrip_loaded_bpp(void)
@@ -321,6 +333,14 @@ void zstrip_gfx_init(void)
             if (buf[i] >= '0' && buf[i] <= '2') {
                 gfx_wobble = buf[i] - '0';
             }
+        } else if (cfg_match_ci(&buf[i], "weld=")) {
+            i += 5;
+            gfx_weld_off = (buf[i] == '0') ? 1 : 0;
+        } else if (cfg_match_ci(&buf[i], "anim=")) {
+            i += 5;
+            if (buf[i] >= '0' && buf[i] <= '2') {
+                gfx_anim_mode = buf[i] - '0';
+            }
         }
         while (i < n && buf[i] != '\n' && buf[i] != ' ' && buf[i] != '\t' && buf[i] != ';') {
             i++;
@@ -350,6 +370,12 @@ void zstrip_gfx_init(void)
     }
     if (gfx_wobble) {
         zlogd("tgfx", "wobble estilo GTE PS1 ativo", gfx_wobble);
+    }
+    if (gfx_weld_off) {
+        zlogd("tgfx", "weld=0 ativo (membros rigidos estilo PS1, mcache fixo)", 1);
+    }
+    if (gfx_anim_mode) {
+        zlogd("tgfx", "modo de animacao reduzido (1=linear Q16, 2=passos PS1)", gfx_anim_mode);
     }
 }
 
@@ -400,6 +426,8 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->fastalpha = gfx_fast_alpha ? 1 : 0;
     out->dither = sub3d_dither_off ? 0 : 1;
     out->wobble = gfx_wobble;
+    out->weld = gfx_weld_off ? 0 : 1;
+    out->anim = gfx_anim_mode;
     out->prof = zhud_get_prof_cfg();
 }
 
@@ -452,6 +480,8 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
         glEnable(GL_DITHER);
     }
     gfx_wobble = (cfg->wobble >= 0 && cfg->wobble <= 2) ? cfg->wobble : 0;
+    gfx_weld_off = cfg->weld ? 0 : 1;
+    gfx_anim_mode = (cfg->anim >= 0 && cfg->anim <= 2) ? cfg->anim : 0;
     zhud_set_prof_cfg(cfg->prof);
 }
 

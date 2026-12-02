@@ -79,7 +79,9 @@ FORCE:
 # gen_patch.py refazia, e uma edicao em src/main.c ficava de fora do build sem aviso)
 PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c src/main.c \
                src/system/timer.c src/system/present.c sdk/ninja/njDebug.c src/draw/text.c \
-               src/save/card.c sdk/include/shinobi.h engine/native/mesh.c
+               src/save/card.c sdk/include/shinobi.h engine/native/mesh.c \
+               sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
+               src/player/player.c src/player/weld.c
 $(PT)/.done: $(CURDIR)/tools/gen_patch.py $(addprefix $(UPSTREAM)/,$(PATCHED_SRC))
 	@mkdir -p $(PT)
 	@python3 $(CURDIR)/tools/gen_patch.py $(UPSTREAM) $(PT) >/dev/null
@@ -128,6 +130,21 @@ $(OUT)/obj/sdk/ninja/njSystem.o: $(PT)/.done
 $(OUT)/obj/sdk/ninja/njTexture.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/sdk/ninja/njTexture.c 2>$(@:.o=.err) || { echo "FALHOU njTexture.c"; rm -f $@; exit 1; }
+$(OUT)/obj/sdk/ninja/njMotSrc.o: $(PT)/.done $(CURDIR)/zmotion.h
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/sdk/ninja/njMotSrc.c 2>$(@:.o=.err) || { echo "FALHOU njMotSrc.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/sdk/ninja/njMotLinkSrc.o: $(PT)/.done $(CURDIR)/zmotion.h
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/sdk/ninja/njMotLinkSrc.c 2>$(@:.o=.err) || { echo "FALHOU njMotLinkSrc.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/draw/pose.o: $(PT)/.done $(CURDIR)/zmotion.h
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/draw/pose.c 2>$(@:.o=.err) || { echo "FALHOU pose.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/player/player.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/player.c 2>$(@:.o=.err) || { echo "FALHOU player.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/player/weld.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/weld.c 2>$(@:.o=.err) || { echo "FALHOU weld.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 $(OUT)/obj/src/system/frame.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/frame.c 2>$(@:.o=.err) || { echo "FALHOU frame.c"; rm -f $@; exit 1; }

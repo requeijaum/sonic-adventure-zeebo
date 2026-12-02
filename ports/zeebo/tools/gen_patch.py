@@ -167,6 +167,208 @@ PATCHES = {
         '#define syCacheICI() ((void)0)')],
     'engine/native/mesh.c': [(
         '#define P32 __ptr32 __uptr\n', '#define P32\n')],
+    'sdk/ninja/njMotSrc.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
+        ('    t = _nj_motion_data_info_.frame - (Float)(Sint32)key->keyframe;\n'
+         '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
+         '    if (span > 0) {\n'
+         '        inverse = (Float)span;\n'
+         '        inverse = _builtin_fsrra(inverse);\n'
+         '        inverse *= inverse;\n'
+         '        t *= inverse;\n'
+         '    }\n'
+         '    rest = 1.0F;\n',
+         '    (void)inverse;\n'
+         '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
+         '    if (__builtin_expect(zstrip_anim_mode() >= 2, 0)) {\n'
+         '        out[0] = key->key[0]; out[1] = key->key[1]; out[2] = key->key[2];\n'
+         '        return;\n'
+         '    }\n'
+         '    t = zmot_calc_t_float(_nj_motion_data_info_.frame, (Sint32)key->keyframe, span);\n'
+         '    rest = 1.0F;\n'),
+        ('    t = _nj_motion_data_info_.frame - (Float)(Sint32)key->keyframe;\n'
+         '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
+         '    if (span > 0) {\n'
+         '        inverse = (Float)span;\n'
+         '        inverse = _builtin_fsrra(inverse);\n'
+         '        inverse *= inverse;\n'
+         '        t *= inverse;\n'
+         '    }\n'
+         '    rest = 1.0F - t;\n'
+         '    out[0] = (Angle)(((Float)key->key[0] * rest) + ((Float)next->key[0] * t));\n'
+         '    out[1] = (Angle)(((Float)key->key[1] * rest) + ((Float)next->key[1] * t));\n'
+         '    out[2] = (Angle)(((Float)key->key[2] * rest) + ((Float)next->key[2] * t));\n',
+         '    (void)t; (void)rest; (void)inverse;\n'
+         '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
+         '    {\n'
+         '        int tq = zmot_calc_t_q16(_nj_motion_data_info_.frame, (Sint32)key->keyframe, span);\n'
+         '        out[0] = (Angle)zmot_lerp_i32(key->key[0], next->key[0], tq);\n'
+         '        out[1] = (Angle)zmot_lerp_i32(key->key[1], next->key[1], tq);\n'
+         '        out[2] = (Angle)zmot_lerp_i32(key->key[2], next->key[2], tq);\n'
+         '    }\n'),
+        ('static void cubic_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,\n'
+         '                         Float *out)\n'
+         '{\n',
+         'static void cubic_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,\n'
+         '                         Float *out)\n'
+         '{\n'
+         '    if (__builtin_expect(zstrip_anim_mode() >= 1, 0)) {\n'
+         '        linear_vector(keys, index, count, out);\n'
+         '        return;\n'
+         '    }\n'),
+        ('static void cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,\n'
+         '                         Angle *out)\n'
+         '{\n',
+         'static void cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,\n'
+         '                         Angle *out)\n'
+         '{\n'
+         '    if (__builtin_expect(zstrip_anim_mode() >= 1, 0)) {\n'
+         '        linear_angles(keys, index, count, out);\n'
+         '        return;\n'
+         '    }\n'),
+        ('    t = _nj_shape_data_info_.frame - (Float)(Sint32)key->keyframe;\n'
+         '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
+         '    if (span > 0) {\n'
+         '        inverse = (Float)span;\n'
+         '        inverse = _builtin_fsrra(inverse);\n'
+         '        inverse *= inverse;\n'
+         '        t *= inverse;\n'
+         '    }\n',
+         '    (void)inverse;\n'
+         '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
+         '    t = zmot_calc_t_float(_nj_shape_data_info_.frame, (Sint32)key->keyframe, span);\n'),
+        ('static void draw_cubic_shape(NJS_OBJECT *obj)\n'
+         '{\n',
+         'static void draw_linear_shape(NJS_OBJECT *obj);\n'
+         'static void draw_cubic_shape(NJS_OBJECT *obj)\n'
+         '{\n'
+         '    if (__builtin_expect(zstrip_anim_mode() >= 1, 0)) {\n'
+         '        draw_linear_shape(obj);\n'
+         '        return;\n'
+         '    }\n'),
+        ('    out[0] = (Angle)(((Float)key->key[0] * rest) + ((Float)x * t));\n'
+         '    out[1] = (Angle)(((Float)key->key[1] * rest) + ((Float)y * t));\n'
+         '    out[2] = (Angle)(((Float)key->key[2] * rest) + ((Float)z * t));\n',
+         '    (void)t; (void)rest; (void)inverse;\n'
+         '    {\n'
+         '        int tq = zmot_calc_t_q16(_nj_motion_data_info_.frame, (Sint32)key->keyframe, span);\n'
+         '        out[0] = (Angle)zmot_lerp_i32(key->key[0], x, tq);\n'
+         '        out[1] = (Angle)zmot_lerp_i32(key->key[1], y, tq);\n'
+         '        out[2] = (Angle)zmot_lerp_i32(key->key[2], z, tq);\n'
+         '    }\n'),
+    ],
+    'sdk/ninja/njMotLinkSrc.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
+        ('    t = _nj_motlink_data_info_[_nj_mot_current_data_].frame -\n'
+         '        (Float)(*(const Sint32 *)&key->keyframe);\n'
+         '    span = keys->keyframe - key->keyframe;\n'
+         '    if (span > 0) {\n'
+         '        inverse = (Float)span;\n'
+         '        inverse = _builtin_fsrra(inverse);\n'
+         '        inverse *= inverse;\n'
+         '        t *= inverse;\n'
+         '    }\n'
+         '    rest = 1.0F;\n',
+         '    (void)inverse;\n'
+         '    span = keys->keyframe - key->keyframe;\n'
+         '    t = zmot_calc_t_float(_nj_motlink_data_info_[_nj_mot_current_data_].frame, (Sint32)key->keyframe, span);\n'
+         '    rest = 1.0F;\n'),
+        ('    t = _nj_motlink_data_info_[_nj_mot_current_data_].frame -\n'
+         '        (Float)(*(const Sint32 *)&key->keyframe);\n'
+         '    span = keys->keyframe - key->keyframe;\n'
+         '    if (span > 0) {\n'
+         '        inverse = (Float)span;\n'
+         '        inverse = _builtin_fsrra(inverse);\n'
+         '        inverse *= inverse;\n'
+         '        t *= inverse;\n'
+         '    }\n'
+         '    rest = 1.0F - t;\n'
+         '    out[0] = (Angle)(((Float)key->key[0] * rest) + ((Float)keys->key[0] * t));\n'
+         '    out[1] = (Angle)(((Float)key->key[1] * rest) + ((Float)keys->key[1] * t));\n'
+         '    out[2] = (Angle)(((Float)key->key[2] * rest) + ((Float)keys->key[2] * t));\n',
+         '    (void)t; (void)rest; (void)inverse;\n'
+         '    span = keys->keyframe - key->keyframe;\n'
+         '    {\n'
+         '        int tq = zmot_calc_t_q16(_nj_motlink_data_info_[_nj_mot_current_data_].frame, (Sint32)key->keyframe, span);\n'
+         '        out[0] = (Angle)zmot_lerp_i32(key->key[0], keys->key[0], tq);\n'
+         '        out[1] = (Angle)zmot_lerp_i32(key->key[1], keys->key[1], tq);\n'
+         '        out[2] = (Angle)zmot_lerp_i32(key->key[2], keys->key[2], tq);\n'
+         '    }\n'),
+    ],
+    'src/draw/pose.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
+        ('            if (key->keyframe == walk->frames - 1) {\n'
+         '                next = mdata->p[i];\n'
+         '                rate = walk->frame - key->keyframe;\n'
+         '            } else {\n'
+         '                rate = (walk->frame - key->keyframe) /\n'
+         '                       (Float)(next->keyframe - key->keyframe);\n'
+         '            }\n',
+         '            if (key->keyframe == walk->frames - 1) {\n'
+         '                next = mdata->p[i];\n'
+         '                rate = zmot_calc_t_float(walk->frame, (Sint32)key->keyframe, 1);\n'
+         '            } else {\n'
+         '                rate = zmot_calc_t_float(walk->frame, (Sint32)key->keyframe,\n'
+         '                                         (Sint32)(next->keyframe - key->keyframe));\n'
+         '            }\n'),
+        ('                ax = x + (Angle)(dx * rate);\n'
+         '                ay = y + (Angle)(dy * rate);\n'
+         '                az = z + (Angle)(dz * rate);\n',
+         '                {\n'
+         '                    int tq = zmot_float_to_q16(rate);\n'
+         '                    ax = x + (Angle)(((long long)dx * tq) >> 16);\n'
+         '                    ay = y + (Angle)(((long long)dy * tq) >> 16);\n'
+         '                    az = z + (Angle)(((long long)dz * tq) >> 16);\n'
+         '                }\n'),
+    ],
+    'src/player/player.c': [
+        ('#include "player/player.h"\n',
+         '#include "player/player.h"\nextern int zstrip_weld_enabled(void);\nstatic int zweld_restore_frames = 2;\n'),
+        ('                pose_get_matrix(weld->node_a, &player_weld_matrix_a);\n'
+         '                if (weld->object_b != NULL) {\n',
+         '                if (weld->object_b != NULL && __builtin_expect(!zstrip_weld_enabled(), 0)) {\n'
+         '                    if (zweld_restore_frames > 0) {\n'
+         '                        struct weld *rw = anim->welds;\n'
+         '                        for (; rw->base != NULL; rw++) {\n'
+         '                            if (rw->object_b != NULL && rw->vertices != NULL) {\n'
+         '                                NJS_POINT3 *pa = rw->object_a->model->points;\n'
+         '                                NJS_VECTOR *na = rw->object_a->model->normals;\n'
+         '                                NJS_POINT3 *pb = rw->object_b->model->points;\n'
+         '                                NJS_VECTOR *nb = rw->object_b->model->normals;\n'
+         '                                Uint16 wi;\n'
+         '                                for (wi = 0; wi < rw->count; wi++) {\n'
+         '                                    pa[rw->indices[wi * 2]] = rw->vertices[wi * 4];\n'
+         '                                    na[rw->indices[wi * 2]] = rw->vertices[(wi * 4) + 1];\n'
+         '                                    pb[rw->indices[(wi * 2) + 1]] = rw->vertices[(wi * 4) + 2];\n'
+         '                                    nb[rw->indices[(wi * 2) + 1]] = rw->vertices[(wi * 4) + 3];\n'
+         '                                }\n'
+         '                            }\n'
+         '                        }\n'
+         '                        zweld_restore_frames--;\n'
+         '                    }\n'
+         '                    weld++;\n'
+         '                    continue;\n'
+         '                }\n'
+         '                if (zstrip_weld_enabled()) {\n'
+         '                    zweld_restore_frames = 2;\n'
+         '                }\n'
+         '                pose_get_matrix(weld->node_a, &player_weld_matrix_a);\n'
+         '                if (weld->object_b != NULL) {\n'),
+    ],
+    'src/player/weld.c': [
+        ('#include "player/weld.h"\n',
+         '#include "player/weld.h"\nextern int zstrip_weld_enabled(void);\n'),
+        ('                pose_get_matrix(weld->node_a, &weld_matrix_a);\n'
+         '                if (weld->object_b != NULL) {\n',
+         '                if (weld->object_b != NULL && __builtin_expect(!zstrip_weld_enabled(), 0)) {\n'
+         '                    continue;\n'
+         '                }\n'
+         '                pose_get_matrix(weld->node_a, &weld_matrix_a);\n'
+         '                if (weld->object_b != NULL) {\n'),
+    ],
 }
 
 

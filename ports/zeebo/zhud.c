@@ -1514,6 +1514,8 @@ enum {
     ZM_ROW_FASTALPHA,
     ZM_ROW_DITHER,
     ZM_ROW_WOBBLE,
+    ZM_ROW_WELD,
+    ZM_ROW_ANIM,
     ZM_ROW_PROF,
     ZM_ROW_SAVE,
     ZM_ROWS
@@ -1551,22 +1553,24 @@ static int detect_preset(const struct zgfx_cfg *c)
 {
     if (c->res3d == 100 && c->dynres == 100 && c->drawdist == 100 &&
         c->filter == 0 && c->bpp == 32 && c->fastalpha == 0 &&
-        c->dither == 1 && c->wobble == 0) {
+        c->dither == 1 && c->wobble == 0 && c->weld == 1 && c->anim == 0) {
         return 1; /* PADRAO DC */
     }
     if (c->res3d == 50 && c->upscale == 1 && c->dynres == 100 &&
         c->drawdist == 50 && c->filter == 1 && c->bpp == 8 &&
-        c->fastalpha == 1 && c->dither == 0 && c->wobble == 1) {
+        c->fastalpha == 1 && c->dither == 0 && c->wobble == 1 &&
+        c->weld == 0 && c->anim == 1) {
         return 2; /* MODO PS1 + HUD 480P */
     }
     if (c->res3d == 100 && c->dynres == 50 && c->drawdist == 25 &&
         c->filter == 1 && c->bpp == 4 && c->fastalpha == 1 &&
-        c->dither == 0 && c->wobble == 0) {
+        c->dither == 0 && c->wobble == 0 && c->weld == 0 && c->anim == 2) {
         return 3; /* TURBO 240P MAX FPS */
     }
     if (c->res3d == 75 && c->upscale == 0 && c->dynres == 100 &&
         c->drawdist == 50 && c->filter == 0 && c->bpp == 16 &&
-        c->fastalpha == 0 && c->dither == 1 && c->wobble == 0) {
+        c->fastalpha == 0 && c->dither == 1 && c->wobble == 0 &&
+        c->weld == 1 && c->anim == 1) {
         return 4; /* EQUILIBRADO 360P>480P 16BPP */
     }
     return 0;
@@ -1584,6 +1588,8 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
         c->fastalpha = 0;
         c->dither = 1;
         c->wobble = 0;
+        c->weld = 1;
+        c->anim = 0;
     } else if (p == 2) { /* MODO PS1 + HUD 480P */
         c->res3d = 50;
         c->upscale = 1;
@@ -1594,6 +1600,8 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
         c->fastalpha = 1;
         c->dither = 0;
         c->wobble = 1;
+        c->weld = 0;
+        c->anim = 1;
     } else if (p == 3) { /* TURBO 240P MAX FPS */
         c->res3d = 100;
         c->upscale = 1;
@@ -1604,6 +1612,8 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
         c->fastalpha = 1;
         c->dither = 0;
         c->wobble = 0;
+        c->weld = 0;
+        c->anim = 2;
     } else if (p == 4) { /* EQUILIBRADO 360P>480P 16BPP */
         c->res3d = 75;
         c->upscale = 0;
@@ -1614,6 +1624,8 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
         c->fastalpha = 0;
         c->dither = 1;
         c->wobble = 0;
+        c->weld = 1;
+        c->anim = 1;
     }
 }
 
@@ -1644,6 +1656,10 @@ static void zmenu_save_files(const struct zgfx_cfg *c)
     p = pu(p, e, (unsigned)(c->dither ? 1 : 0));
     p = ps(p, e, "\nwobble=");
     p = pu(p, e, (unsigned)c->wobble);
+    p = ps(p, e, "\nweld=");
+    p = pu(p, e, (unsigned)(c->weld ? 1 : 0));
+    p = ps(p, e, "\nanim=");
+    p = pu(p, e, (unsigned)c->anim);
     p = ps(p, e, "\n");
     (void)zfile_write("udata/gfx.cfg", buf, (int)(p - buf));
 
@@ -1744,6 +1760,12 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_WOBBLE:
         menu_cfg.wobble = (menu_cfg.wobble + delta + 3) % 3;
+        break;
+    case ZM_ROW_WELD:
+        menu_cfg.weld ^= 1;
+        break;
+    case ZM_ROW_ANIM:
+        menu_cfg.anim = (menu_cfg.anim + delta + 3) % 3;
         break;
     case ZM_ROW_PROF:
         menu_cfg.prof = (menu_cfg.prof + delta + 4) % 4;
@@ -1897,6 +1919,14 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else if (c->wobble == 1) p = ps(p, end, "< SUAVE (GTE) >");
         else p = ps(p, end, "< OFF >");
         break;
+    case ZM_ROW_WELD:
+        p = ps(p, end, c->weld ? "< ON (SUAVE DC) >" : "< OFF (RIGIDO PS1) >");
+        break;
+    case ZM_ROW_ANIM:
+        if (c->anim == 2) p = ps(p, end, "< PASSOS PS1 (T=0) >");
+        else if (c->anim == 1) p = ps(p, end, "< LINEAR Q16 >");
+        else p = ps(p, end, "< Q16 + SPLINE >");
+        break;
     case ZM_ROW_PROF:
         if (c->prof == 3) p = ps(p, end, "< PAINEL + LOG >");
         else if (c->prof == 2) p = ps(p, end, "< BARRA TOPO (2) >");
@@ -1923,11 +1953,13 @@ void zmenu_draw(unsigned now_ms)
         "FAST ALPHA (PS1)",
         "DITHERING GL",
         "GTE WOBBLE (PS1)",
+        "SOLDA MEMBROS",
+        "ANIMACAO CORPO",
         "PROFILER HUD",
         "SALVAR E FECHAR",
     };
     unsigned tex = ensure_atlas();
-    int x0 = 68, y0 = 58, w = 504, h = 364;
+    int x0 = 68, y0 = 52, w = 504, h = 392;
     int r, ry;
     char val[48];
 
@@ -1956,21 +1988,21 @@ void zmenu_draw(unsigned now_ms)
     /* Painel escuro translucido: permite ver a cena 3D mudando ao vivo atras! */
     fill_rect(x0 - 2, y0 - 2, w + 4, h + 4, 0xCC26C6DAu);
     fill_rect(x0, y0, w, h, 0xDF0A101Au);
-    fill_rect(x0, y0, w, 24, 0xF0122238u);
-    draw_str(x0 + 12, y0 + 8, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
+    fill_rect(x0, y0, w, 22, 0xF0122238u);
+    draw_str(x0 + 12, y0 + 7, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
 
-    ry = y0 + 32;
-    for (r = 0; r < ZM_ROWS; r++, ry += 23) {
+    ry = y0 + 27;
+    for (r = 0; r < ZM_ROWS; r++, ry += 21) {
         int sel = (r == menu_row);
         unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
         unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;
 
         if (r == ZM_ROW_SAVE) {
-            ry += 4;
+            ry += 3;
         }
         if (sel) {
-            fill_rect(x0 + 8, ry - 3, w - 16, 19, 0xE81B3654u);
-            fill_rect(x0 + 8, ry - 3, 4, 19, 0xFF00E5FFu);
+            fill_rect(x0 + 8, ry - 2, w - 16, 17, 0xE81B3654u);
+            fill_rect(x0 + 8, ry - 2, 4, 17, 0xFF00E5FFu);
         }
         format_row_value(r, &menu_cfg, val, val + sizeof(val) - 1);
         if (r == ZM_ROW_SAVE) {
@@ -1985,11 +2017,11 @@ void zmenu_draw(unsigned now_ms)
         }
     }
 
-    fill_rect(x0, y0 + h - 34, w, 34, 0xF00D1826u);
-    draw_str(x0 + 12, y0 + 335,
+    fill_rect(x0, y0 + h - 32, w, 32, 0xF00D1826u);
+    draw_str(x0 + 12, y0 + h - 25,
              "CIMA/BAIXO: ITEM   ESQ/DIR/A: MUDAR AO VIVO   B/START: SALVAR",
              0xFF90CAF9u);
-    draw_str(x0 + 12, y0 + 348,
+    draw_str(x0 + 12, y0 + h - 13,
              "X: CANCELAR   L+R+BAIXO(3S) OU *: FECHAR   (*LOAD = PROX. FASE)",
              0xFF80CBC4u);
 

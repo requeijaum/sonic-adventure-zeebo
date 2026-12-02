@@ -173,6 +173,8 @@ int zstrip_tex_filter_nearest(void);
 int zstrip_fast_alpha(void);
 int zstrip_tex_bpp_mode(void);
 int zstrip_wobble_mode(void);
+int zstrip_weld_enabled(void);
+int zstrip_anim_mode(void);
 int zstrip_loaded_bpp(void);
 
 struct zgfx_cfg {
@@ -185,6 +187,8 @@ struct zgfx_cfg {
     int fastalpha; /* 0 = blend, 1 = 1-bit PS1 */
     int dither;    /* 1 = ligado, 0 = desligado */
     int wobble;    /* 0 = desligado, 1 = suave, 2 = forte */
+    int weld;      /* 1 = solda membros ativa (padrao), 0 = rigido PS1/Saturn */
+    int anim;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */
 };
 
