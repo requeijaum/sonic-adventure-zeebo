@@ -232,7 +232,7 @@ static int cfg_match_ci(const char *s, const char *kw)
 void zstrip_gfx_init(void)
 {
     char buf[192];
-    int n, i = 0;
+    int n, i = 0, saw_res100 = 0;
 
     if (sub3d_cfg_done) {
         return;
@@ -271,7 +271,10 @@ void zstrip_gfx_init(void)
                     v = v * 10 + (buf[i++] - '0');
                 }
                 if (v <= 0 || v >= 100) {
-                    sub3d_cfg_pct = 0;
+                    sub3d_cfg_pct = 0; /* res3d=100 (ou 0): 3D nativo em 640x480 sem blit */
+                    if (v == 100) {
+                        saw_res100 = 1;
+                    }
                 } else {
                     if (v < 25) v = 25;
                     if (v > 80) v = 80; /* 512x384 cabe na textura 512x512 */
@@ -311,6 +314,8 @@ void zstrip_gfx_init(void)
     if (sub3d_cfg_pct != 0) {
         zlogd("tgfx", "sub-resolucao 3D com HUD 480p ativa (res3d)", sub3d_cfg_pct);
         zlogd("tgfx", "upscale nearest (1=PS1, 0=linear)", sub3d_upscale_near);
+    } else if (saw_res100) {
+        zlogd("tgfx", "res3d=100 ativo (3D e HUD nativos em 480p, sem blit)", 100);
     }
     if (sub3d_dither_off) {
         zlogd("tgfx", "glDisable(GL_DITHER) ativo", 1);
@@ -978,6 +983,9 @@ static void tm_capture(void)
     t->dst = 0;
     t->key = m_defer_key;
     t->model = tm_n;
+    t->nodepth = 0;
+    t->force_depth = 0;
+    t->opaque_2d = 0;
     m_count = 0;
 }
 

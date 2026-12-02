@@ -48,6 +48,26 @@ git) ou `ports/zeebo/tools/env.sh.example`:
     # Instalar na biblioteca do zeebx (.mod + todos os 249 .ovl correspondentes)
     ports/zeebo/tools/release.sh
 
+## Configuração em runtime (`udata/`)
+
+Arquivos opcionais em `mod/<id>/udata/` (lidos no boot sem recompilar):
+
+- `udata/gfx.cfg`:
+  - `res3d=100|75|50|auto` + `upscale=nearest|linear`: `100` (padrão) mantém o 3D
+    nativo em `640×480` sem passe de cópia; `25..80` ou `auto` renderizam o 3D em
+    sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
+    HUD, legendas e menus em `640×480` nativo;
+  - `bpp=32|16|8|4`: profundidade das texturas (`16` = 565/5551/4444 sem perda;
+    `8`/`4` = `GL_PALETTE8/4_*_OES` CLUT estilo PS1 via `glCompressedTexImage2D`);
+  - `filter=nearest|linear`: `nearest` usa `GL_NEAREST` e pula o `alpha_bleed` na CPU;
+  - `fastalpha=1|0`: promove alfa modulado texturizado comum para `GL_ALPHA_TEST` 1-bit;
+  - `dither=0|1`: `0` chama `glDisable(GL_DITHER)`.
+- `udata/dynres.cfg`: `50` (`320×240`) ou `75` (`480×360`) na superfície inteira
+  (`EGL_QUALCOMM_surface_scale`).
+- `udata/drawdist.cfg`: percentual inteiro `10..100` da distância de desenho (padrão `50`).
+- `udata/prof.cfg`: `1` (painel completo) ou `2` (barra compacta) do Profiler HUD
+  (acrescentar `L`, ex. `1L`, grava também `udata/tprof.log` para `tools/prof_report.py`).
+
 ## Layout
 
 - `app.c`, `z*.c`: applet BREW, sink GLES 1.0 (`zstrip.c`, `zlive.c`,

@@ -280,9 +280,11 @@ static int alpha_opaque(const NJS_MODEL *model, const NJS_MESHSET *ms, Uint32 fl
         }
         return 6;
     }
-    if (fast) {
-        *cutout = 2;
-        return 0;
+    if (ms->vertcolor != NULL) {
+        return 2;
+    }
+    if ((mat_color(mat, flags, 0) >> 24) != 0xffu) {
+        return 4;
     }
     return 0;
 }
@@ -793,7 +795,10 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
     }
     zstrip_blend(0);
     if (cut) {
-        zstrip_cutout(1);
+        if (cut == 2) {
+            zstrip_model_flush();
+        }
+        zstrip_cutout(cut);
     }
     for (i = 0; i < ms->nbMesh; i++) {
         int count, j;
@@ -835,6 +840,9 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
         m += count;
         if (uv) uv += count;
         if (vc) vc += count;
+    }
+    if (cut == 2) {
+        zstrip_model_flush();
     }
 }
 
