@@ -42,6 +42,7 @@ extern Uint32 _nj_control_3d_flag_;
 extern Uint32 _nj_constant_attr_and_;
 extern Uint32 _nj_constant_attr_or_;
 extern NJS_VECTOR sa1_live_light;
+extern const Uint32 *sa1_live_palette __attribute__((weak));
 
 /* projeção: o que sa1_live_screen copia */
 static Float scale_x = 1.0F, scale_y = 1.0F;
@@ -785,7 +786,20 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
     const NJS_COLOR *vc = ms->vertcolor;
     int textured = (flags & NJD_FLAG_USE_TEXTURE) && bind_texture(mat->attr_texId & 0xffff);
     Uint32 diffuse = mat_color(mat, flags, textured);
+    const Uint32 *pal = 0, *off_pal = 0;
     int i;
+
+    if (lo != 0 && __builtin_expect(zstrip_lantern_mode() != 0, 0) &&
+        &sa1_live_palette != 0 && sa1_live_palette != 0 &&
+        (sa1_live_palette[0] != 0 || sa1_live_palette[256] != 0)) {
+        const NJS_MATERIAL *first = &model->mats[0];
+        Uint32 first_f = material_flags(first);
+
+        pal = sa1_live_palette;
+        off_pal = (!(first_f & NJD_FLAG_IGNORE_SPECULAR) && first->specular.color != 0)
+                      ? (pal + 1 + 512)
+                      : (pal + 1);
+    }
 
     if (textured) {
         zstrip_use_texture();
@@ -825,7 +839,11 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
             Uint32 col = vc != NULL ? vc[j].color : diffuse;
 
             if (lo != 0) {
-                col = zmath_shade_argb(col, &c->nrm[k * 4], lo);
+                if (pal != 0) {
+                    col = zmath_shade_lantern_argb(col, &c->nrm[k * 4], lo, pal, off_pal, textured);
+                } else {
+                    col = zmath_shade_argb(col, &c->nrm[k * 4], lo);
+                }
             }
             if (textured) {
                 if (env_o != 0) {

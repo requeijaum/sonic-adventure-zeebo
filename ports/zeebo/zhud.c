@@ -1533,6 +1533,8 @@ enum {
     ZM_ROW_WOBBLE,
     ZM_ROW_WELD,
     ZM_ROW_ANIM,
+    ZM_ROW_LANTERN,
+    ZM_ROW_WIDE,
     ZM_ROW_VMU,
     ZM_ROW_FREECAM,
     ZM_ROW_PROF,
@@ -1650,7 +1652,7 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
 
 static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
 {
-    char buf[240];
+    char buf[288];
     char *p, *e = buf + sizeof(buf) - 1;
 
     (void)zfile_mkdir("udata");
@@ -1683,6 +1685,10 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     p = pu(p, e, (unsigned)(c->weld ? 1 : 0));
     p = ps(p, e, "\nanim=");
     p = pu(p, e, (unsigned)c->anim);
+    p = ps(p, e, "\nlantern=");
+    p = pu(p, e, (unsigned)(c->lantern ? 1 : 0));
+    p = ps(p, e, "\nwide=");
+    p = pu(p, e, (unsigned)(c->wide ? 1 : 0));
     p = ps(p, e, "\nvmu=");
     p = pu(p, e, (unsigned)c->vmu);
     p = ps(p, e, "\nfreecam=");
@@ -1792,6 +1798,12 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_ANIM:
         menu_cfg.anim = (menu_cfg.anim + delta + 3) % 3;
+        break;
+    case ZM_ROW_LANTERN:
+        menu_cfg.lantern ^= 1;
+        break;
+    case ZM_ROW_WIDE:
+        menu_cfg.wide ^= 1;
         break;
     case ZM_ROW_VMU:
         menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
@@ -1959,6 +1971,12 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else if (c->anim == 1) p = ps(p, end, "< LINEAR Q16 >");
         else p = ps(p, end, "< Q16 + SPLINE >");
         break;
+    case ZM_ROW_LANTERN:
+        p = ps(p, end, c->lantern ? "< ON (PALETAS DC) >" : "< LAMBERT LEVE >");
+        break;
+    case ZM_ROW_WIDE:
+        p = ps(p, end, c->wide ? "< 16:9 ANAMORFICO >" : "< 4:3 PADRAO >");
+        break;
     case ZM_ROW_VMU:
         if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
         else if (c->vmu == 2) p = ps(p, end, "< BACKLIT VERDE 2X >");
@@ -2062,13 +2080,15 @@ void zmenu_draw(unsigned now_ms)
         "GTE WOBBLE (PS1)",
         "SOLDA MEMBROS",
         "ANIMACAO CORPO",
+        "LUZ LANTERN (DC)",
+        "TELA WIDESCREEN",
         "TELA VMU (PIP)",
         "CAMERA DIR. 360",
         "PROFILER HUD",
         "SALVAR E FECHAR",
     };
     unsigned tex = ensure_atlas();
-    int x0 = 68, y0 = 26, w = 504, h = 428;
+    int x0 = 68, y0 = 14, w = 504, h = 452;
     int r, ry;
     char val[48];
 
@@ -2100,8 +2120,8 @@ void zmenu_draw(unsigned now_ms)
     fill_rect(x0, y0, w, 22, 0xF0122238u);
     draw_str(x0 + 12, y0 + 7, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
 
-    ry = y0 + 27;
-    for (r = 0; r < ZM_ROWS; r++, ry += 21) {
+    ry = y0 + 25;
+    for (r = 0; r < ZM_ROWS; r++, ry += 20) {
         int sel = (r == menu_row);
         unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
         unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;

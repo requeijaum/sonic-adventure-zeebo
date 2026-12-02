@@ -277,6 +277,31 @@ int main(void)
                    (*_nj_current_matrix_ptr_)[13] == -3.0f &&
                    (*_nj_current_matrix_ptr_)[14] == 11.0f);
         njPopMatrix(1);
+
+        /* Lantern Engine (sa1_live_palette: entry 0 = sol, entry 255 = sombra) */
+        {
+            unsigned int fake_pal[514];
+            signed char n_front[4] = {0, 0, 127, 0};
+            signed char n_back[4]  = {0, 0, -127, 0};
+            int lo_z[3] = {0, 0, 127};
+            unsigned int c_sun, c_shd;
+            int pi;
+
+            for (pi = 0; pi < 514; pi++) fake_pal[pi] = 0xff808080u;
+            fake_pal[0 * 2]     = 0xffffe0c0u; /* sol quente */
+            fake_pal[0 * 2 + 1] = 0xff202020u; /* especular */
+            fake_pal[254 * 2]     = 0xff304070u; /* sombra fria */
+            fake_pal[254 * 2 + 1] = 0xff000000u;
+            fake_pal[255 * 2]     = 0xff304070u;
+            fake_pal[255 * 2 + 1] = 0xff000000u;
+            c_sun = zmath_shade_lantern_argb(0x80ffffffu, n_front, lo_z, fake_pal, fake_pal + 1, 0);
+            c_shd = zmath_shade_lantern_argb(0x80ffffffu, n_back,  lo_z, fake_pal, fake_pal + 1, 0);
+            check_flag("lantern: sol quente + especular e alfa intacto",
+                       (c_sun >> 24) == 0x80u && ((c_sun >> 16) & 0xffu) == 255u &&
+                       (c_sun & 0xffu) > 0xd0u);
+            check_flag("lantern: sombra fria azulada",
+                       ((c_shd >> 16) & 0xffu) < 0x35u && (c_shd & 0xffu) >= 0x6fu);
+        }
     }
 
     printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "PASSED", failures,

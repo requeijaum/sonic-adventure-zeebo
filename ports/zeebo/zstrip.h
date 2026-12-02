@@ -182,6 +182,8 @@ int zstrip_weld_enabled(void);
 int zstrip_anim_mode(void);
 int zstrip_vmu_mode(void);
 int zstrip_freecam_mode(void);
+int zstrip_wide_mode(void);
+int zstrip_lantern_mode(void);
 int zstrip_loaded_bpp(void);
 
 struct zgfx_cfg {
@@ -196,6 +198,8 @@ struct zgfx_cfg {
     int wobble;    /* 0 = desligado, 1 = suave, 2 = forte */
     int weld;      /* 1 = solda membros ativa (padrao), 0 = rigido PS1/Saturn */
     int anim;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
+    int lantern;   /* 0 = Lambert leve (padrao), 1 = Lantern Engine paletas DC (PL_*.bin) */
+    int wide;      /* 0 = 4:3 padrao, 1 = 16:9 anamorfico */
     int vmu;       /* 0 = off, 1 = LCD classico 2x, 2 = backlit verde 2x, 3 = grande 3x */
     int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */

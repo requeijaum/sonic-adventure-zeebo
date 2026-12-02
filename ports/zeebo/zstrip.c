@@ -149,6 +149,8 @@ static int gfx_weld_off;       /* 0 = solda ativa (padrao), 1 = membros rigidos 
 static int gfx_anim_mode;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
 static int gfx_vmu_mode;       /* 0 = off, 1 = LCD 2x, 2 = backlit verde 2x, 3 = LCD 3x */
 static int gfx_freecam = 1;    /* 1 = camera livre analogico direito normal, 2 = invertida, 0 = off */
+static int gfx_wide;           /* 0 = 4:3 padrao, 1 = 16:9 anamorfico (port_toggles[TOGGLE_WIDE]) */
+static int gfx_lantern;        /* 0 = Lambert leve, 1 = Lantern Engine paletas DC (PL_*.bin) */
 static int gfx_cfg_valid;      /* 1 se udata/gfx.cfg (ou gfx.cfg) existia e tinha >=1 chave valida */
 static int gfx_boot_dd = -1;   /* drawdist= lido de gfx.cfg no boot (-1 = ausente) */
 static int gfx_boot_prof = -1; /* prof= lido de gfx.cfg no boot (-1 = ausente) */
@@ -238,6 +240,27 @@ int zstrip_vmu_mode(void)
 int zstrip_freecam_mode(void)
 {
     return gfx_freecam;
+}
+
+int zstrip_wide_mode(void)
+{
+    return gfx_wide;
+}
+
+int zstrip_lantern_mode(void)
+{
+    return gfx_lantern;
+}
+
+extern int port_toggles[3] __attribute__((weak));
+
+static void sync_port_wide_toggle(void)
+{
+    int *pt = port_toggles;
+
+    if (pt != 0) {
+        pt[1] = gfx_wide ? 1 : 0; /* TOGGLE_WIDE = 1 */
+    }
 }
 
 int zstrip_loaded_bpp(void)
@@ -442,6 +465,18 @@ void zstrip_gfx_init(void)
                 gfx_freecam = buf[i] - '0';
                 valid_keys++;
             }
+        } else if (cfg_match_ci(&buf[i], "wide=")) {
+            i += 5;
+            if (buf[i] == '0' || buf[i] == '1') {
+                gfx_wide = buf[i] - '0';
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "lantern=")) {
+            i += 8;
+            if (buf[i] == '0' || buf[i] == '1') {
+                gfx_lantern = buf[i] - '0';
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
             i += 5;
             if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
@@ -460,6 +495,7 @@ void zstrip_gfx_init(void)
         }
     }
     gfx_cfg_valid = (valid_keys > 0);
+    sync_port_wide_toggle();
     if (zdraw_config_once) {
         zdraw_config_once();
     }
@@ -542,6 +578,8 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->wobble = gfx_wobble;
     out->weld = gfx_weld_off ? 0 : 1;
     out->anim = gfx_anim_mode;
+    out->lantern = gfx_lantern;
+    out->wide = gfx_wide;
     out->vmu = gfx_vmu_mode;
     out->freecam = gfx_freecam;
     out->prof = zhud_get_prof_cfg();
@@ -598,6 +636,9 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_wobble = (cfg->wobble >= 0 && cfg->wobble <= 2) ? cfg->wobble : 0;
     gfx_weld_off = cfg->weld ? 0 : 1;
     gfx_anim_mode = (cfg->anim >= 0 && cfg->anim <= 2) ? cfg->anim : 0;
+    gfx_lantern = cfg->lantern ? 1 : 0;
+    gfx_wide = cfg->wide ? 1 : 0;
+    sync_port_wide_toggle();
     gfx_vmu_mode = (cfg->vmu >= 0 && cfg->vmu <= 3) ? cfg->vmu : 0;
     gfx_freecam = (cfg->freecam >= 0 && cfg->freecam <= 2) ? cfg->freecam : 1;
     zhud_set_prof_cfg(cfg->prof);
