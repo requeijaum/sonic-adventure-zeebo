@@ -169,9 +169,10 @@ def compress(prscomp, blob, tmp, name):
     return out
 
 
-def extract(elf_b, outdir, prscomp, groups):
+def extract(elf_b, outdir, prscomp, stamp_hex, groups):
     e = Elf(elf_b)
     os.makedirs(outdir, exist_ok=True)
+    build_stamp = int(stamp_hex, 16) & 0xffffffff
     ro_ref = e.sym('gdFsOpen')
     rw_ref = e.sym('zovl_region')
     gof = {p: g for g, ps in groups for p in ps}
@@ -202,9 +203,9 @@ def extract(elf_b, outdir, prscomp, groups):
         for tag, blob in (('r', raw_rel), ('d', bytes(dat))):
             files[tag] = compress(prscomp, blob, tmp, f'{p}.{tag}')
         g = gof[p]
-        hdr = struct.pack('<4s10I', b'OVL1', ro_ref, rw_ref, rw_start, len(rels),
+        hdr = struct.pack('<4s11I', b'OVL3', ro_ref, rw_ref, rw_start, len(rels),
                           len(raw_rel), len(files['r']), len(dat), len(files['d']),
-                          e.sym(f'zovl_{g}'), e.sym(f'zovl_{g}_size'))
+                          e.sym(f'zovl_{g}'), e.sym(f'zovl_{g}_size'), build_stamp)
         tail = files['r'] + files['d']
         cs = e.by.get(f'.ovlc_{p}')
         if cs is not None and cs['size']:
@@ -240,16 +241,17 @@ def extract(elf_b, outdir, prscomp, groups):
             cfiles = {}
             for tag, blob in (('cr', raw_crel), ('cd', bytes(code))):
                 cfiles[tag] = compress(prscomp, blob, tmp, f'{p}.{tag}')
-            hdr = (struct.pack('<4s10I', b'OVL2', ro_ref, rw_ref, rw_start, len(rels),
+            hdr = (struct.pack('<4s10I', b'OVL4', ro_ref, rw_ref, rw_start, len(rels),
                                len(raw_rel), len(files['r']), len(dat), len(files['d']),
                                e.sym(f'zovl_{g}'), e.sym(f'zovl_{g}_size'))
-                   + struct.pack('<7I', len(crels), len(raw_crel), len(cfiles['cr']), len(code),
-                                 len(cfiles['cd']), e.sym(f'zovlc_{g}'), e.sym(f'zovlc_{g}_size')))
+                   + struct.pack('<8I', len(crels), len(raw_crel), len(cfiles['cr']), len(code),
+                                 len(cfiles['cd']), e.sym(f'zovlc_{g}'), e.sym(f'zovlc_{g}_size'),
+                                 build_stamp))
             tail += cfiles['cr'] + cfiles['cd']
         open(f'{outdir}/{p}.ovl', 'wb').write(hdr + tail)
         total += len(hdr) + len(tail)
         print(f'  {p}.ovl: dados {len(dat)} B, {len(rels)} relocs -> {len(hdr) + len(tail)} B')
-    print(f'gen_ovl: {len(progs)} overlays, {total} bytes no disco, regiao {max(len(e.data(e.by[f".ovl_{p}"])) for p in progs)} B')
+    print(f'gen_ovl: {len(progs)} overlays (stamp 0x{build_stamp:08x}), {total} bytes no disco, regiao {max(len(e.data(e.by[f".ovl_{p}"])) for p in progs)} B')
 
 
 if __name__ == '__main__':
@@ -257,6 +259,6 @@ if __name__ == '__main__':
     if cmd == 'script':
         make_scripts(sys.argv[2], sys.argv[3], sys.argv[4], parse_groups(sys.argv[5:]))
     elif cmd == 'extract':
-        extract(sys.argv[2], sys.argv[3], sys.argv[4], parse_groups(sys.argv[5:]))
+        extract(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], parse_groups(sys.argv[6:]))
     else:
         sys.exit(__doc__)

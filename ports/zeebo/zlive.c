@@ -786,7 +786,8 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
     const NJS_COLOR *vc = ms->vertcolor;
     int textured = (flags & NJD_FLAG_USE_TEXTURE) && bind_texture(mat->attr_texId & 0xffff);
     Uint32 diffuse = mat_color(mat, flags, textured);
-    const Uint32 *pal = 0, *off_pal = 0;
+    const Uint32 *pal = 0;
+    int use_spec = 0;
     int i;
 
     if (lo != 0 && __builtin_expect(zstrip_lantern_mode() != 0, 0) &&
@@ -796,9 +797,9 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
         Uint32 first_f = material_flags(first);
 
         pal = sa1_live_palette;
-        off_pal = (!(first_f & NJD_FLAG_IGNORE_SPECULAR) && first->specular.color != 0)
-                      ? (pal + 1 + 512)
-                      : (pal + 1);
+        use_spec = (!(first_f & NJD_FLAG_IGNORE_SPECULAR) &&
+                    !(flags & NJD_FLAG_IGNORE_SPECULAR) &&
+                    first->specular.color != 0);
     }
 
     if (textured) {
@@ -840,7 +841,7 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
 
             if (lo != 0) {
                 if (pal != 0) {
-                    col = zmath_shade_lantern_argb(col, &c->nrm[k * 4], lo, pal, off_pal, textured);
+                    col = zmath_shade_lantern_argb(col, &c->nrm[k * 4], lo, pal, use_spec, textured);
                 } else {
                     col = zmath_shade_argb(col, &c->nrm[k * 4], lo);
                 }

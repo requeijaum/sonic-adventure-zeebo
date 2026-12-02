@@ -81,11 +81,11 @@ static inline unsigned int zmath_shade_argb(unsigned int col, const signed char 
 }
 
 /* Iluminacao original do Dreamcast (Lantern Engine / PL_*.bin em sa1_live_palette):
- * d = n.lo em [-16129..+16129] (+ = de frente para a luz -> indice 0 da paleta DC;
- * - = contra a luz -> indice 255 da paleta DC). Aplica base_rgb * col + specular offset! */
+ * cada entrada idx em [0..255] tem pal[idx*2] = base ARGB e pal[idx*2+1] = offset especular ARGB.
+ * d = n.lo em [-16129..+16129] (+ = de frente para a luz -> idx 0; - = contra a luz -> idx 255). */
 static inline unsigned int zmath_shade_lantern_argb(unsigned int col, const signed char *n,
                                                     const int *lo, const unsigned int *pal,
-                                                    const unsigned int *off_pal, int textured)
+                                                    int use_spec, int textured)
 {
     int d = n[0] * lo[0] + n[1] * lo[1] + n[2] * lo[2];
     int idx = 127 - ((d * 129) >> 14);
@@ -94,15 +94,15 @@ static inline unsigned int zmath_shade_lantern_argb(unsigned int col, const sign
     if (idx < 0) idx = 0;
     else if (idx > 255) idx = 255;
     base = pal[idx * 2];
-    offs = off_pal[idx * 2];
-    if (!textured) {
-        r = ((((col >> 16) & 0xffu) * ((base >> 16) & 0xffu)) >> 8) + ((offs >> 16) & 0xffu);
-        g = ((((col >> 8)  & 0xffu) * ((base >> 8)  & 0xffu)) >> 8) + ((offs >> 8)  & 0xffu);
-        b = ((( col        & 0xffu) * ( base        & 0xffu)) >> 8) + ( offs        & 0xffu);
-    } else {
-        r = ((((col >> 16) & 0xffu) * ((base >> 16) & 0xffu)) >> 8) + (((offs >> 16) & 0xffu) >> 1);
-        g = ((((col >> 8)  & 0xffu) * ((base >> 8)  & 0xffu)) >> 8) + (((offs >> 8)  & 0xffu) >> 1);
-        b = ((( col        & 0xffu) * ( base        & 0xffu)) >> 8) + (( offs        & 0xffu) >> 1);
+    offs = use_spec ? pal[idx * 2 + 1] : 0u;
+    r = (((col >> 16) & 0xffu) * ((base >> 16) & 0xffu)) >> 8;
+    g = (((col >> 8)  & 0xffu) * ((base >> 8)  & 0xffu)) >> 8;
+    b = (( col        & 0xffu) * ( base        & 0xffu)) >> 8;
+    if (offs != 0u) {
+        unsigned int sh = textured ? 1u : 0u;
+        r += ((offs >> 16) & 0xffu) >> sh;
+        g += ((offs >> 8)  & 0xffu) >> sh;
+        b += ( offs        & 0xffu) >> sh;
     }
     if (r > 255u) r = 255u;
     if (g > 255u) g = 255u;

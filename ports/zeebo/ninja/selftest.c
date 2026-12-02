@@ -294,12 +294,12 @@ int main(void)
             fake_pal[254 * 2 + 1] = 0xff000000u;
             fake_pal[255 * 2]     = 0xff304070u;
             fake_pal[255 * 2 + 1] = 0xff000000u;
-            c_sun = zmath_shade_lantern_argb(0x80ffffffu, n_front, lo_z, fake_pal, fake_pal + 1, 0);
-            c_shd = zmath_shade_lantern_argb(0x80ffffffu, n_back,  lo_z, fake_pal, fake_pal + 1, 0);
+            c_sun = zmath_shade_lantern_argb(0x80c0c0c0u, n_front, lo_z, fake_pal, 1, 0);
+            c_shd = zmath_shade_lantern_argb(0x80ffffffu, n_back,  lo_z, fake_pal, 0, 0);
             check_flag("lantern: sol quente + especular e alfa intacto",
-                       (c_sun >> 24) == 0x80u && ((c_sun >> 16) & 0xffu) == 255u &&
-                       (c_sun & 0xffu) > 0xd0u);
-            check_flag("lantern: sombra fria azulada",
+                       (c_sun >> 24) == 0x80u && ((c_sun >> 16) & 0xffu) >= 0xdcu &&
+                       (c_sun & 0xffu) >= 0xafu);
+            check_flag("lantern: sombra fria azulada sem especular",
                        ((c_shd >> 16) & 0xffu) < 0x35u && (c_shd & 0xffu) >= 0x6fu);
         }
     }

@@ -108,6 +108,7 @@ static int missing_program(const char *name)
  * zovl_region quando o jogo abre <P>.prs/<P>.bin. Formato em gen_ovl.py. */
 extern unsigned char zovl_region[] __attribute__((weak));
 extern unsigned char zovl_end[] __attribute__((weak));
+extern const unsigned int zovl_build_stamp __attribute__((weak));
 void *malloc(unsigned int n);
 void free(void *p);
 void *memcpy(void *d, const void *s, unsigned long n);
@@ -234,14 +235,41 @@ static void zovl_load(const char *low)
     for (i = 0; i < 11; i++) {
         h[i] = zovl_rd(buf + 4 * i);
     }
-    /* 'OVL1': so dados; 'OVL2': dados e o codigo do programa (7 palavras a mais no cabecalho) */
-    if (h[0] != 0x314c564fu && h[0] != 0x324c564fu) {
+    /* 'OVL3'/'OVL1': so dados; 'OVL4'/'OVL2': dados + codigo (7 palavras extras em 44..71).
+     * 'OVL3' (48 B) e 'OVL4' (76 B) trazem nos 4 bytes finais do cabecalho o carimbo de 32 bits
+     * zovl_build_stamp do link de sa1g.elf, bloqueando relocacao cruzada entre builds diferentes. */
+    if (h[0] == 0x334c564fu || h[0] == 0x344c564fu) {
+        unsigned int has_code = (h[0] == 0x344c564fu);
+        unsigned int got_stamp;
+
+        hdr = has_code ? 76u : 48u;
+        if ((unsigned int)size < hdr) {
+            zlog("ovl", "cabecalho truncado", size);
+            zinst_ovl_add(0, 0, 0, 1);
+            free(buf);
+            return;
+        }
+        got_stamp = zovl_rd(buf + hdr - 4u);
+        {
+            const unsigned int *stamp_p = &zovl_build_stamp;
+
+            if (stamp_p != 0 && *stamp_p != 0u && got_stamp != *stamp_p) {
+                zlog("ovl", "ERRO build_stamp divergente (ovl)", (int)got_stamp);
+                zlog("ovl", "ERRO build_stamp esperado (mod)", (int)*stamp_p);
+                zlog("ovl", name, -1);
+                zinst_ovl_add(0, 0, (int)has_code, 1);
+                free(buf);
+                return;
+            }
+        }
+    } else if (h[0] == 0x314c564fu || h[0] == 0x324c564fu) {
+        hdr = h[0] == 0x324c564fu ? 72u : 44u;
+    } else {
         zlog("ovl", "magia invalida", (int)h[0]);
         zinst_ovl_add(0, 0, 0, 1);
         free(buf);
         return;
     }
-    hdr = h[0] == 0x324c564fu ? 72u : 44u;
     /* a regiao do grupo deste programa (modulo, field, extra ou tikal) */
     delta_rw = (unsigned int)(unsigned long)zovl_region - h[2];
     region = (unsigned char *)(unsigned long)(h[9] + delta_rw);
@@ -279,7 +307,7 @@ static void zovl_load(const char *low)
     }
     zovl_ok = 1;
     free(rel);
-    if (hdr == 72u) {
+    if (hdr == 72u || hdr == 76u) {
         if (!zovl_load_code(buf, hdr + h[6] + h[8], delta_ro, delta_rw, &code_bytes)) {
             zinst_ovl_add(0, 0, 1, 1);
             free(buf);
