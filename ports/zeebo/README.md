@@ -72,7 +72,9 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
     já carregadas na VRAM) e pula o `alpha_bleed` na CPU;
   - `fastalpha=0|1`: promove alfa modulado texturizado comum para `GL_ALPHA_TEST` 1-bit;
   - `dither=1|0`: `0` chama `glDisable(GL_DITHER)`;
-  - `wobble=0|1|2`: quantiza a fração de `mdl[16]` no estilo da GTE do PlayStation 1;
+  - `wobble=0|1|2`: estética PS1 de *vertex wobble* estilo GTE (`0` desligado; `1` suave `320×240`;
+    `2` forte `160×120` — arredondamento simétrico sem viés em espaço de vista re-ancorado em
+    `model->center` apenas nos modelos locais, preservando `WORLD_LAND` e a perspectiva 100% intactos);
   - `weld=1|0`: `0` desliga a costura de vértices dos membros (`player_update_welds`),
     mantendo os `WELD_MARK` de gameplay e zerando reconversões do Sonic no `mcache`;
   - `anim=0|1|2`: `0` = interpolação `Q16` + splines (padrão DC), `1` = linear `Q16` sem splines
