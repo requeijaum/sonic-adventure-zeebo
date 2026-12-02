@@ -48,9 +48,14 @@ git) ou `ports/zeebo/tools/env.sh.example`:
     # Instalar na biblioteca do zeebx (.mod + todos os 249 .ovl correspondentes)
     ports/zeebo/tools/release.sh
 
-## Configuração em runtime (`udata/`)
+## Configuração em runtime (`udata/` e Menu ao Vivo `L+R+Baixo`)
 
-Arquivos opcionais em `mod/<id>/udata/` (lidos no boot sem recompilar):
+Segurar **`L + R + Baixo` por 3 segundos** no gamepad (ou apertar **`*`** no teclado) abre o
+**Menu de Configuração ao Vivo** sobre o jogo: quase todos os parâmetros mudam na hora sem
+resetar a partida (`B`/`Start` grava em `udata/` e fecha; `X` cancela; `L + R + Esquerda` por
+1 s ou `#` alterna o Profiler HUD; `L + R + Cima` por 3 s abre o seletor de fases de debug).
+
+Arquivos opcionais em `mod/<id>/udata/` (gravados pelo menu ou criados manualmente):
 
 - `udata/gfx.cfg`:
   - `res3d=100|75|50|auto` + `upscale=nearest|linear`: `100` (padrão) mantém o 3D
@@ -58,10 +63,13 @@ Arquivos opcionais em `mod/<id>/udata/` (lidos no boot sem recompilar):
     sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
     HUD, legendas e menus em `640×480` nativo;
   - `bpp=32|16|8|4`: profundidade das texturas (`16` = 565/5551/4444 sem perda;
-    `8`/`4` = `GL_PALETTE8/4_*_OES` CLUT estilo PS1 via `glCompressedTexImage2D`);
-  - `filter=nearest|linear`: `nearest` usa `GL_NEAREST` e pula o `alpha_bleed` na CPU;
+    `8`/`4` = `GL_PALETTE8/4_*_OES` CLUT estilo PS1 via `glCompressedTexImage2D`;
+    entra em vigor na próxima carga de texturas de fase/evento);
+  - `filter=nearest|linear`: `nearest` usa `GL_NEAREST` (atualizando também as texturas
+    já carregadas na VRAM) e pula o `alpha_bleed` na CPU;
   - `fastalpha=1|0`: promove alfa modulado texturizado comum para `GL_ALPHA_TEST` 1-bit;
-  - `dither=0|1`: `0` chama `glDisable(GL_DITHER)`.
+  - `dither=0|1`: `0` chama `glDisable(GL_DITHER)`;
+  - `wobble=0|1|2`: quantiza a fração de `mdl[16]` no estilo da GTE do PlayStation 1.
 - `udata/dynres.cfg`: `50` (`320×240`) ou `75` (`480×360`) na superfície inteira
   (`EGL_QUALCOMM_surface_scale`).
 - `udata/drawdist.cfg`: percentual inteiro `10..100` da distância de desenho (padrão `50`).
