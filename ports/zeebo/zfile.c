@@ -187,6 +187,14 @@ int zfile_mkdir(const char *path)
     return (r == SUCCESS || r == EFILEEXISTS) ? 0 : -1;
 }
 
+int zfile_remove(const char *path)
+{
+    if (fm == 0 || path == 0) {
+        return -1;
+    }
+    return IFILEMGR_Remove(fm, path) == SUCCESS ? 0 : -1;
+}
+
 /* --- handles (para o shim de GDFS) --- */
 
 void *zfile_handle_open(const char *path)

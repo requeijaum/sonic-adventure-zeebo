@@ -848,11 +848,10 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
 
 /* Distancia de desenho: fracao do far (e do clip da paisagem) usada so nos descartes de DESENHO
  * (model_in_view, draw_in_view, lista de entradas do terreno). Colisao, `placement` e quem le
- * _nj_far_clip_ para logica nao mudam. 1,0 = como no Dreamcast. Vem de drawdist.cfg (percentual
- * inteiro, 10..100) na pasta do jogo; sem o arquivo, 50 (padrao desde 26/11: ganho medido, ver
- * docs/distancia-de-desenho-2026-11-26.md). drawdist.cfg com 100 devolve o comportamento do DC */
-float zdraw_scale = 0.5F;
-int zdraw_pct = 50;
+ * _nj_far_clip_ para logica nao mudam. Padrao = 100 (1,0 = identico ao Dreamcast / PADRAO DC).
+ * Configuravel via drawdist= em udata/gfx.cfg ou udata/drawdist.cfg (inteiro 10..100). */
+float zdraw_scale = 1.0F;
+int zdraw_pct = 100;
 unsigned zdraw_land_sum, zdraw_land_n; /* entradas do terreno desenhadas por quadro (soma e quadros) */
 
 static int zdraw_cfg_done;
@@ -861,10 +860,15 @@ void zdraw_config(void)
 {
     char buf[16];
     int n, i, v = 0, seen = 0;
+    int boot_dd = zstrip_gfx_boot_drawdist();
 
     zdraw_cfg_done = 1;
-    zdraw_scale = 0.5F;
-    zdraw_pct = 50;
+    zdraw_scale = 1.0F;
+    zdraw_pct = 100;
+    if (boot_dd >= 10 && boot_dd <= 100) {
+        zdraw_pct = boot_dd;
+        zdraw_scale = (float)boot_dd * 0.01F;
+    }
     n = zfile_read("udata/drawdist.cfg", buf, (int)sizeof(buf) - 1);
     if (n <= 0) {
         n = zfile_read("drawdist.cfg", buf, (int)sizeof(buf) - 1);

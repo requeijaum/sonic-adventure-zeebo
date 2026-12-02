@@ -984,12 +984,22 @@ static void update_hud_window(unsigned now_ms)
     hud_st.valid = 1;
 }
 
+static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy);
+
 void zhud_init(void)
 {
     char buf[8];
-    int i, n = zfile_read("udata/prof.cfg", buf, 7);
+    int i, n;
+    int boot_prof = zstrip_gfx_boot_prof();
 
     zprof_file_log = 0;
+    if (boot_prof == 3) {
+        zprof_mode = 1;
+        zprof_file_log = 1;
+    } else if (boot_prof >= 0 && boot_prof <= 2) {
+        zprof_mode = boot_prof;
+    }
+    n = zfile_read("udata/prof.cfg", buf, 7);
     if (n <= 0) {
         n = zfile_read("prof.cfg", buf, 7);
     }
@@ -1005,6 +1015,13 @@ void zhud_init(void)
                 zprof_file_log = 1;
             }
         }
+    }
+    if (!zstrip_gfx_cfg_was_valid()) {
+        struct zgfx_cfg boot_cfg;
+
+        zstrip_gfx_get(&boot_cfg);
+        zmenu_write_gfx_cfg(&boot_cfg, 0);
+        zlogd("tgfx", "udata/gfx.cfg padrao DC gerado no boot", boot_cfg.drawdist);
     }
     if (zprof_mode != 0) {
         if (zprof_file_log) {
@@ -1556,7 +1573,7 @@ static int detect_preset(const struct zgfx_cfg *c)
         c->dither == 1 && c->wobble == 0 && c->weld == 1 && c->anim == 0) {
         return 1; /* PADRAO DC */
     }
-    if (c->res3d == 50 && c->upscale == 1 && c->dynres == 100 &&
+    if (c->res3d == 50 && c->upscale == 1 && c->dynres == 50 &&
         c->drawdist == 50 && c->filter == 1 && c->bpp == 8 &&
         c->fastalpha == 1 && c->dither == 0 && c->wobble == 1 &&
         c->weld == 0 && c->anim == 1) {
@@ -1593,7 +1610,7 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
     } else if (p == 2) { /* MODO PS1 + HUD 480P */
         c->res3d = 50;
         c->upscale = 1;
-        c->dynres = 100;
+        c->dynres = 50;
         c->drawdist = 50;
         c->filter = 1;
         c->bpp = 8;
@@ -1629,14 +1646,14 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
     }
 }
 
-static void zmenu_save_files(const struct zgfx_cfg *c)
+static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
 {
-    char buf[192];
+    char buf[240];
     char *p, *e = buf + sizeof(buf) - 1;
 
     (void)zfile_mkdir("udata");
 
-    /* 1. udata/gfx.cfg (~95 B) */
+    /* udata/gfx.cfg unificado (~130 B, todas as 12 chaves do port) */
     p = ps(buf, e, "res3d=");
     if (c->res3d < 0) {
         p = ps(p, e, "auto\n");
@@ -1646,7 +1663,11 @@ static void zmenu_save_files(const struct zgfx_cfg *c)
     }
     p = ps(p, e, "upscale=");
     p = ps(p, e, c->upscale ? "nearest\n" : "linear\n");
-    p = ps(p, e, "bpp=");
+    p = ps(p, e, "dynres=");
+    p = pu(p, e, (unsigned)c->dynres);
+    p = ps(p, e, "\ndrawdist=");
+    p = pu(p, e, (unsigned)c->drawdist);
+    p = ps(p, e, "\nbpp=");
     p = pu(p, e, (unsigned)c->bpp);
     p = ps(p, e, "\nfilter=");
     p = ps(p, e, c->filter ? "nearest\n" : "linear\n");
@@ -1660,28 +1681,27 @@ static void zmenu_save_files(const struct zgfx_cfg *c)
     p = pu(p, e, (unsigned)(c->weld ? 1 : 0));
     p = ps(p, e, "\nanim=");
     p = pu(p, e, (unsigned)c->anim);
-    p = ps(p, e, "\n");
-    (void)zfile_write("udata/gfx.cfg", buf, (int)(p - buf));
-
-    /* 2. udata/drawdist.cfg (~4 B) */
-    p = pu(buf, e, (unsigned)c->drawdist);
-    p = ps(p, e, "\n");
-    (void)zfile_write("udata/drawdist.cfg", buf, (int)(p - buf));
-
-    /* 3. udata/dynres.cfg (~4 B) */
-    p = pu(buf, e, (unsigned)c->dynres);
-    p = ps(p, e, "\n");
-    (void)zfile_write("udata/dynres.cfg", buf, (int)(p - buf));
-
-    /* 4. udata/prof.cfg (~3 B) */
+    p = ps(p, e, "\nprof=");
     if (c->prof == 3) {
-        p = ps(buf, e, "1L\n");
+        p = ps(p, e, "1L\n");
     } else {
-        p = pu(buf, e, (unsigned)c->prof);
+        p = pu(p, e, (unsigned)c->prof);
         p = ps(p, e, "\n");
     }
-    (void)zfile_write("udata/prof.cfg", buf, (int)(p - buf));
-    zlogd("tgfx", "configuracoes salvas em udata/*.cfg", c->drawdist);
+    (void)zfile_write("udata/gfx.cfg", buf, (int)(p - buf));
+
+    if (clean_legacy) {
+        /* Remove overrides legados separados para que udata/gfx.cfg seja fonte unica */
+        (void)zfile_remove("udata/drawdist.cfg");
+        (void)zfile_remove("udata/dynres.cfg");
+        (void)zfile_remove("udata/prof.cfg");
+    }
+}
+
+static void zmenu_save_files(const struct zgfx_cfg *c)
+{
+    zmenu_write_gfx_cfg(c, 1);
+    zlogd("tgfx", "configuracoes salvas em udata/gfx.cfg", c->drawdist);
 }
 
 int zmenu_is_open(void)
@@ -1741,7 +1761,7 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_DRAWDIST:
         n = (int)(sizeof(opt_dd) / sizeof(opt_dd[0]));
-        idx = find_opt_idx(opt_dd, n, menu_cfg.drawdist, 3);
+        idx = find_opt_idx(opt_dd, n, menu_cfg.drawdist, 0);
         menu_cfg.drawdist = opt_dd[(idx + delta + n) % n];
         break;
     case ZM_ROW_FILTER:
@@ -1934,7 +1954,7 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else p = ps(p, end, "< OFF >");
         break;
     default:
-        p = ps(p, end, "[ GRAVAR UDATA/*.CFG E VOLTAR ]");
+        p = ps(p, end, "[ GRAVAR UDATA/GFX.CFG E VOLTAR ]");
         break;
     }
     *p = 0;
@@ -1977,7 +1997,7 @@ void zmenu_draw(unsigned now_ms)
             fill_rect(12, 450, 276, 18, 0xDF0B1320u);
             fill_rect(12, 450, 3, 18, menu_toast_kind == 1 ? 0xFF00E676u : 0xFFFFB74Du);
             draw_str(22, 455,
-                     menu_toast_kind == 1 ? "SALVO EM UDATA/*.CFG (SEM RESET)"
+                     menu_toast_kind == 1 ? "SALVO EM UDATA/GFX.CFG (SEM RESET)"
                                           : "ALTERACOES REVERTIDAS",
                      menu_toast_kind == 1 ? 0xFFB9F6CAu : 0xFFFFE082u);
             zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);

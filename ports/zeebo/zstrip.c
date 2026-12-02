@@ -147,6 +147,9 @@ static int gfx_fast_alpha;     /* 1 = promove alfa modulado comum para GL_ALPHA_
 static int gfx_wobble;         /* 0 = off, 1 = GTE suave (Q9), 2 = GTE forte (Q7) */
 static int gfx_weld_off;       /* 0 = solda ativa (padrao), 1 = membros rigidos PS1 */
 static int gfx_anim_mode;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
+static int gfx_cfg_valid;      /* 1 se udata/gfx.cfg (ou gfx.cfg) existia e tinha >=1 chave valida */
+static int gfx_boot_dd = -1;   /* drawdist= lido de gfx.cfg no boot (-1 = ausente) */
+static int gfx_boot_prof = -1; /* prof= lido de gfx.cfg no boot (-1 = ausente) */
 static int sub3d_tier;         /* auto: 0=100%, 1=75%, 2=62%, 3=50% */
 static unsigned sub3d_ema_ms = 20u;
 static int sub3d_cooldown;
@@ -230,6 +233,21 @@ int zstrip_loaded_bpp(void)
     return gfx_loaded_bpp;
 }
 
+int zstrip_gfx_cfg_was_valid(void)
+{
+    return gfx_cfg_valid;
+}
+
+int zstrip_gfx_boot_drawdist(void)
+{
+    return gfx_boot_dd;
+}
+
+int zstrip_gfx_boot_prof(void)
+{
+    return gfx_boot_prof;
+}
+
 static void sub3d_enter(void)
 {
     if (sub3d_in_vp || sub3d_w <= 0 || screen_depth_test) {
@@ -254,20 +272,27 @@ static int cfg_match_ci(const char *s, const char *kw)
     return 1;
 }
 
+extern void zdraw_config_once(void) __attribute__((weak)); /* so no .mod (zlive.c) */
+
 void zstrip_gfx_init(void)
 {
-    char buf[192];
-    int n, i = 0, saw_res100 = 0;
+    char buf[256];
+    int n, i = 0, saw_res100 = 0, valid_keys = 0;
 
     if (sub3d_cfg_done) {
         return;
     }
     sub3d_cfg_done = 1;
+    gfx_cfg_valid = 0;
     n = zfile_read("udata/gfx.cfg", buf, (int)sizeof(buf) - 1);
     if (n <= 0) {
         n = zfile_read("gfx.cfg", buf, (int)sizeof(buf) - 1);
     }
     if (n <= 0) {
+        gfx_loaded_bpp = Z_TEX16 ? 16 : 32;
+        if (zdraw_config_once) {
+            zdraw_config_once();
+        }
         return;
     }
     buf[n] = 0;
@@ -289,29 +314,66 @@ void zstrip_gfx_init(void)
             if (cfg_match_ci(&buf[i], "auto")) {
                 sub3d_cfg_pct = -1;
                 sub3d_tier = 1; /* inicia em 75% (480x360) e adapta pelo FPS */
+                valid_keys++;
             } else {
-                int v = 0;
+                int v = 0, seen = 0;
 
                 while (i < n && buf[i] >= '0' && buf[i] <= '9') {
                     v = v * 10 + (buf[i++] - '0');
+                    seen = 1;
                 }
-                if (v <= 0 || v >= 100) {
-                    sub3d_cfg_pct = 0; /* res3d=100 (ou 0): 3D nativo em 640x480 sem blit */
-                    if (v == 100) {
-                        saw_res100 = 1;
+                if (seen) {
+                    valid_keys++;
+                    if (v <= 0 || v >= 100) {
+                        sub3d_cfg_pct = 0; /* res3d=100 (ou 0): 3D nativo em 640x480 sem blit */
+                        if (v == 100) {
+                            saw_res100 = 1;
+                        }
+                    } else {
+                        if (v < 25) v = 25;
+                        if (v > 80) v = 80; /* 512x384 cabe na textura 512x512 */
+                        sub3d_cfg_pct = v;
                     }
-                } else {
-                    if (v < 25) v = 25;
-                    if (v > 80) v = 80; /* 512x384 cabe na textura 512x512 */
-                    sub3d_cfg_pct = v;
                 }
             }
         } else if (cfg_match_ci(&buf[i], "upscale=")) {
             i += 8;
-            sub3d_upscale_near = cfg_match_ci(&buf[i], "near") ? 1 : 0;
+            if (cfg_match_ci(&buf[i], "near")) {
+                sub3d_upscale_near = 1;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "lin")) {
+                sub3d_upscale_near = 0;
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "dynres=")) {
+            int v = 0, seen = 0;
+
+            i += 7;
+            while (i < n && buf[i] >= '0' && buf[i] <= '9') {
+                v = v * 10 + (buf[i++] - '0');
+                seen = 1;
+            }
+            if (seen) {
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "drawdist=")) {
+            int v = 0, seen = 0;
+
+            i += 9;
+            while (i < n && buf[i] >= '0' && buf[i] <= '9') {
+                v = v * 10 + (buf[i++] - '0');
+                seen = 1;
+            }
+            if (seen && v >= 10 && v <= 100) {
+                gfx_boot_dd = v;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "dither=")) {
             i += 7;
-            sub3d_dither_off = (buf[i] == '0') ? 1 : 0;
+            if (buf[i] == '0' || buf[i] == '1') {
+                sub3d_dither_off = (buf[i] == '0') ? 1 : 0;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "bpp=")) {
             int v = 0;
 
@@ -321,25 +383,49 @@ void zstrip_gfx_init(void)
             }
             if (v == 4 || v == 8 || v == 16 || v == 32) {
                 gfx_tex_bpp = (v == 32) ? 0 : v;
+                valid_keys++;
             }
         } else if (cfg_match_ci(&buf[i], "filter=")) {
             i += 7;
-            gfx_tex_nearest = cfg_match_ci(&buf[i], "near") ? 1 : 0;
+            if (cfg_match_ci(&buf[i], "near")) {
+                gfx_tex_nearest = 1;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "lin")) {
+                gfx_tex_nearest = 0;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "fastalpha=")) {
             i += 10;
-            gfx_fast_alpha = (buf[i] == '1') ? 1 : 0;
+            if (buf[i] == '0' || buf[i] == '1') {
+                gfx_fast_alpha = (buf[i] == '1') ? 1 : 0;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "wobble=")) {
             i += 7;
             if (buf[i] >= '0' && buf[i] <= '2') {
                 gfx_wobble = buf[i] - '0';
+                valid_keys++;
             }
         } else if (cfg_match_ci(&buf[i], "weld=")) {
             i += 5;
-            gfx_weld_off = (buf[i] == '0') ? 1 : 0;
+            if (buf[i] == '0' || buf[i] == '1') {
+                gfx_weld_off = (buf[i] == '0') ? 1 : 0;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "anim=")) {
             i += 5;
             if (buf[i] >= '0' && buf[i] <= '2') {
                 gfx_anim_mode = buf[i] - '0';
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "prof=")) {
+            i += 5;
+            if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
+                gfx_boot_prof = 3;
+                valid_keys++;
+            } else if (buf[i] >= '0' && buf[i] <= '3') {
+                gfx_boot_prof = buf[i] - '0';
+                valid_keys++;
             }
         }
         while (i < n && buf[i] != '\n' && buf[i] != ' ' && buf[i] != '\t' && buf[i] != ';') {
@@ -348,6 +434,10 @@ void zstrip_gfx_init(void)
         if (i < n && buf[i] == ';') {
             i++;
         }
+    }
+    gfx_cfg_valid = (valid_keys > 0);
+    if (zdraw_config_once) {
+        zdraw_config_once();
     }
     if (sub3d_cfg_pct != 0) {
         zlogd("tgfx", "sub-resolucao 3D com HUD 480p ativa (res3d)", sub3d_cfg_pct);
@@ -420,7 +510,7 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->res3d = (sub3d_cfg_pct == 0) ? 100 : sub3d_cfg_pct;
     out->upscale = sub3d_upscale_near ? 1 : 0;
     out->dynres = sa1_egl_get_dynres();
-    out->drawdist = (&zdraw_pct != 0) ? zdraw_pct : 50;
+    out->drawdist = (&zdraw_pct != 0) ? zdraw_pct : 100;
     out->filter = gfx_tex_nearest ? 1 : 0;
     out->bpp = gfx_tex_bpp ? gfx_tex_bpp : (Z_TEX16 ? 16 : 32);
     out->fastalpha = gfx_fast_alpha ? 1 : 0;
@@ -2735,7 +2825,6 @@ void zscene_init(void)
  * 1/w (maior é mais perto). Na projeção 2D (glOrtho com perto -1 e longe 1) a
  * profundidade da janela é (1 - z) / 2: maior 1/w dá menor profundidade, então
  * o teste é LEQUAL com clear em 1. */
-extern void zdraw_config_once(void) __attribute__((weak)); /* so no .mod (zlive.c) */
 
 void zscene_game_frame(void)
 {
@@ -2753,8 +2842,8 @@ void zscene_game_frame(void)
         int pct = sub3d_cfg_pct < 0 ? auto_pcts[sub3d_tier] : sub3d_cfg_pct;
 
         if (pct > 0 && pct < 100) {
-            int w = ((vp_w * pct) / 100) & ~1;
-            int h = ((vp_h * pct) / 100) & ~1;
+            int w = ((640 * pct) / 100) & ~1;
+            int h = ((480 * pct) / 100) & ~1;
 
             if (w > 512) w = 512;
             if (h > 480) h = 480;

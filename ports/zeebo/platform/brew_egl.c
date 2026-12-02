@@ -68,28 +68,20 @@ int sa1_egl_set_dynres(int pct)
     return 0;
 }
 
-static int read_dynres_cfg(void)
+static int parse_dynres_val(const char *s, int n)
 {
-    char buf[16];
-    int n, i, v = 0, seen = 0;
+    int i, v = 0, seen = 0;
 
-    n = zfile_read("udata/dynres.cfg", buf, (int)sizeof(buf) - 1);
-    if (n <= 0) {
-        n = zfile_read("dynres.cfg", buf, (int)sizeof(buf) - 1);
-    }
-    if (n <= 0) {
-        return Z_DYNRES;
-    }
     for (i = 0; i < n; i++) {
-        if (buf[i] >= '0' && buf[i] <= '9') {
-            v = v * 10 + (buf[i] - '0');
+        if (s[i] >= '0' && s[i] <= '9') {
+            v = v * 10 + (s[i] - '0');
             seen = 1;
         } else if (seen) {
             break;
         }
     }
     if (!seen) {
-        return Z_DYNRES;
+        return -1;
     }
     if (v <= 0 || v >= 100) {
         return 0;
@@ -98,6 +90,49 @@ static int read_dynres_cfg(void)
         v = 25;
     }
     return v;
+}
+
+static int read_dynres_cfg(void)
+{
+    char buf[256];
+    int n, i;
+
+    n = zfile_read("udata/dynres.cfg", buf, (int)sizeof(buf) - 1);
+    if (n <= 0) {
+        n = zfile_read("dynres.cfg", buf, (int)sizeof(buf) - 1);
+    }
+    if (n > 0) {
+        int v = parse_dynres_val(buf, n);
+
+        if (v >= 0) {
+            return v;
+        }
+    }
+    /* tambem aceita dynres= unificado dentro de udata/gfx.cfg */
+    n = zfile_read("udata/gfx.cfg", buf, (int)sizeof(buf) - 1);
+    if (n <= 0) {
+        n = zfile_read("gfx.cfg", buf, (int)sizeof(buf) - 1);
+    }
+    if (n > 0) {
+        for (i = 0; i + 7 <= n; i++) {
+            if ((i == 0 || buf[i - 1] == '\n' || buf[i - 1] == ' ' ||
+                 buf[i - 1] == '\t' || buf[i - 1] == ';') &&
+                (buf[i] == 'd' || buf[i] == 'D') &&
+                (buf[i + 1] == 'y' || buf[i + 1] == 'Y') &&
+                (buf[i + 2] == 'n' || buf[i + 2] == 'N') &&
+                (buf[i + 3] == 'r' || buf[i + 3] == 'R') &&
+                (buf[i + 4] == 'e' || buf[i + 4] == 'E') &&
+                (buf[i + 5] == 's' || buf[i + 5] == 'S') &&
+                buf[i + 6] == '=') {
+                int v = parse_dynres_val(&buf[i + 7], n - (i + 7));
+
+                if (v >= 0) {
+                    return v;
+                }
+            }
+        }
+    }
+    return Z_DYNRES;
 }
 
 boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
