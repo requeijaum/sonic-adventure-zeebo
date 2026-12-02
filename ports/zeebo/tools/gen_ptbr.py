@@ -15,12 +15,14 @@ Formato binario ZLOC v1 ('ZLOC' 0x434F4C5A LE):
 """
 import ctypes
 import glob
+import json
 import os
 import re
 import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 
 ZLOC_MAGIC = 0x434F4C5A  # 'ZLOC' LE
 
@@ -1099,8 +1101,178 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
 }
 
 
-def extract_usa_disc_en_es(repo_root: str) -> tuple[dict[int, str], dict[int, str]]:
-    """Extrai opcionalmente tabelas de 5 idiomas (JA/EN/FR/ES/DE) do disco USA Rev A local."""
+CP1252_TO_LATIN1 = str.maketrans({
+    "\u2018": "'", "\u2019": "'", "\u201a": ",",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"',
+    "\u2026": "...", "\u2013": "-", "\u2014": "-",
+    "\u0152": "OE", "\u0153": "oe", "\u0160": "S", "\u0161": "s",
+    "\u0178": "Y", "\u017d": "Z", "\u017e": "z", "\u02c6": "^", "\u02dc": "~",
+    "\u2122": "TM", "\u2022": "-", "\u20ac": "EUR",
+})
+
+SUMMARY_REUSED_HEADERS: dict[str, tuple[str, str, str]] = {
+    "TEXT_10":  ("\tEu sou o Sonic!", "\tI'm Sonic!", "\t¡Soy Sonic!"),
+    "TEXT_11":  ("\tSonic the Hedgehog!", "\tSonic the Hedgehog!", "\t¡Sonic the Hedgehog!"),
+    "TEXT_161": ("\tMeu nome é Miles \"Tails\" Prower,", "\tMy name is Miles \"Tails\" Prower,", "\tMe llamo Miles \"Tails\" Prower,"),
+    "TEXT_162": ("\tmas podem me chamar de Tails!", "\tbut everyone calls me Tails!", "\t¡pero todos me llaman Tails!"),
+    "TEXT_182": ("\tEu sou o Tails!", "\tI'm Tails!", "\t¡Soy Tails!"),
+    "TEXT_187": ("\tvamos ver!", "\tlet's see!", "\t¡veamos!"),
+    "TEXT_255": ("\tEu sou Knuckles the Echidna.", "\tI'm Knuckles the Echidna.", "\tSoy Knuckles the Echidna."),
+    "TEXT_256": ("\tPodem me chamar de Knuckles.", "\tYou can call me Knuckles.", "\tPuedes llamarme Knuckles."),
+    "TEXT_335": ("\tEu sou a Amy Rose! Uma garota", "\tI'm Amy Rose! A cheerful", "\t¡Soy Amy Rose! ¡Una chica"),
+    "TEXT_346": ("\talegre e cheia de energia!", "\tand energetic girl!", "\talegre y llena de energía!"),
+    "TEXT_390": ("\tE-102. Codinome: \"Gamma\".", "\tE-102. Code name: \"Gamma\".", "\tE-102. Nombre clave: \"Gamma\"."),
+    "TEXT_391": ("\tFoi esse o nome que o homem me deu.", "\tThat was the name the man gave me.", "\tÉse fue el nombre que me dio aquel hombre."),
+    "TEXT_392": ("\tO nome dele é Dr. Eggman.", "\tHis name is Dr. Eggman.", "\tSu nombre es Dr. Robotnik."),
+    "TEXT_399": ("\tEu sou E-102, codinome \"Gamma\",", "\tI am E-102, code name \"Gamma\",", "\tSoy E-102, nombre clave \"Gamma\","),
+    "TEXT_400": ("\tum robô criado pelo", "\ta robot created by", "\tun robot creado por el"),
+    "TEXT_401": ("\tDr. Eggman.", "\tDr. Eggman.", "\tDr. Robotnik."),
+    "TEXT_412": ("\t\"Vá até a cela e pegue o pássaro da garota.\"", "\t\"Go to the cell and take the bird.\"", "\t\"Ve a la celda y quítale el pájaro.\""),
+    "TEXT_413": ("\tEssa foi a minha próxima ordem.", "\tThat was my next order.", "\tÉsa fue mi siguiente orden."),
+    "TEXT_414": ("\tMissão aceita. Iniciando operação.", "\tMission acknowledged. Moving out.", "\tMisión aceptada. Iniciando operación."),
+    "TEXT_430": ("\tEu sou E-102 \"Gamma\".", "\tI am E-102 \"Gamma\".", "\tSoy E-102 \"Gamma\"."),
+    "TEXT_437": ("\tPor decisão própria, destruirei os robôs", "\tBy my own will, I must destroy Eggman's", "\tPor decisión propia, destruiré los robots"),
+    "TEXT_438": ("\tde Eggman e libertarei os animais", "\tmachines and rescue the animals", "\tde Robotnik y rescataré a los animales"),
+    "TEXT_439": ("\tque lhes servem de energia.", "\ttrapped inside them.", "\tatrapados en su interior."),
+    "TEXT_450": ("\tHuum... Eu sou o Big, o gato.", "\tMmm... I'm Big the Cat.", "\tMmm... Soy Big el Gato."),
+}
+
+
+def sanitize_latin1(raw_b: bytes) -> str:
+    b = raw_b[1:] if raw_b[:1] in (b"\t", b"\a") else raw_b
+    b = b.replace(b"\r\n", b"\n").replace(b"\n\x07", b"\n").replace(b"\n\t", b"\n").replace(b"\x07", b"")
+    s = b.decode("cp1252", errors="ignore").translate(CP1252_TO_LATIN1)
+    out = "".join(ch for ch in s if ch == "\n" or 0x20 <= ord(ch) <= 0x7E or 0xA0 <= ord(ch) <= 0xFF)
+    return out.strip("\x00")
+
+
+def valid_latin_str(s: str) -> bool:
+    if not s or len(s.encode("utf-8")) >= 500:
+        return False
+    ascii_ok = sum(1 for ch in s if ch == "\n" or 0x20 <= ord(ch) <= 0x7E)
+    if ascii_ok < len(s) * 0.72:
+        return False
+    return any(ch.isalpha() for ch in s) or (len(s) <= 12 and all(ch in "0123456789 !?.,'-()\n" for ch in s))
+
+
+def _norm_jp_bytes(b: bytes) -> bytes:
+    body = b[1:] if b[:1] in (b"\t", b"\a") else b
+    return body.replace(b"\n\x07", b"\n").replace(b"\n\t", b"\n").replace(b"\x07", b"")
+
+
+def _count_script_branches(blob: bytes, base: int, p_script: int) -> int:
+    if p_script == 0:
+        return 1
+    off = p_script - base
+    if off < 0 or off >= len(blob):
+        return 0
+    branches = 1
+    while off + 2 <= len(blob):
+        w = struct.unpack_from("<h", blob, off)[0]
+        off += 2
+        if w == -1:
+            return branches
+        if w == -2:
+            branches += 1
+        elif w in (-3, -4, -5):
+            off += 2
+        elif w in (-6, -7):
+            while off + 2 <= len(blob) and struct.unpack_from("<h", blob, off)[0] >= 0:
+                off += 2
+        else:
+            return 0
+    return 0
+
+
+def _parse_field_messages(blob: bytes) -> list[list[list[bytes]]]:
+    if len(blob) < 16:
+        return []
+    people, tbl_ptr = struct.unpack_from("<II", blob, 0)
+    base = 0x0CB48000
+    for b_cand in (0x0CB46000, 0x0CB48000, 0x0CB4A000):
+        toff = tbl_ptr - b_cand
+        if 8 <= toff <= len(blob) - 8:
+            p0 = struct.unpack_from("<I", blob, toff)[0]
+            if p0 == 0 or (b_cand <= p0 < b_cand + len(blob)):
+                base = b_cand
+                break
+    toff = tbl_ptr - base
+    if toff < 8 or toff >= len(blob):
+        return []
+    rows = []
+    pos = toff
+    while pos + 8 <= len(blob):
+        p_scr, p_runs = struct.unpack_from("<II", blob, pos)
+        ok_scr = (p_scr == 0) or (base <= p_scr < base + len(blob))
+        ok_run = (p_runs == 0) or (base <= p_runs < base + len(blob))
+        if not (ok_scr and ok_run) or (p_scr == 0 and p_runs == 0 and len(rows) >= people):
+            break
+        nb = _count_script_branches(blob, base, p_scr) if p_runs != 0 else 0
+        branch_runs = []
+        if p_runs != 0 and nb > 0:
+            roff = p_runs - base
+            for _ in range(nb):
+                lines = []
+                while roff + 4 <= len(blob):
+                    ps = struct.unpack_from("<I", blob, roff)[0]
+                    roff += 4
+                    if ps == 0:
+                        break
+                    if base <= ps < base + len(blob):
+                        end = blob.find(b"\x00", ps - base)
+                        lines.append(blob[ps - base:end])
+                    else:
+                        break
+                branch_runs.append(lines)
+        rows.append(branch_runs)
+        pos += 8
+    return rows
+
+
+def _align_balloon_run(bj_list: list[bytes], bw_list: list[bytes]) -> list[tuple[bytes, bytes]]:
+    n, m = len(bj_list), len(bw_list)
+    if n == 0 or m == 0:
+        return []
+    clean_w = [x[1:] if x[:1] in (b"\t", b"\a") else x for x in bw_list]
+    if n == m:
+        return [(bj_list[i], clean_w[i]) for i in range(n)]
+    if m > n:
+        return [(bj_list[i], b"\n".join(clean_w[(i * m) // n:((i + 1) * m) // n])) for i in range(n)]
+    all_lines = [ln for item in clean_w for ln in item.split(b"\n") if ln.strip()]
+    if len(all_lines) >= n:
+        L = len(all_lines)
+        return [(bj_list[i], b"\n".join(all_lines[(i * L) // n:((i + 1) * L) // n])) for i in range(n)]
+    padded = all_lines + [b"..."] * (n - len(all_lines))
+    return [(bj_list[i], padded[i]) for i in range(n)]
+
+
+def _fit_summary_lines(src_lines: list[str], n_slots: int) -> list[str]:
+    if n_slots <= 0:
+        return []
+    clean = [ln.strip() for ln in src_lines if ln.strip()]
+    if not clean:
+        return ["\t "] * n_slots
+    if len(clean) == n_slots and all(len(x) <= 44 for x in clean):
+        return ["\t" + ln for ln in clean]
+    text = " ".join(clean)
+    best = None
+    for width in range(28, 48):
+        wrapped = textwrap.wrap(text, width=width, break_long_words=False, break_on_hyphens=False)
+        if len(wrapped) <= n_slots:
+            best = wrapped
+            break
+    if best is None:
+        wrapped = textwrap.wrap(text, width=44, break_long_words=False, break_on_hyphens=False)
+        best = wrapped[:n_slots - 1] + [" ".join(wrapped[n_slots - 1:])]
+    while len(best) < n_slots:
+        best.append(" ")
+    return ["\t" + ln for ln in best]
+
+
+def extract_usa_disc_en_es(
+    repo_root: str,
+) -> tuple[dict[int, str], dict[int, str], dict[bytes, str], dict[bytes, str]]:
+    """Extrai opcionalmente todas as strings oficiais EN/ES do disco USA Rev A local."""
     if "SA1_USA_TRACK3" in os.environ:
         env_p = os.environ["SA1_USA_TRACK3"]
         track3 = env_p if (env_p and os.path.isfile(env_p)) else ""
@@ -1111,15 +1283,17 @@ def extract_usa_disc_en_es(repo_root: str) -> tuple[dict[int, str], dict[int, st
         )
         track3 = def_p if os.path.isfile(def_p) else ""
     if not track3:
-        return {}, {}
+        return {}, {}, {}, {}
 
     prs_c = os.path.join(repo_root, "ports", "zeebo", "assets", "prs.c")
     prs_inc = os.path.join(repo_root, "ports", "zeebo", "assets")
     if not os.path.isfile(prs_c):
-        return {}, {}
+        return {}, {}, {}, {}
 
     en_by_hash: dict[int, str] = {}
     es_by_hash: dict[int, str] = {}
+    en_by_norm: dict[bytes, str] = {}
+    es_by_norm: dict[bytes, str] = {}
 
     with tempfile.TemporaryDirectory() as td:
         so_path = os.path.join(td, "libprs_host.so")
@@ -1134,7 +1308,14 @@ def extract_usa_disc_en_es(repo_root: str) -> tuple[dict[int, str], dict[int, st
             libprs.prs_unpack.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
             libprs.prs_unpack.restype = ctypes.c_int
         except Exception:
-            return {}, {}
+            return {}, {}, {}, {}
+
+        def unpack_prs(raw: bytes) -> bytes:
+            cap = libprs.prs_decompressed_size(raw, len(raw))
+            if cap <= 0 or cap > 6 * 1024 * 1024:
+                return b""
+            dst = ctypes.create_string_buffer(cap)
+            return dst.raw[:cap] if libprs.prs_unpack(raw, len(raw), dst, cap) == cap else b""
 
         def read_sec(fh, lba: int) -> bytes:
             fh.seek((lba - 45000) * 2352 + 16)
@@ -1167,104 +1348,271 @@ def extract_usa_disc_en_es(repo_root: str) -> tuple[dict[int, str], dict[int, st
                     pos += rlen
             return entries
 
-        def clean_sub(raw_s: bytes) -> str:
+        def ok_ja(raw_s: bytes) -> bool:
+            if not raw_s or len(raw_s) > 480:
+                return False
             b = raw_s[1:] if raw_s[:1] in (b"\t", b"\a") else raw_s
-            return b.replace(b"\n\x07", b"\n").replace(b"\x07", b"").decode("cp1252", errors="replace").strip("\x00")
+            if not b or any((c < 0x20 and c not in (7, 9, 10, 13)) or c == 0x7F for c in b):
+                return False
+            try:
+                b.decode("cp932")
+                return any(c >= 0x80 for c in b)
+            except UnicodeDecodeError:
+                return False
 
-        def scan_blob(blob: bytes, bases: tuple[int, ...]):
+        def record_pair(sj: bytes, se_s: str, ss_s: str):
+            b_ja = sj[1:] if sj[:1] in (b"\t", b"\a") else sj
+            h = fnv1a_64(b_ja)
+            nk = _norm_jp_bytes(sj)
+            en_by_hash[h] = se_s
+            es_by_hash[h] = ss_s
+            en_by_norm[nk] = se_s
+            es_by_norm[nk] = ss_s
+
+        def scan_blob(blob: bytes, extra_bases: tuple[int, ...] = ()):
             sz = len(blob)
             nd = sz // 4
             if nd < 8:
                 return
             dwords = struct.unpack_from(f"<{nd}I", blob, 0)
+            bases = list(dict.fromkeys(list(extra_bases) + [
+                0x0C900000, 0x0C920000, 0x8C900000, 0x8C920000,
+                0x0CA70000, 0x0CB00000, 0x0CB80000, 0x8C010000, 0x0C710000,
+            ]))
+
             # Padrao 1: cabecalho de 5 tabelas [t_ja, t_en, t_fr, t_es, t_de]
             for i in range(nd - 4):
                 t0 = dwords[i]
-                if t0 < 0x0C800000:
+                if (t0 & 0x7F000000) != 0x0C000000:
                     continue
                 d1 = dwords[i + 1] - t0
-                if d1 < 4 or d1 > 2048 or (d1 & 3) != 0:
+                if d1 < 4 or d1 > 4096 or (d1 & 3) != 0:
                     continue
-                if (dwords[i + 2] - dwords[i + 1] != d1 or
-                        dwords[i + 3] - dwords[i + 2] != d1 or
-                        dwords[i + 4] - dwords[i + 3] != d1):
+                if dwords[i + 2] - dwords[i + 1] != d1 or dwords[i + 3] - dwords[i + 2] != d1:
+                    continue
+                if abs((dwords[i + 4] - dwords[i + 3]) - d1) > 8:
                     continue
                 cnt = d1 // 4
                 for base in bases:
-                    if base <= t0 and (dwords[i + 4] + d1 - base) <= sz:
+                    if base <= t0 and (dwords[i + 3] + d1 - base) <= sz:
                         o0 = (t0 - base) // 4
-                        if o0 + 5 * cnt > nd:
+                        if o0 + 4 * cnt > nd:
                             continue
-                        if not all(dwords[o0 + k] == 0 or (base <= dwords[o0 + k] < base + sz) for k in range(5 * cnt)):
+                        if not all(dwords[o0 + k] == 0 or (base <= dwords[o0 + k] < base + sz) for k in range(4 * cnt)):
                             continue
+                        pairs = []
                         for idx in range(cnt):
-                            p_ja = dwords[o0 + idx]
-                            p_en = dwords[o0 + cnt + idx]
-                            p_es = dwords[o0 + 3 * cnt + idx]
-                            if p_ja == 0:
+                            p_ja, p_en, p_es = dwords[o0 + idx], dwords[o0 + cnt + idx], dwords[o0 + 3 * cnt + idx]
+                            if p_ja == 0 or p_en == 0:
                                 continue
-                            s_ja = blob[p_ja - base: blob.find(b"\x00", p_ja - base)]
-                            b_ja = s_ja[1:] if s_ja[:1] in (b"\t", b"\a") else s_ja
-                            if not b_ja or not any(c >= 0x80 for c in b_ja):
-                                continue
-                            h = fnv1a_64(b_ja)
-                            if p_en:
-                                s_en = clean_sub(blob[p_en - base: blob.find(b"\x00", p_en - base)])
-                                if 0 < len(s_en.encode("utf-8")) < 500:
-                                    en_by_hash[h] = s_en
-                            if p_es:
-                                s_es = clean_sub(blob[p_es - base: blob.find(b"\x00", p_es - base)])
-                                if 0 < len(s_es.encode("utf-8")) < 500:
-                                    es_by_hash[h] = s_es
-                        break
+                            s_ja = blob[p_ja - base:blob.find(b"\x00", p_ja - base)]
+                            s_en = sanitize_latin1(blob[p_en - base:blob.find(b"\x00", p_en - base)])
+                            s_es = sanitize_latin1(blob[p_es - base:blob.find(b"\x00", p_es - base)]) if p_es else s_en
+                            if ok_ja(s_ja) and valid_latin_str(s_en):
+                                pairs.append((s_ja, s_en, s_es if valid_latin_str(s_es) else s_en))
+                        if pairs:
+                            for s_ja, s_en, s_es in pairs:
+                                record_pair(s_ja, s_en, s_es)
+                            break
 
             # Padrao 2: quintuplas de structs de dica {ptr, dur, voice, 0} x 5 idiomas (B_*.PRS)
             for i in range(nd - 20):
                 dur = dwords[i + 1]
-                if not (30 <= dur <= 1200) or dwords[i + 3] != 0:
+                if not (15 <= dur <= 1800) or dwords[i + 3] != 0:
                     continue
-                if not all(dwords[i + 4 * L + 1] == dur and dwords[i + 4 * L + 2] == dwords[i + 2] and dwords[i + 4 * L + 3] == 0 for L in range(1, 5)):
+                if not all(dwords[i + 4 * L + 1] == dur and dwords[i + 4 * L + 3] == 0 for L in range(1, 5)):
                     continue
                 ptrs = [dwords[i + 4 * L] for L in range(5)]
                 for base in bases:
                     if all(base <= p < base + sz for p in ptrs):
-                        s_ja = blob[ptrs[0] - base: blob.find(b"\x00", ptrs[0] - base)]
-                        b_ja = s_ja[1:] if s_ja[:1] in (b"\t", b"\a") else s_ja
-                        if b_ja and any(c >= 0x80 for c in b_ja):
-                            h = fnv1a_64(b_ja)
-                            s_en = clean_sub(blob[ptrs[1] - base: blob.find(b"\x00", ptrs[1] - base)])
-                            s_es = clean_sub(blob[ptrs[3] - base: blob.find(b"\x00", ptrs[3] - base)])
-                            if 0 < len(s_en.encode("utf-8")) < 500:
-                                en_by_hash[h] = s_en
-                            if 0 < len(s_es.encode("utf-8")) < 500:
-                                es_by_hash[h] = s_es
+                        s_ja = blob[ptrs[0] - base:blob.find(b"\x00", ptrs[0] - base)]
+                        s_en = sanitize_latin1(blob[ptrs[1] - base:blob.find(b"\x00", ptrs[1] - base)])
+                        s_es = sanitize_latin1(blob[ptrs[3] - base:blob.find(b"\x00", ptrs[3] - base)])
+                        if ok_ja(s_ja) and valid_latin_str(s_en):
+                            record_pair(s_ja, s_en, s_es if valid_latin_str(s_es) else s_en)
                         break
 
+            # Padrao 3: 5 tabelas paralelas de struct script_row {script, runs} (STG* / ADV0100 / ADV0130)
+            for i in range(nd - 4):
+                t0 = dwords[i]
+                if (t0 & 0x7F000000) != 0x0C000000:
+                    continue
+                d1 = dwords[i + 1] - t0
+                if d1 < 8 or d1 > 4096 or (d1 & 7) != 0:
+                    continue
+                if dwords[i + 2] - dwords[i + 1] != d1 or dwords[i + 3] - dwords[i + 2] != d1:
+                    continue
+                nrows = d1 // 8
+                for base in bases:
+                    if base <= t0 and (dwords[i + 3] + d1 - base) <= sz:
+                        o0 = (t0 - base) // 4
+                        if o0 + 8 * nrows > nd:
+                            continue
+
+                        def rd_n_page_runs(p_run: int, nb: int) -> list[list[bytes]]:
+                            runs_out = []
+                            po = p_run - base
+                            for _ in range(nb):
+                                cur_r = []
+                                while po + 8 <= sz:
+                                    pt, _st = struct.unpack_from("<II", blob, po)
+                                    po += 8
+                                    if pt == 0:
+                                        break
+                                    if base <= pt < base + sz:
+                                        cur_r.append(blob[pt - base:blob.find(b"\x00", pt - base)])
+                                    else:
+                                        return []
+                                runs_out.append(cur_r)
+                            return runs_out
+
+                        got_any = False
+                        for r_idx in range(nrows):
+                            p_scr_ja, p_run_ja = dwords[o0 + 2 * r_idx], dwords[o0 + 2 * r_idx + 1]
+                            p_run_en = dwords[o0 + 2 * (nrows + r_idx) + 1]
+                            p_run_es = dwords[o0 + 2 * (3 * nrows + r_idx) + 1]
+                            if p_run_ja == 0 or p_run_en == 0 or not (base <= p_run_ja < base + sz and base <= p_run_en < base + sz):
+                                continue
+                            nb = _count_script_branches(blob, base, p_scr_ja)
+                            if nb <= 0:
+                                continue
+                            rj_runs = rd_n_page_runs(p_run_ja, nb)
+                            re_runs = rd_n_page_runs(p_run_en, nb)
+                            rs_runs = rd_n_page_runs(p_run_es, nb) if (base <= p_run_es < base + sz) else re_runs
+                            for bj, be, bs in zip(rj_runs, re_runs, rs_runs):
+                                for sj, se in _align_balloon_run(bj, be):
+                                    se_s = sanitize_latin1(se)
+                                    if ok_ja(sj) and valid_latin_str(se_s):
+                                        ss_map = dict(_align_balloon_run(bj, bs))
+                                        ss_s = sanitize_latin1(ss_map.get(sj, se))
+                                        record_pair(sj, se_s, ss_s if valid_latin_str(ss_s) else se_s)
+                                        got_any = True
+                        if got_any:
+                            break
+
+        bz_dir = os.path.join(repo_root, "build", "zeebo")
         with open(track3, "rb") as fh:
             pvd = read_sec(fh, 45016)
             if pvd[1:6] != b"CD001":
-                return {}, {}
+                return {}, {}, {}, {}
             root_lba, root_sz = struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0]
             root = list_dir(fh, root_lba, root_sz)
             if "1ST_READ.BIN" in root:
                 scan_blob(read_iso_file(fh, *root["1ST_READ.BIN"]), (0x8C010000,))
             if "SONICADV" in root:
                 sa_dir = list_dir(fh, *root["SONICADV"])
+
+                # 1. Varre os 20 bancos de mensagens NPC/Tikal (*_MES_*_{J,E,S}.BIN <-> build/zeebo/*_mes_*.bin)
+                if os.path.isdir(bz_dir):
+                    for fn in sorted(os.listdir(bz_dir)):
+                        if "mes" not in fn.lower() or not fn.lower().endswith(".bin"):
+                            continue
+                        stem = fn[:-4].upper()
+                        if f"{stem}_J.BIN" not in sa_dir or f"{stem}_E.BIN" not in sa_dir or f"{stem}_S.BIN" not in sa_dir:
+                            continue
+                        jp_rows = _parse_field_messages(open(os.path.join(bz_dir, fn), "rb").read())
+                        uj_rows = _parse_field_messages(read_iso_file(fh, *sa_dir[f"{stem}_J.BIN"]))
+                        ue_rows = _parse_field_messages(read_iso_file(fh, *sa_dir[f"{stem}_E.BIN"]))
+                        us_rows = _parse_field_messages(read_iso_file(fh, *sa_dir[f"{stem}_S.BIN"]))
+
+                        body_en: dict[bytes, str] = {}
+                        body_es: dict[bytes, str] = {}
+                        for rj, re_, rs in zip(uj_rows, ue_rows, us_rows):
+                            for bj, be, bs in zip(rj, re_, rs):
+                                for sj, se in _align_balloon_run(bj, be):
+                                    se_s = sanitize_latin1(se)
+                                    if valid_latin_str(se_s):
+                                        body_en[_norm_jp_bytes(sj)] = se_s
+                                for sj, ss in _align_balloon_run(bj, bs):
+                                    ss_s = sanitize_latin1(ss)
+                                    if valid_latin_str(ss_s):
+                                        body_es[_norm_jp_bytes(sj)] = ss_s
+
+                        for r_i, rj in enumerate(jp_rows):
+                            for b_i, bj in enumerate(rj):
+                                fb_en = dict(_align_balloon_run(bj, ue_rows[r_i][b_i])) if (r_i < len(ue_rows) and b_i < len(ue_rows[r_i])) else {}
+                                fb_es = dict(_align_balloon_run(bj, us_rows[r_i][b_i])) if (r_i < len(us_rows) and b_i < len(us_rows[r_i])) else {}
+                                for sj in bj:
+                                    b_ja = sj[1:] if sj[:1] in (b"\t", b"\a") else sj
+                                    if not b_ja or not any(c >= 0x80 for c in b_ja):
+                                        continue
+                                    h = fnv1a_64(b_ja)
+                                    nk = _norm_jp_bytes(sj)
+                                    if nk in body_en:
+                                        en_by_hash[h] = body_en[nk]
+                                    elif sj in fb_en:
+                                        se_s = sanitize_latin1(fb_en[sj])
+                                        if valid_latin_str(se_s):
+                                            en_by_hash[h] = se_s
+                                    if nk in body_es:
+                                        es_by_hash[h] = body_es[nk]
+                                    elif sj in fb_es:
+                                        ss_s = sanitize_latin1(fb_es[sj])
+                                        if valid_latin_str(ss_s):
+                                            es_by_hash[h] = ss_s
+
+                # 2. Varre todos os modulos .PRS relevantes
                 for fn, (flba, fsz) in sorted(sa_dir.items()):
                     if not fn.endswith(".PRS"):
                         continue
                     low = fn[:-4].lower()
-                    if not low.startswith(("ev", "b_", "stg", "adv", "al_", "advertise", "summary", "minicart", "shooting", "sboard", "tikal")):
+                    if not low.startswith(("ev", "b_", "stg", "adv", "al_", "advertise", "summary", "minicart", "shooting", "sboard", "tikal", "hint")):
                         continue
-                    raw = read_iso_file(fh, flba, fsz)
-                    cap = libprs.prs_decompressed_size(raw, len(raw))
-                    if cap <= 0 or cap > 6 * 1024 * 1024:
-                        continue
-                    dst = ctypes.create_string_buffer(cap)
-                    if libprs.prs_unpack(raw, len(raw), dst, cap) == cap:
-                        scan_blob(dst.raw[:cap], (0x0C900000, 0x8C900000, 0x0CB00000, 0x0CB80000))
+                    blob = unpack_prs(read_iso_file(fh, flba, fsz))
+                    if blob:
+                        scan_blob(blob)
 
-    return en_by_hash, es_by_hash
+                # 3. Alinha as 7 historias de SUMMARY.PRS (tabela [7][5] em 0x3460, base 0x8C900000)
+                sum_c_path = os.path.join(repo_root, "modules", "summary", "summary.c")
+                sum_inc_path = os.path.join(repo_root, "build", "gen", "modules", "summary", "summary", "text.inc")
+                if "SUMMARY.PRS" in sa_dir and os.path.isfile(sum_c_path) and os.path.isfile(sum_inc_path):
+                    sum_b = unpack_prs(read_iso_file(fh, *sa_dir["SUMMARY.PRS"]))
+                    if len(sum_b) > 0x9000:
+                        sum_c = open(sum_c_path, encoding="utf-8").read()
+                        sum_inc = parse_text_inc(sum_inc_path)
+                        b_sum = 0x8C900000
+                        ptrs35 = struct.unpack_from("<35I", sum_b, 0x3460)
+                        usa_char_order = ["sonic", "tails", "knuckles", "amy", "big", "e102", "supersonic"]
+                        for tk, (_pt_h, en_h, es_h) in SUMMARY_REUSED_HEADERS.items():
+                            if tk in sum_inc:
+                                hh = fnv1a_64(sum_inc[tk])
+                                en_by_hash[hh] = en_h
+                                es_by_hash[hh] = es_h
+                        for ch_i, cn in enumerate(usa_char_order):
+                            m_lines = re.search(rf"char \*{cn}_summary_lines\[\d+\] = \{{([^}}]+)\}};", sum_c, re.S)
+                            m_pgs = re.search(rf"struct summary_page {cn}_summary_pages\[\d+\] = \{{(.*?)\n\}};", sum_c, re.S)
+                            if not m_lines or not m_pgs:
+                                continue
+                            toks_all = re.findall(r'(TEXT_\d+|"")', m_lines.group(1))
+                            p_ja, p_en, _, p_es, _ = ptrs35[ch_i * 5:(ch_i + 1) * 5]
+                            pg_specs = re.findall(r"\{[0-9.]+F,\s*(\d+),\s*&" + cn + r"_summary_lines\[(\d+)\]\}", m_pgs.group(1))
+                            for pg_i, (cnt_s, idx_s) in enumerate(pg_specs):
+                                toks = toks_all[int(idx_s):int(idx_s) + int(cnt_s)]
+                                idx0 = 0
+                                while idx0 < len(toks) and (toks[idx0] == '""' or toks[idx0] in SUMMARY_REUSED_HEADERS):
+                                    idx0 += 1
+                                body_toks = [t for t in toks[idx0:] if t != '""' and t not in SUMMARY_REUSED_HEADERS]
+                                if not body_toks:
+                                    continue
+                                has_hdr = any(t in SUMMARY_REUSED_HEADERS for t in toks[:idx0])
+
+                                def rd_sum_pg(pp: int) -> list[str]:
+                                    _, lcnt, lptr = struct.unpack_from("<III", sum_b, (pp - b_sum) + pg_i * 12)
+                                    lptrs = struct.unpack_from(f"<{lcnt}I", sum_b, lptr - b_sum)
+                                    return [sanitize_latin1(sum_b[p - b_sum:sum_b.find(b"\x00", p - b_sum)]) for p in lptrs]
+
+                                for lang_map, pp in ((en_by_hash, p_en), (es_by_hash, p_es)):
+                                    clean_w = [x.strip() for x in rd_sum_pg(pp) if x.strip()]
+                                    if has_hdr and len(clean_w) > 1:
+                                        skip = 1
+                                        if len(clean_w) > 2 and any(k in clean_w[1] for k in ("calls me", "llaman", "call me", "llamarme", "Robotnik", "Eggman", "energetic", "energía")):
+                                            skip = 2
+                                        clean_w = clean_w[skip:]
+                                    for t, fl in zip(body_toks, _fit_summary_lines(clean_w, len(body_toks))):
+                                        if t in sum_inc:
+                                            lang_map[fnv1a_64(sum_inc[t])] = fl
+
+    return en_by_hash, es_by_hash, en_by_norm, es_by_norm
 
 
 def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, bytes], dict[int, bytes]]:
@@ -1273,12 +1621,31 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
     en_map: dict[int, bytes] = {}
     es_map: dict[int, bytes] = {}
 
-    # 0. Se o disco USA Rev A local existir, carrega base oficial EN/ES para cutscenes/chefes
-    usa_en, usa_es = extract_usa_disc_en_es(repo_root)
+    # 0. Se o disco USA Rev A local existir, carrega base oficial EN/ES (cutscenes, NPCs, dicas, resumos)
+    usa_en, usa_es, usa_en_norm, usa_es_norm = extract_usa_disc_en_es(repo_root)
     for h, s in usa_en.items():
         en_map[h] = s.encode("utf-8")
     for h, s in usa_es.items():
         es_map[h] = s.encode("utf-8")
+
+    # 0b. Carrega corpus versionado PT-BR + complementos EN/ES (ptbr_dialog.json), se presente
+    dialog_json = os.path.join(repo_root, "ports", "zeebo", "tools", "ptbr_dialog.json")
+    if os.path.isfile(dialog_json):
+        extra_db = json.loads(open(dialog_json, encoding="utf-8").read())
+        for h_hex, row in extra_db.items():
+            h_int = int(h_hex, 16)
+            if row.get("pt"):
+                enc_pt = row["pt"].encode("utf-8")
+                if 0 < len(enc_pt) < 500:
+                    pt_map[h_int] = enc_pt
+            if h_int not in en_map and row.get("en"):
+                enc_en = row["en"].encode("utf-8")
+                if 0 < len(enc_en) < 500:
+                    en_map[h_int] = enc_en
+            if h_int not in es_map and row.get("es"):
+                enc_es = row["es"].encode("utf-8")
+                if 0 < len(enc_es) < 500:
+                    es_map[h_int] = enc_es
 
     def register_raw_sjis(target: dict[int, bytes], sjis_bytes: bytes, text_utf8: str):
         if not sjis_bytes:
@@ -1290,7 +1657,17 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
         if 0 < len(enc) < 500:
             target[fnv1a_64(body)] = enc
 
-    # 1. Registra as 6 mensagens dinamicas de playable.c ("\t<nome> プレイ可能！")
+    # 1. Registra os cabecalhos reutilizaveis de summary.c em PT-BR/EN/ES
+    sum_inc_path = os.path.join(gen_root, "modules", "summary", "summary", "text.inc")
+    if os.path.isfile(sum_inc_path):
+        sum_inc = parse_text_inc(sum_inc_path)
+        for tk, (pt_s, en_s, es_s) in SUMMARY_REUSED_HEADERS.items():
+            if tk in sum_inc:
+                register_raw_sjis(pt_map, sum_inc[tk], pt_s)
+                register_raw_sjis(en_map, sum_inc[tk], en_s)
+                register_raw_sjis(es_map, sum_inc[tk], es_s)
+
+    # 2. Registra as 6 mensagens dinamicas de playable.c ("\t<nome> プレイ可能！")
     play_inc = os.path.join(gen_root, "src", "progress", "playable", "text.inc")
     if os.path.exists(play_inc):
         pd = parse_text_inc(play_inc)
@@ -1311,7 +1688,7 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
                 register_raw_sjis(en_map, raw_full, en_s)
                 register_raw_sjis(es_map, raw_full, es_s)
 
-    # 2. Varre todos os text.inc e aplica o dicionario trilingue curado
+    # 3. Varre todos os text.inc: aplica fallback normalizado USA (\n\x07 / \n\t) + CURATED_TRILINGUAL
     skip_dirs = ("src/save/card/", "modules/al_main/card/", "modules/advertise/voice_save/")
     for p in sorted(glob.glob(os.path.join(gen_root, "**", "text.inc"), recursive=True)):
         rel = os.path.relpath(p, gen_root).replace("\\", "/")
@@ -1322,14 +1699,21 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
             if not any(b >= 0x80 for b in raw_b):
                 continue
             body_b = raw_b[1:] if raw_b[0] in (9, 7) else raw_b
+            h_raw = fnv1a_64(body_b)
+            nk = _norm_jp_bytes(raw_b)
+            if h_raw not in en_map and nk in usa_en_norm:
+                en_map[h_raw] = usa_en_norm[nk].encode("utf-8")
+            if h_raw not in es_map and nk in usa_es_norm:
+                es_map[h_raw] = usa_es_norm[nk].encode("utf-8")
             try:
                 jp_str = body_b.decode("cp932")
             except UnicodeDecodeError:
                 continue
-            jp_clean = jp_str.strip(" ")
+            jp_norm = jp_str.replace("\n\t", "\n").replace("\n\x07", "\n").replace("\x07", "")
             tup = (CURATED_TRILINGUAL.get(jp_str) or
-                   CURATED_TRILINGUAL.get(jp_str.rstrip("\n")) or
-                   CURATED_TRILINGUAL.get(jp_clean))
+                   CURATED_TRILINGUAL.get(jp_norm) or
+                   CURATED_TRILINGUAL.get(jp_norm.rstrip("\n")) or
+                   CURATED_TRILINGUAL.get(jp_norm.strip(" ")))
             if tup is not None:
                 for dst_m, txt in ((pt_map, tup[0]), (en_map, tup[1]), (es_map, tup[2])):
                     if jp_str.endswith("\n") and not txt.endswith("\n"):
