@@ -1185,13 +1185,9 @@ static void draw_basic(const NJS_MODEL *model, int cull)
                 mdl[i] = fixf(x[i]);
             }
             if (__builtin_expect(zstrip_wobble_mode() != 0, 0)) {
-                int wmask = zstrip_wobble_mode() >= 2 ? ~0x3ff : ~0xff;
-
-                for (i = 0; i < 15; i++) {
-                    if ((i & 3) != 3) {
-                        mdl[i] &= wmask;
-                    }
-                }
+                zmath_apply_gte_wobble(mdl, x, model->center.x, model->center.y,
+                                       model->center.z, model->r, scale_y,
+                                       zstrip_wobble_mode(), !cull);
             }
             zstrip_model_begin(proj, mdl);
             lit = 0;

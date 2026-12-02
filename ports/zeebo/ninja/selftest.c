@@ -302,6 +302,45 @@ int main(void)
             check_flag("lantern: sombra fria azulada sem especular",
                        ((c_shd >> 16) & 0xffu) < 0x35u && (c_shd & 0xffu) >= 0x6fu);
         }
+
+        /* GTE Wobble: simetrico (media 0), preserva WORLD_LAND intacto e cancela CamPos longe */
+        {
+            float xm_far[16] = {
+                0.70710678f, 0.1227878f,  0.6963642f, 0.0f,
+                0.0f,        0.9848077f, -0.1736482f, 0.0f,
+               -0.70710678f, 0.1227878f,  0.6963642f, 0.0f,
+                0.0f,        0.0f,        0.0f,       1.0f
+            };
+            /* Objeto em (5000, 200, -6000) a apenas vz = 25 u da camera: T = V_target - R * C */
+            float cx = 5000.0f, cy = 200.0f, cz = -6000.0f;
+            float vx_true = 3.0f, vy_true = -4.0f, vz_true = 25.0f;
+            int mdl_land[16], mdl_obj[16], mi;
+            long long vy_after;
+
+            xm_far[12] = vx_true - (xm_far[0] * cx + xm_far[4] * cy + xm_far[8]  * cz);
+            xm_far[13] = vy_true - (xm_far[1] * cx + xm_far[5] * cy + xm_far[9]  * cz);
+            xm_far[14] = vz_true - (xm_far[2] * cx + xm_far[6] * cy + xm_far[10] * cz);
+            for (mi = 0; mi < 16; mi++) {
+                mdl_land[mi] = zmath_fix16(xm_far[mi]);
+                mdl_obj[mi]  = zmath_fix16(xm_far[mi]);
+            }
+            zmath_apply_gte_wobble(mdl_land, xm_far, cx, cy, cz, 120.0f, 340.0f, 2, 1);
+            zmath_apply_gte_wobble(mdl_obj,  xm_far, cx, cy, cz,   4.0f, 340.0f, 2, 0);
+            vy_after = (((long long)mdl_obj[1] * zmath_fix16(cx) +
+                         (long long)mdl_obj[5] * zmath_fix16(cy) +
+                         (long long)mdl_obj[9] * zmath_fix16(cz)) >> 16) + mdl_obj[13];
+            check_flag("wobble: round_step simetrico (+/- iguais, sem vies)",
+                       zmath_round_step(300, 1000) == 0 &&
+                       zmath_round_step(-300, 1000) == 0 &&
+                       zmath_round_step(600, 1000) == 1000 &&
+                       zmath_round_step(-600, 1000) == -1000);
+            check_flag("wobble: WORLD_LAND (is_land=1) fica 100% intacto",
+                       mdl_land[5] == zmath_fix16(xm_far[5]) &&
+                       mdl_land[13] == zmath_fix16(xm_far[13]));
+            check_flag("wobble: objeto a 5000u cancela CamPos (< 0.3u de erro, nao 78u!)",
+                       vy_after > zmath_fix16(vy_true - 0.35f) &&
+                       vy_after < zmath_fix16(vy_true + 0.35f));
+        }
     }
 
     printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "PASSED", failures,

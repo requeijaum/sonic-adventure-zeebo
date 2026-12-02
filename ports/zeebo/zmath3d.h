@@ -110,4 +110,70 @@ static inline unsigned int zmath_shade_lantern_argb(unsigned int col, const sign
     return (col & 0xff000000u) | (r << 16) | (g << 8) | b;
 }
 
+/* Arredondamento simetrico (sem vies negativo de complemento de dois!) ao multiplo de step > 0 */
+static inline int zmath_round_step(int v, int step)
+{
+    int half;
+
+    if (step <= 1) {
+        return v;
+    }
+    half = step >> 1;
+    if (v >= 0) {
+        return ((v + half) / step) * step;
+    }
+    return -(((-v + half) / step) * step);
+}
+
+/* Wobble estilo GTE do PS1 sem deslocar o chao e sem cisalhar perspectiva:
+ * 1) Terreno estatico (is_land) e malhas gigantes (radius > 60) mantem mdl[0..15] exatos
+ *    (zero fendas entre blocos de chao, zero inclinacao de horizonte e pes colados no solo).
+ * 2) Modelos locais (ossos de personagens, aneis, inimigos, caixas, folhagem) quantizam
+ *    simetricamente o centro em espaco de vista (vx, vy) para a grade de pixels do GTE
+ *    (mode 1 = 320x240 1,5px; mode 2 = 160x120 3,0px em 480p) e a base 3x3 em s3.12 / s3.10
+ *    re-ancorando mdl[12..14] em torno de model->center para cancelar CamPos 100% exato! */
+static inline void zmath_apply_gte_wobble(int *mdl, const float *xm,
+                                          float cx, float cy, float cz, float radius,
+                                          float proj_sy, int mode, int is_land)
+{
+    float vx, vy, vz, px_grid;
+    int cx_q, cy_q, cz_q, vx_q, vy_q, vz_q, step, rshift, rhalf, rmask, i;
+
+    if (mode <= 0 || is_land || radius > 60.0f || proj_sy <= 1.0f) {
+        return;
+    }
+    vx = xm[0] * cx + xm[4] * cy + xm[8]  * cz + xm[12];
+    vy = xm[1] * cx + xm[5] * cy + xm[9]  * cz + xm[13];
+    vz = xm[2] * cx + xm[6] * cy + xm[10] * cz + xm[14];
+    if (vz <= 0.5f) {
+        return;
+    }
+    px_grid = mode >= 2 ? 3.2f : 1.6f;
+    step = zmath_fix16((vz * px_grid) / proj_sy);
+    if (step < 16) {
+        step = 16;
+    }
+    vx_q = zmath_round_step(zmath_fix16(vx), step);
+    vy_q = zmath_round_step(zmath_fix16(vy), step);
+    vz_q = zmath_fix16(vz);
+
+    /* Base 3x3: s3.12 (1/4096, real PS1 GTE) no modo 1; s3.10 (1/1024) no modo 2, simetrico */
+    rshift = mode >= 2 ? 6 : 4;
+    rhalf = 1 << (rshift - 1);
+    rmask = ~((1 << rshift) - 1);
+    for (i = 0; i < 11; i++) {
+        if ((i & 3) != 3) {
+            mdl[i] = (mdl[i] + rhalf) & rmask;
+        }
+    }
+
+    /* Re-ancora a translacao em model->center: cancela 100% de CamPos / coordenadas grandes! */
+    cx_q = zmath_fix16(cx);
+    cy_q = zmath_fix16(cy);
+    cz_q = zmath_fix16(cz);
+    mdl[12] = vx_q - (int)(((long long)mdl[0] * cx_q + (long long)mdl[4] * cy_q + (long long)mdl[8]  * cz_q) >> 16);
+    mdl[13] = vy_q - (int)(((long long)mdl[1] * cx_q + (long long)mdl[5] * cy_q + (long long)mdl[9]  * cz_q) >> 16);
+    mdl[14] = vz_q - (int)(((long long)mdl[2] * cx_q + (long long)mdl[6] * cy_q + (long long)mdl[10] * cz_q) >> 16);
+}
+
 #endif /* SA1Z_ZMATH3D_H */
