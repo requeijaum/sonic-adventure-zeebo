@@ -172,5 +172,30 @@ void zstrip_gfx_init(void);
 int zstrip_tex_filter_nearest(void);
 int zstrip_fast_alpha(void);
 int zstrip_tex_bpp_mode(void);
+int zstrip_wobble_mode(void);
+int zstrip_loaded_bpp(void);
+
+struct zgfx_cfg {
+    int res3d;     /* 100, 75, 62, 50, 37, 25 ou -1 (auto) */
+    int upscale;   /* 0 = linear, 1 = nearest */
+    int dynres;    /* 100, 75, 50 (EGL surface_scale) */
+    int drawdist;  /* 10..100 (%) */
+    int filter;    /* 0 = linear, 1 = nearest */
+    int bpp;       /* 32, 16, 8, 4 */
+    int fastalpha; /* 0 = blend, 1 = 1-bit PS1 */
+    int dither;    /* 1 = ligado, 0 = desligado */
+    int wobble;    /* 0 = desligado, 1 = suave, 2 = forte */
+    int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */
+};
+
+void zstrip_gfx_get(struct zgfx_cfg *out);
+void zstrip_gfx_apply(const struct zgfx_cfg *cfg);
+void zhud_set_prof_cfg(int mode);
+int zhud_get_prof_cfg(void);
+int zmenu_is_open(void);
+int zmenu_wants_draw(void);
+void zmenu_toggle(void);
+void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly);
+void zmenu_draw(unsigned now_ms);
 
 #endif /* SA1Z_ZSTRIP_H */

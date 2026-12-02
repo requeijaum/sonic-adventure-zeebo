@@ -446,6 +446,9 @@ static void sa1z_Timer(IApplet *pi)
             }
             zhud_draw(GETUPTIMEMS(), hud_free_kb, app_free_min_kb, hud_total >> 10);
         }
+        if (__builtin_expect(zmenu_wants_draw(), 0)) {
+            zmenu_draw(GETUPTIMEMS());
+        }
         t0 = GETUPTIMEMS();
         sa1_egl_swap(&me->egl);
         swap_dt = GETUPTIMEMS() - t0;

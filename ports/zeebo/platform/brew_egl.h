@@ -26,5 +26,7 @@ typedef struct _TSa1Egl
 boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela);
 void    sa1_egl_encerrar(TSa1Egl* g);
 void    sa1_egl_swap(TSa1Egl* g);
+int     sa1_egl_get_dynres(void);
+int     sa1_egl_set_dynres(int pct);
 
 #endif /* SA1_BREW_EGL_H */

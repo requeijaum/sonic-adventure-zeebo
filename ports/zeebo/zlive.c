@@ -890,6 +890,18 @@ void zdraw_config(void)
     zdraw_scale = (float)v / 100.0F;
 }
 
+void zdraw_set_pct(int v)
+{
+    if (v < 10) {
+        v = 10;
+    } else if (v > 100) {
+        v = 100;
+    }
+    zdraw_cfg_done = 1;
+    zdraw_pct = v;
+    zdraw_scale = (float)v * 0.01F;
+}
+
 /* chamado no comeco de cada quadro (zstrip.c): le drawdist.cfg uma vez, antes de qualquer descarte */
 void zdraw_config_once(void)
 {
@@ -939,6 +951,15 @@ static void draw_basic(const NJS_MODEL *model, int cull)
             build_proj(proj);
             for (i = 0; i < 16; i++) {
                 mdl[i] = fixf(x[i]);
+            }
+            if (__builtin_expect(zstrip_wobble_mode() != 0, 0)) {
+                int wmask = zstrip_wobble_mode() >= 2 ? ~0x3ff : ~0xff;
+
+                for (i = 0; i < 15; i++) {
+                    if ((i & 3) != 3) {
+                        mdl[i] &= wmask;
+                    }
+                }
             }
             zstrip_model_begin(proj, mdl);
             lit = 0;

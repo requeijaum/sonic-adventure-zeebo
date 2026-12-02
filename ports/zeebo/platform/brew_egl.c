@@ -21,6 +21,53 @@ extern void (*eglGetProcAddress(const char *procname))();
 #define Z_DYNRES 0
 #endif
 
+static TSa1Egl *s_active_egl;
+static int s_dynres_pct = 100;
+
+int sa1_egl_get_dynres(void)
+{
+    return s_dynres_pct;
+}
+
+int sa1_egl_set_dynres(int pct)
+{
+    typedef struct { EGLint x, y, width, height; } ScaleRect;
+    typedef EGLBoolean (*SetFn)(EGLDisplay, EGLSurface, ScaleRect*, ScaleRect*);
+    typedef EGLBoolean (*EnableFn)(EGLDisplay, EGLSurface, EGLBoolean);
+    SetFn set;
+    EnableFn enable;
+    ScaleRect src;
+    TSa1Egl *g = s_active_egl;
+
+    if (pct <= 0 || pct >= 100) {
+        pct = 100;
+    } else if (pct < 25) {
+        pct = 25;
+    }
+    if (!g || !g->display || !g->surface) {
+        s_dynres_pct = pct;
+        return 0;
+    }
+    set = (SetFn)eglGetProcAddress("eglSetSurfaceScaleQUALCOMM");
+    enable = (EnableFn)eglGetProcAddress("eglSurfaceScaleEnableQUALCOMM");
+    if (set == NULL || enable == NULL) {
+        s_dynres_pct = 100;
+        Sa1Hello_Resize(g->largura, g->altura);
+        return 0;
+    }
+    src.x = 0;
+    src.y = 0;
+    src.width = (pct == 100) ? g->largura : (g->largura * pct / 100);
+    src.height = (pct == 100) ? g->altura : (g->altura * pct / 100);
+    if (set(g->display, g->surface, &src, NULL) &&
+        enable(g->display, g->surface, pct == 100 ? EGL_FALSE : EGL_TRUE)) {
+        s_dynres_pct = pct;
+        Sa1Hello_Resize(src.width, src.height);
+        return 1;
+    }
+    return 0;
+}
+
 static int read_dynres_cfg(void)
 {
     char buf[16];
@@ -138,6 +185,8 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
         g->altura  = 480;
     }
 
+    s_active_egl = g;
+    s_dynres_pct = 100;
     /* Resolucao dinamica pelo hardware: EGL_QUALCOMM_surface_scale (Zeebo
      * Developer Guide 0.97, 8.3) configuravel em udata/dynres.cfg (ex: 50 -> 320x240,
      * 75 -> 480x360, 0/100 -> 640x480) ou DYNRES= em tempo de compilacao. */
@@ -146,28 +195,12 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
 
         if (dynres > 0)
         {
-            typedef struct { EGLint x, y, width, height; } ScaleRect;
-            typedef EGLBoolean (*SetFn)(EGLDisplay, EGLSurface, ScaleRect*, ScaleRect*);
-            typedef EGLBoolean (*EnableFn)(EGLDisplay, EGLSurface, EGLBoolean);
-            SetFn set = (SetFn)eglGetProcAddress("eglSetSurfaceScaleQUALCOMM");
-            EnableFn enable = (EnableFn)eglGetProcAddress("eglSurfaceScaleEnableQUALCOMM");
-
-            if (set != NULL && enable != NULL)
+            if (sa1_egl_set_dynres(dynres))
             {
-                ScaleRect src;
-
-                src.x = 0;
-                src.y = 0;
-                src.width = g->largura * dynres / 100;
-                src.height = g->altura * dynres / 100;
-                if (set(g->display, g->surface, &src, NULL) &&
-                    enable(g->display, g->surface, EGL_TRUE))
-                {
-                    Sa1Log("sa1z: surface_scale %dx%d -> %dx%d", src.width,
-                           src.height, g->largura, g->altura);
-                    Sa1Hello_Resize(src.width, src.height);
-                    return TRUE;
-                }
+                Sa1Log("sa1z: surface_scale %dx%d -> %dx%d",
+                       g->largura * dynres / 100, g->altura * dynres / 100,
+                       g->largura, g->altura);
+                return TRUE;
             }
             Sa1Log("sa1z: surface_scale indisponivel, resolucao cheia");
         }
@@ -185,6 +218,8 @@ void sa1_egl_encerrar(TSa1Egl* g)
 {
     if (!g)
         return;
+    if (s_active_egl == g)
+        s_active_egl = NULL;
 
     if (g->contexto)
     {

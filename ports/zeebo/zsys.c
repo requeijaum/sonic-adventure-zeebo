@@ -102,8 +102,12 @@ void zsys_key(int down, uint16 key)
 {
     Uint32 bit = key_bit(key);
 
-    if (down && (key == AVK_POUND || key == AVK_STAR)) {
+    if (down && key == AVK_POUND) {
         zhud_toggle();
+        return;
+    }
+    if (down && key == AVK_STAR) {
+        zmenu_toggle();
         return;
     }
     if (down) {
@@ -172,8 +176,35 @@ static void zdebug_menu_watch(Uint32 now)
     }
 }
 
+/* Menu in-game de configuracao do port: L + R + Baixo segurados por 3 s abrem/fecham
+ * o menu ao vivo sem resetar o jogo (salva em udata/<nome>.cfg ao fechar).
+ * Atalho do Profiler HUD no gamepad: L + R + Esquerda por 1 s (ou '#' no teclado). */
+#define ZMENU_HOLD_MS 3000u
+#define ZMENU_COMBO (PDD_DGT_TL | PDD_DGT_TR | PDD_DGT_KD)
+
+static void zport_menu_watch(Uint32 now)
+{
+    static int state;
+    static Uint32 since;
+
+    if ((now & ZMENU_COMBO) != ZMENU_COMBO) {
+        state = 0;
+        return;
+    }
+    if (state == 0) {
+        state = 1;
+        since = syTmrGetCount();
+        return;
+    }
+    if (state == 1 && syTmrGetCount() - since >= ZMENU_HOLD_MS * 781u) {
+        state = 2;
+        zlog("menu", "menu do port: L+R+Baixo por 3 s", 1);
+        zmenu_toggle();
+    }
+}
+
 #define ZPROFHUD_HOLD_MS 1000u
-#define ZPROFHUD_COMBO (PDD_DGT_TL | PDD_DGT_TR | PDD_DGT_KD)
+#define ZPROFHUD_COMBO (PDD_DGT_TL | PDD_DGT_TR | PDD_DGT_KL)
 
 static void zprof_hud_watch(Uint32 now)
 {
@@ -197,11 +228,13 @@ static void zprof_hud_watch(Uint32 now)
 
 void pdExecPeripheralServer(void)
 {
+    static Uint32 raw_old;
+    static int swallow_until_clear;
     Uint32 now = held | latched;
+    int lx = 0, ly = 0, rx = 0, ry = 0;
 
     latched = 0;
     {
-        int lx, ly, rx, ry;
         unsigned int b = zhid_poll(&lx, &ly, &rx, &ry);
 
         /* IHID soma ao que o EVT_KEY ja deu */
@@ -236,7 +269,31 @@ void pdExecPeripheralServer(void)
         pad.r = (b & (1u << ZHID_ZR)) ? 255 : 0;
     }
     zdebug_menu_watch(now);
+    zport_menu_watch(now);
     zprof_hud_watch(now);
+    {
+        Uint32 raw_press = now & ~raw_old;
+        int was_open = zmenu_is_open();
+
+        raw_old = now;
+        if (was_open) {
+            zmenu_input(raw_press, now, lx, ly);
+            if (!zmenu_is_open()) {
+                swallow_until_clear = 1; /* engole o botao que fechou o menu ate soltar */
+            }
+            now = 0;
+            pad.x1 = pad.y1 = pad.x2 = pad.y2 = 0;
+            pad.l = pad.r = 0;
+        } else if (swallow_until_clear) {
+            if (now == 0) {
+                swallow_until_clear = 0;
+            } else {
+                now = 0;
+                pad.x1 = pad.y1 = pad.x2 = pad.y2 = 0;
+                pad.l = pad.r = 0;
+            }
+        }
+    }
     pad.id = PDD_DEV_CONTROLLER;
     /* o Dreamcast reporta botão pressionado como bit 0 em `on`/1 em `off`?
      * Não: `on` é o mask dos pressionados (ver comentário em shinobi.h) */

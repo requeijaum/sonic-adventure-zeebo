@@ -57,6 +57,7 @@ static GLuint texture; /* definida na cena; usada pelo estado do strip */
 static GLuint tex_names[ZTEX_MOST];
 static unsigned char tex_opq[ZTEX_MOST]; /* 1: todo texel com alfa 255; 2: so 0 e 255 (recorte) */
 static unsigned char tex_fmt16[ZTEX_MOST]; /* 0: RGBA8888; 1: 565; 2: 5551; 3: 4444 (mesmo formato em todos os mips) */
+static unsigned char tex_mips[ZTEX_MOST]; /* 1 quando a textura recebeu cadeia de mipmaps */
 static int tex_count;
 static GLuint tex_current;
 static int movie_index = -1; /* textura dos filmes (zstrip_movie_upload) */
@@ -140,8 +141,10 @@ static int sub3d_cfg_pct;      /* 0/100 = desligado; 25..80 = fixo; -1 = auto di
 static int sub3d_upscale_near; /* 1 = GL_NEAREST (PS1), 0 = GL_LINEAR */
 static int sub3d_dither_off;   /* 1 = glDisable(GL_DITHER) */
 static int gfx_tex_bpp;        /* 0 = padrao, 16 = 565/5551/4444, 8 = PALETTE8, 4 = PALETTE4 */
+static int gfx_loaded_bpp = 32;/* BPP efetivo das texturas atualmente carregadas na VRAM */
 static int gfx_tex_nearest;    /* 1 = GL_NEAREST nas texturas do jogo (pula alpha_bleed) */
 static int gfx_fast_alpha;     /* 1 = promove alfa modulado comum para GL_ALPHA_TEST 1-bit */
+static int gfx_wobble;         /* 0 = off, 1 = GTE suave (Q9), 2 = GTE forte (Q7) */
 static int sub3d_tier;         /* auto: 0=100%, 1=75%, 2=62%, 3=50% */
 static unsigned sub3d_ema_ms = 20u;
 static int sub3d_cooldown;
@@ -203,6 +206,16 @@ int zstrip_fast_alpha(void)
 int zstrip_tex_bpp_mode(void)
 {
     return gfx_tex_bpp;
+}
+
+int zstrip_wobble_mode(void)
+{
+    return gfx_wobble;
+}
+
+int zstrip_loaded_bpp(void)
+{
+    return gfx_loaded_bpp;
 }
 
 static void sub3d_enter(void)
@@ -303,6 +316,11 @@ void zstrip_gfx_init(void)
         } else if (cfg_match_ci(&buf[i], "fastalpha=")) {
             i += 10;
             gfx_fast_alpha = (buf[i] == '1') ? 1 : 0;
+        } else if (cfg_match_ci(&buf[i], "wobble=")) {
+            i += 7;
+            if (buf[i] >= '0' && buf[i] <= '2') {
+                gfx_wobble = buf[i] - '0';
+            }
         }
         while (i < n && buf[i] != '\n' && buf[i] != ' ' && buf[i] != '\t' && buf[i] != ';') {
             i++;
@@ -326,9 +344,115 @@ void zstrip_gfx_init(void)
     if (gfx_tex_nearest) {
         zlogd("tgfx", "filtro GL_NEAREST ativo (sem alpha_bleed)", 1);
     }
+    gfx_loaded_bpp = gfx_tex_bpp ? gfx_tex_bpp : (Z_TEX16 ? 16 : 32);
     if (gfx_fast_alpha) {
         zlogd("tgfx", "fastalpha 1-bit GL_ALPHA_TEST ativo", 1);
     }
+    if (gfx_wobble) {
+        zlogd("tgfx", "wobble estilo GTE PS1 ativo", gfx_wobble);
+    }
+}
+
+extern int zdraw_pct __attribute__((weak));
+extern void zdraw_set_pct(int v) __attribute__((weak));
+extern int sa1_egl_get_dynres(void);
+extern int sa1_egl_set_dynres(int pct);
+
+static void zstrip_apply_tex_filter_now(void)
+{
+    int i;
+    GLint mag_f = gfx_tex_nearest ? GL_NEAREST : GL_LINEAR;
+
+    opaque_flush();
+    for (i = 0; i < tex_count; i++) {
+        GLint min_f;
+
+        if (tex_names[i] == 0 || i == movie_index) {
+            continue;
+        }
+        gl_bind_raw(tex_names[i]);
+        if (tex_fmt16[i] >= 4) {
+            min_f = mag_f;
+        } else if (tex_mips[i]) {
+            min_f = gfx_tex_nearest ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_NEAREST;
+        } else {
+            min_f = mag_f;
+        }
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_f);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_f);
+    }
+    if (st_textured && st_tex != 0) {
+        gl_bind_raw(st_tex);
+    }
+}
+
+void zstrip_gfx_get(struct zgfx_cfg *out)
+{
+    if (!out) {
+        return;
+    }
+    out->res3d = (sub3d_cfg_pct == 0) ? 100 : sub3d_cfg_pct;
+    out->upscale = sub3d_upscale_near ? 1 : 0;
+    out->dynres = sa1_egl_get_dynres();
+    out->drawdist = (&zdraw_pct != 0) ? zdraw_pct : 50;
+    out->filter = gfx_tex_nearest ? 1 : 0;
+    out->bpp = gfx_tex_bpp ? gfx_tex_bpp : (Z_TEX16 ? 16 : 32);
+    out->fastalpha = gfx_fast_alpha ? 1 : 0;
+    out->dither = sub3d_dither_off ? 0 : 1;
+    out->wobble = gfx_wobble;
+    out->prof = zhud_get_prof_cfg();
+}
+
+void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
+{
+    int prev_filter = gfx_tex_nearest;
+    int prev_dither_off = sub3d_dither_off;
+
+    if (!cfg) {
+        return;
+    }
+    if (cfg->res3d < 0) {
+        if (sub3d_cfg_pct >= 0) {
+            sub3d_tier = 1;
+        }
+        sub3d_cfg_pct = -1;
+    } else if (cfg->res3d >= 100 || cfg->res3d <= 0) {
+        sub3d_cfg_pct = 0;
+    } else {
+        int v = cfg->res3d;
+
+        if (v < 25) v = 25;
+        if (v > 80) v = 80;
+        sub3d_cfg_pct = v;
+    }
+    sub3d_upscale_near = cfg->upscale ? 1 : 0;
+    if (cfg->dynres != sa1_egl_get_dynres()) {
+        (void)sa1_egl_set_dynres(cfg->dynres);
+    }
+    if (zdraw_set_pct) {
+        zdraw_set_pct(cfg->drawdist);
+    }
+    gfx_tex_nearest = cfg->filter ? 1 : 0;
+    if (gfx_tex_nearest != prev_filter) {
+        zstrip_apply_tex_filter_now();
+    }
+    if (cfg->bpp == 4 || cfg->bpp == 8 || cfg->bpp == 16) {
+        gfx_tex_bpp = cfg->bpp;
+    } else {
+        gfx_tex_bpp = 0;
+    }
+    if (tex_count == 0) {
+        gfx_loaded_bpp = gfx_tex_bpp ? gfx_tex_bpp : (Z_TEX16 ? 16 : 32);
+    }
+    gfx_fast_alpha = cfg->fastalpha ? 1 : 0;
+    sub3d_dither_off = cfg->dither ? 0 : 1;
+    if (sub3d_dither_off) {
+        glDisable(GL_DITHER);
+    } else if (prev_dither_off) {
+        glEnable(GL_DITHER);
+    }
+    gfx_wobble = (cfg->wobble >= 0 && cfg->wobble <= 2) ? cfg->wobble : 0;
+    zhud_set_prof_cfg(cfg->prof);
 }
 
 void zstrip_screen_depth(int on)
@@ -2103,6 +2227,7 @@ int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips)
     }
     tex_names[slot] = name;
     tex_fmt16[slot] = (unsigned char)fmt16;
+    tex_mips[slot] = (unsigned char)((has_mips && fmt16 < 4) ? 1 : 0);
     {
         const unsigned *px = (const unsigned *)rgba;
         int n = w * h, i;
@@ -2399,10 +2524,12 @@ void zstrip_tex_release_all(void)
             tex_names[i] = 0;
             tex_opq[i] = 0;
             tex_fmt16[i] = 0;
+            tex_mips[i] = 0;
         }
     }
     tex_count = 0;
     tex_current = 0;
+    gfx_loaded_bpp = gfx_tex_bpp ? gfx_tex_bpp : (Z_TEX16 ? 16 : 32);
 }
 
 void zstrip_no_texture(void)

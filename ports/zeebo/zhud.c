@@ -9,8 +9,8 @@
  *   - Arquivo udata/prof.cfg ou prof.cfg contendo '1' ou '2' (adicione 'L', ex. "1L",
  *     para gravar tambem udata/tprof.log; sem 'L' emite apenas em DBGPRINTF para
  *     respeitar a cota de 64 KB de udata/ no Zeebo real)
- *   - Teclas '#' ou '*' no teclado/controle BREW
- *   - Combo L + R + Baixo segurado por 1 s no gamepad
+ *   - Tecla '#' ou combo L + R + Esquerda por 1 s: alterna Profiler HUD
+ *   - Tecla '*' ou combo L + R + Baixo por 3 s: abre o Menu de Configuracao do Port
  *   - Flag de compilacao FPSHUD=1 (define modo inicial 1)
  *
  * Renderizacao em 1 unica chamada glDrawArrays(GL_TRIANGLES) apos zstrip_flush(),
@@ -1026,6 +1026,42 @@ void zhud_toggle(void)
     zlogd("tprof", "profiler HUD alternado (modo)", zprof_mode);
 }
 
+int zhud_get_prof_cfg(void)
+{
+    if (zprof_mode == 1 && zprof_file_log) {
+        return 3;
+    }
+    return zprof_mode;
+}
+
+void zhud_set_prof_cfg(int mode)
+{
+    int prev_mode = zprof_mode;
+    int prev_log = zprof_file_log;
+
+    if (mode == 3) {
+        zprof_mode = 1;
+        zprof_file_log = 1;
+    } else if (mode == 1 || mode == 2) {
+        zprof_mode = mode;
+        zprof_file_log = 0;
+    } else {
+        zprof_mode = 0;
+        zprof_file_log = 0;
+    }
+    if (zprof_file_log && !prev_log) {
+        static const char hdr[] = "# sa1z tprof log\n";
+
+        (void)zfile_mkdir("udata");
+        (void)zfile_write("udata/tprof.log", hdr, (int)sizeof hdr - 1);
+    }
+    if (zprof_mode != prev_mode) {
+        hud_since_ms = 0;
+        hud_frames = 0;
+        hud_st.valid = 0;
+    }
+}
+
 static void draw_timeline_64f(int x0, int y0, int w, int h)
 {
     int i, bx = x0 + 4, by = y0 + h - 3, max_h = h - 13;
@@ -1449,6 +1485,513 @@ void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned
                       free_kb < 6144u ? 0xFFFF5252u : 0xFF4DB6ACu);
         }
     }
+
+    zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);
+}
+
+/* ============================================================================
+ * Menu in-game de Configuracao do Port Zeebo (L + R + Baixo por 3 s ou '*')
+ * Edita todos os parametros ao vivo sem resetar o jogo e persiste em udata/
+ * ============================================================================ */
+
+#define ZM_DGT_TB (1u << 1)
+#define ZM_DGT_TA (1u << 2)
+#define ZM_DGT_ST (1u << 3)
+#define ZM_DGT_KU (1u << 4)
+#define ZM_DGT_KD (1u << 5)
+#define ZM_DGT_KL (1u << 6)
+#define ZM_DGT_KR (1u << 7)
+#define ZM_DGT_TX (1u << 10)
+
+enum {
+    ZM_ROW_PRESET = 0,
+    ZM_ROW_RES3D,
+    ZM_ROW_UPSCALE,
+    ZM_ROW_DYNRES,
+    ZM_ROW_DRAWDIST,
+    ZM_ROW_FILTER,
+    ZM_ROW_BPP,
+    ZM_ROW_FASTALPHA,
+    ZM_ROW_DITHER,
+    ZM_ROW_WOBBLE,
+    ZM_ROW_PROF,
+    ZM_ROW_SAVE,
+    ZM_ROWS
+};
+
+static int menu_open;
+static int menu_row;
+static int menu_preset; /* 0=custom, 1=padrao DC, 2=PS1+HUD480p, 3=turbo 240p, 4=qualidade 16bpp */
+static int menu_wait_rel;
+static int menu_rep_dir;
+static unsigned menu_rep_ticks;
+static unsigned menu_toast_until;
+static int menu_toast_kind; /* 1 = salvo, 2 = cancelado */
+static struct zgfx_cfg menu_cfg;
+static struct zgfx_cfg menu_backup;
+
+static const int opt_res3d[] = {100, 75, 62, 50, 37, 25, -1};
+static const int opt_dynres[] = {100, 75, 50};
+static const int opt_dd[] = {10, 25, 35, 50, 65, 75, 100};
+static const int opt_bpp[] = {32, 16, 8, 4};
+
+static int find_opt_idx(const int *arr, int n, int val, int def_idx)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (arr[i] == val) {
+            return i;
+        }
+    }
+    return def_idx;
+}
+
+static int detect_preset(const struct zgfx_cfg *c)
+{
+    if (c->res3d == 100 && c->dynres == 100 && c->drawdist == 100 &&
+        c->filter == 0 && c->bpp == 32 && c->fastalpha == 0 &&
+        c->dither == 1 && c->wobble == 0) {
+        return 1; /* PADRAO DC */
+    }
+    if (c->res3d == 50 && c->upscale == 1 && c->dynres == 100 &&
+        c->drawdist == 50 && c->filter == 1 && c->bpp == 8 &&
+        c->fastalpha == 1 && c->dither == 0 && c->wobble == 1) {
+        return 2; /* MODO PS1 + HUD 480P */
+    }
+    if (c->res3d == 100 && c->dynres == 50 && c->drawdist == 25 &&
+        c->filter == 1 && c->bpp == 4 && c->fastalpha == 1 &&
+        c->dither == 0 && c->wobble == 0) {
+        return 3; /* TURBO 240P MAX FPS */
+    }
+    if (c->res3d == 75 && c->upscale == 0 && c->dynres == 100 &&
+        c->drawdist == 50 && c->filter == 0 && c->bpp == 16 &&
+        c->fastalpha == 0 && c->dither == 1 && c->wobble == 0) {
+        return 4; /* EQUILIBRADO 360P>480P 16BPP */
+    }
+    return 0;
+}
+
+static void apply_preset_idx(int p, struct zgfx_cfg *c)
+{
+    if (p == 1) { /* PADRAO DC */
+        c->res3d = 100;
+        c->upscale = 0;
+        c->dynres = 100;
+        c->drawdist = 100;
+        c->filter = 0;
+        c->bpp = 32;
+        c->fastalpha = 0;
+        c->dither = 1;
+        c->wobble = 0;
+    } else if (p == 2) { /* MODO PS1 + HUD 480P */
+        c->res3d = 50;
+        c->upscale = 1;
+        c->dynres = 100;
+        c->drawdist = 50;
+        c->filter = 1;
+        c->bpp = 8;
+        c->fastalpha = 1;
+        c->dither = 0;
+        c->wobble = 1;
+    } else if (p == 3) { /* TURBO 240P MAX FPS */
+        c->res3d = 100;
+        c->upscale = 1;
+        c->dynres = 50;
+        c->drawdist = 25;
+        c->filter = 1;
+        c->bpp = 4;
+        c->fastalpha = 1;
+        c->dither = 0;
+        c->wobble = 0;
+    } else if (p == 4) { /* EQUILIBRADO 360P>480P 16BPP */
+        c->res3d = 75;
+        c->upscale = 0;
+        c->dynres = 100;
+        c->drawdist = 50;
+        c->filter = 0;
+        c->bpp = 16;
+        c->fastalpha = 0;
+        c->dither = 1;
+        c->wobble = 0;
+    }
+}
+
+static void zmenu_save_files(const struct zgfx_cfg *c)
+{
+    char buf[192];
+    char *p, *e = buf + sizeof(buf) - 1;
+
+    (void)zfile_mkdir("udata");
+
+    /* 1. udata/gfx.cfg (~95 B) */
+    p = ps(buf, e, "res3d=");
+    if (c->res3d < 0) {
+        p = ps(p, e, "auto\n");
+    } else {
+        p = pu(p, e, (unsigned)c->res3d);
+        p = ps(p, e, "\n");
+    }
+    p = ps(p, e, "upscale=");
+    p = ps(p, e, c->upscale ? "nearest\n" : "linear\n");
+    p = ps(p, e, "bpp=");
+    p = pu(p, e, (unsigned)c->bpp);
+    p = ps(p, e, "\nfilter=");
+    p = ps(p, e, c->filter ? "nearest\n" : "linear\n");
+    p = ps(p, e, "fastalpha=");
+    p = pu(p, e, (unsigned)(c->fastalpha ? 1 : 0));
+    p = ps(p, e, "\ndither=");
+    p = pu(p, e, (unsigned)(c->dither ? 1 : 0));
+    p = ps(p, e, "\nwobble=");
+    p = pu(p, e, (unsigned)c->wobble);
+    p = ps(p, e, "\n");
+    (void)zfile_write("udata/gfx.cfg", buf, (int)(p - buf));
+
+    /* 2. udata/drawdist.cfg (~4 B) */
+    p = pu(buf, e, (unsigned)c->drawdist);
+    p = ps(p, e, "\n");
+    (void)zfile_write("udata/drawdist.cfg", buf, (int)(p - buf));
+
+    /* 3. udata/dynres.cfg (~4 B) */
+    p = pu(buf, e, (unsigned)c->dynres);
+    p = ps(p, e, "\n");
+    (void)zfile_write("udata/dynres.cfg", buf, (int)(p - buf));
+
+    /* 4. udata/prof.cfg (~3 B) */
+    if (c->prof == 3) {
+        p = ps(buf, e, "1L\n");
+    } else {
+        p = pu(buf, e, (unsigned)c->prof);
+        p = ps(p, e, "\n");
+    }
+    (void)zfile_write("udata/prof.cfg", buf, (int)(p - buf));
+    zlogd("tgfx", "configuracoes salvas em udata/*.cfg", c->drawdist);
+}
+
+int zmenu_is_open(void)
+{
+    return menu_open;
+}
+
+int zmenu_wants_draw(void)
+{
+    return menu_open || menu_toast_until != 0;
+}
+
+void zmenu_toggle(void)
+{
+    if (!menu_open) {
+        zstrip_gfx_get(&menu_cfg);
+        menu_backup = menu_cfg;
+        menu_preset = detect_preset(&menu_cfg);
+        menu_row = 0;
+        menu_wait_rel = 1;
+        menu_rep_dir = 0;
+        menu_rep_ticks = 0;
+        menu_open = 1;
+    } else {
+        zmenu_save_files(&menu_cfg);
+        menu_open = 0;
+        menu_toast_kind = 1;
+        menu_toast_until = zprof_clock_ms() + 2200u;
+    }
+}
+
+static void zmenu_step_row(int row, int delta)
+{
+    int idx, n;
+
+    if (row == ZM_ROW_PRESET) {
+        menu_preset = (menu_preset + delta + 5) % 5;
+        if (menu_preset > 0) {
+            apply_preset_idx(menu_preset, &menu_cfg);
+            zstrip_gfx_apply(&menu_cfg);
+        }
+        return;
+    }
+    switch (row) {
+    case ZM_ROW_RES3D:
+        n = (int)(sizeof(opt_res3d) / sizeof(opt_res3d[0]));
+        idx = find_opt_idx(opt_res3d, n, menu_cfg.res3d, 0);
+        menu_cfg.res3d = opt_res3d[(idx + delta + n) % n];
+        break;
+    case ZM_ROW_UPSCALE:
+        menu_cfg.upscale ^= 1;
+        break;
+    case ZM_ROW_DYNRES:
+        n = (int)(sizeof(opt_dynres) / sizeof(opt_dynres[0]));
+        idx = find_opt_idx(opt_dynres, n, menu_cfg.dynres, 0);
+        menu_cfg.dynres = opt_dynres[(idx + delta + n) % n];
+        break;
+    case ZM_ROW_DRAWDIST:
+        n = (int)(sizeof(opt_dd) / sizeof(opt_dd[0]));
+        idx = find_opt_idx(opt_dd, n, menu_cfg.drawdist, 3);
+        menu_cfg.drawdist = opt_dd[(idx + delta + n) % n];
+        break;
+    case ZM_ROW_FILTER:
+        menu_cfg.filter ^= 1;
+        break;
+    case ZM_ROW_BPP:
+        n = (int)(sizeof(opt_bpp) / sizeof(opt_bpp[0]));
+        idx = find_opt_idx(opt_bpp, n, menu_cfg.bpp, 0);
+        menu_cfg.bpp = opt_bpp[(idx + delta + n) % n];
+        break;
+    case ZM_ROW_FASTALPHA:
+        menu_cfg.fastalpha ^= 1;
+        break;
+    case ZM_ROW_DITHER:
+        menu_cfg.dither ^= 1;
+        break;
+    case ZM_ROW_WOBBLE:
+        menu_cfg.wobble = (menu_cfg.wobble + delta + 3) % 3;
+        break;
+    case ZM_ROW_PROF:
+        menu_cfg.prof = (menu_cfg.prof + delta + 4) % 4;
+        break;
+    default:
+        return;
+    }
+    zstrip_gfx_apply(&menu_cfg);
+    menu_preset = detect_preset(&menu_cfg);
+}
+
+void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly)
+{
+    int vdir = 0, hdir = 0;
+
+    if (!menu_open) {
+        return;
+    }
+    if (menu_wait_rel) {
+        if ((raw_on & (ZM_DGT_KU | ZM_DGT_KD | ZM_DGT_KL | ZM_DGT_KR |
+                       ZM_DGT_TA | ZM_DGT_TB | ZM_DGT_ST | ZM_DGT_TX)) == 0 &&
+            lx > -48 && lx < 48 && ly > -48 && ly < 48) {
+            menu_wait_rel = 0;
+        }
+        return;
+    }
+
+    if ((raw_press & ZM_DGT_KU) || ly < -64) vdir = -1;
+    else if ((raw_press & ZM_DGT_KD) || ly > 64) vdir = 1;
+    else if (raw_on & ZM_DGT_KU) vdir = -1;
+    else if (raw_on & ZM_DGT_KD) vdir = 1;
+
+    if (vdir != 0) {
+        if ((raw_press & (ZM_DGT_KU | ZM_DGT_KD)) || menu_rep_dir != vdir) {
+            menu_row = (menu_row + vdir + ZM_ROWS) % ZM_ROWS;
+            menu_rep_dir = vdir;
+            menu_rep_ticks = 0;
+        } else if (++menu_rep_ticks >= 10u && (menu_rep_ticks % 4u) == 0u) {
+            menu_row = (menu_row + vdir + ZM_ROWS) % ZM_ROWS;
+        }
+    } else {
+        menu_rep_dir = 0;
+        menu_rep_ticks = 0;
+    }
+
+    if (raw_press & ZM_DGT_KL) hdir = -1;
+    else if (raw_press & ZM_DGT_KR) hdir = 1;
+    else if (lx < -72 && menu_rep_ticks == 0) { hdir = -1; menu_rep_ticks = 1; }
+    else if (lx > 72 && menu_rep_ticks == 0)  { hdir = 1;  menu_rep_ticks = 1; }
+
+    if (hdir != 0 && menu_row < ZM_ROW_SAVE) {
+        zmenu_step_row(menu_row, hdir);
+        return;
+    }
+
+    /* Botao X: cancela e restaura o estado anterior sem gravar em disco */
+    if (raw_press & ZM_DGT_TX) {
+        menu_cfg = menu_backup;
+        zstrip_gfx_apply(&menu_cfg);
+        menu_open = 0;
+        menu_toast_kind = 2;
+        menu_toast_until = zprof_clock_ms() + 1800u;
+        return;
+    }
+
+    /* Botao B ou Start em qualquer linha: salva em udata/ e fecha sem reset */
+    if (raw_press & (ZM_DGT_TB | ZM_DGT_ST)) {
+        zmenu_save_files(&menu_cfg);
+        menu_open = 0;
+        menu_toast_kind = 1;
+        menu_toast_until = zprof_clock_ms() + 2200u;
+        return;
+    }
+
+    /* Botao A: na linha SALVAR grava e fecha; nas demais avanca o valor (+1) */
+    if (raw_press & ZM_DGT_TA) {
+        if (menu_row == ZM_ROW_SAVE) {
+            zmenu_save_files(&menu_cfg);
+            menu_open = 0;
+            menu_toast_kind = 1;
+            menu_toast_until = zprof_clock_ms() + 2200u;
+        } else {
+            zmenu_step_row(menu_row, 1);
+        }
+    }
+}
+
+static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char *end)
+{
+    char *p = out;
+
+    switch (row) {
+    case ZM_ROW_PRESET:
+        switch (menu_preset) {
+        case 1: p = ps(p, end, "< PADRAO DC >"); break;
+        case 2: p = ps(p, end, "< PS1 + HUD 480P >"); break;
+        case 3: p = ps(p, end, "< TURBO 240P >"); break;
+        case 4: p = ps(p, end, "< EQUILIBRADO 16B >"); break;
+        default: p = ps(p, end, "< PERSONALIZADO >"); break;
+        }
+        break;
+    case ZM_ROW_RES3D:
+        p = ps(p, end, "< ");
+        if (c->res3d < 0) {
+            p = ps(p, end, "AUTO (FPS DINAMICO)");
+        } else {
+            p = pu(p, end, (unsigned)c->res3d);
+            p = ps(p, end, "% (");
+            p = pu(p, end, (unsigned)((480 * c->res3d) / 100));
+            p = ps(p, end, "P)");
+        }
+        p = ps(p, end, " >");
+        break;
+    case ZM_ROW_UPSCALE:
+        p = ps(p, end, c->upscale ? "< NEAREST (PS1) >" : "< LINEAR (SUAVE) >");
+        break;
+    case ZM_ROW_DYNRES:
+        p = ps(p, end, "< ");
+        p = pu(p, end, (unsigned)c->dynres);
+        p = ps(p, end, "% (");
+        p = pu(p, end, (unsigned)((640 * c->dynres) / 100));
+        p = ps(p, end, "X");
+        p = pu(p, end, (unsigned)((480 * c->dynres) / 100));
+        p = ps(p, end, ") >");
+        break;
+    case ZM_ROW_DRAWDIST:
+        p = ps(p, end, "< ");
+        p = pu(p, end, (unsigned)c->drawdist);
+        p = ps(p, end, c->drawdist == 100 ? "% (DC CHEIO) >" : "% >");
+        break;
+    case ZM_ROW_FILTER:
+        p = ps(p, end, c->filter ? "< NEAREST (PS1) >" : "< LINEAR >");
+        break;
+    case ZM_ROW_BPP:
+        if (c->bpp == 4) p = ps(p, end, "< 4 BPP CLUT16 PS1 >");
+        else if (c->bpp == 8) p = ps(p, end, "< 8 BPP CLUT256 >");
+        else if (c->bpp == 16) p = ps(p, end, "< 16 BPP (565) >");
+        else p = ps(p, end, "< 32 BPP (RGBA8) >");
+        if (c->bpp != zstrip_loaded_bpp()) {
+            p = ps(p, end, " *LOAD");
+        }
+        break;
+    case ZM_ROW_FASTALPHA:
+        p = ps(p, end, c->fastalpha ? "< ON (1-BIT PS1) >" : "< OFF (GL BLEND) >");
+        break;
+    case ZM_ROW_DITHER:
+        p = ps(p, end, c->dither ? "< ON (PADRAO) >" : "< OFF (BANDAS PS1) >");
+        break;
+    case ZM_ROW_WOBBLE:
+        if (c->wobble == 2) p = ps(p, end, "< FORTE (GTE) >");
+        else if (c->wobble == 1) p = ps(p, end, "< SUAVE (GTE) >");
+        else p = ps(p, end, "< OFF >");
+        break;
+    case ZM_ROW_PROF:
+        if (c->prof == 3) p = ps(p, end, "< PAINEL + LOG >");
+        else if (c->prof == 2) p = ps(p, end, "< BARRA TOPO (2) >");
+        else if (c->prof == 1) p = ps(p, end, "< PAINEL (1) >");
+        else p = ps(p, end, "< OFF >");
+        break;
+    default:
+        p = ps(p, end, "[ GRAVAR UDATA/*.CFG E VOLTAR ]");
+        break;
+    }
+    *p = 0;
+}
+
+void zmenu_draw(unsigned now_ms)
+{
+    static const char *const labels[ZM_ROWS] = {
+        "PERFIL RAPIDO",
+        "RES 3D (HUD 480P)",
+        "FILTRO UPSCALE 3D",
+        "ESCALA TELA (EGL)",
+        "DRAW DISTANCE",
+        "FILTRO TEXTURA",
+        "TEXTURAS BPP",
+        "FAST ALPHA (PS1)",
+        "DITHERING GL",
+        "GTE WOBBLE (PS1)",
+        "PROFILER HUD",
+        "SALVAR E FECHAR",
+    };
+    unsigned tex = ensure_atlas();
+    int x0 = 68, y0 = 58, w = 504, h = 364;
+    int r, ry;
+    char val[48];
+
+    if (tex == 0) {
+        return;
+    }
+    hud_nv = 0;
+
+    if (!menu_open) {
+        if (menu_toast_until != 0) {
+            if ((int)(menu_toast_until - now_ms) <= 0) {
+                menu_toast_until = 0;
+                return;
+            }
+            fill_rect(12, 450, 276, 18, 0xDF0B1320u);
+            fill_rect(12, 450, 3, 18, menu_toast_kind == 1 ? 0xFF00E676u : 0xFFFFB74Du);
+            draw_str(22, 455,
+                     menu_toast_kind == 1 ? "SALVO EM UDATA/*.CFG (SEM RESET)"
+                                          : "ALTERACOES REVERTIDAS",
+                     menu_toast_kind == 1 ? 0xFFB9F6CAu : 0xFFFFE082u);
+            zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);
+        }
+        return;
+    }
+
+    /* Painel escuro translucido: permite ver a cena 3D mudando ao vivo atras! */
+    fill_rect(x0 - 2, y0 - 2, w + 4, h + 4, 0xCC26C6DAu);
+    fill_rect(x0, y0, w, h, 0xDF0A101Au);
+    fill_rect(x0, y0, w, 24, 0xF0122238u);
+    draw_str(x0 + 12, y0 + 8, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
+
+    ry = y0 + 32;
+    for (r = 0; r < ZM_ROWS; r++, ry += 23) {
+        int sel = (r == menu_row);
+        unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
+        unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;
+
+        if (r == ZM_ROW_SAVE) {
+            ry += 4;
+        }
+        if (sel) {
+            fill_rect(x0 + 8, ry - 3, w - 16, 19, 0xE81B3654u);
+            fill_rect(x0 + 8, ry - 3, 4, 19, 0xFF00E5FFu);
+        }
+        format_row_value(r, &menu_cfg, val, val + sizeof(val) - 1);
+        if (r == ZM_ROW_SAVE) {
+            draw_str(x0 + 18, ry + 2, labels[r], sel ? 0xFF69F0AEu : 0xFF81C784u);
+            draw_str(x0 + 196, ry + 2, val, sel ? 0xFFFFFFFFu : 0xFFA5D6A7u);
+        } else {
+            if (r == ZM_ROW_BPP && menu_cfg.bpp != zstrip_loaded_bpp()) {
+                val_col = 0xFFFFD54Fu;
+            }
+            draw_str(x0 + 18, ry + 2, labels[r], lbl_col);
+            draw_str(x0 + 216, ry + 2, val, val_col);
+        }
+    }
+
+    fill_rect(x0, y0 + h - 34, w, 34, 0xF00D1826u);
+    draw_str(x0 + 12, y0 + 335,
+             "CIMA/BAIXO: ITEM   ESQ/DIR/A: MUDAR AO VIVO   B/START: SALVAR",
+             0xFF90CAF9u);
+    draw_str(x0 + 12, y0 + 348,
+             "X: CANCELAR   L+R+BAIXO(3S) OU *: FECHAR   (*LOAD = PROX. FASE)",
+             0xFF80CBC4u);
 
     zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);
 }
