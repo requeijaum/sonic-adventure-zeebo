@@ -77,7 +77,13 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
     mantendo os `WELD_MARK` de gameplay e zerando reconversões do Sonic no `mcache`;
   - `anim=0|1|2`: `0` = interpolação `Q16` + splines (padrão DC), `1` = linear `Q16` sem splines
     Catmull-Rom, `2` = keyframes secos (`t=0`) estilo PS1;
+  - `vmu=0|1|2|3`: Picture-in-Picture da tela LCD `48×32` da VMU do Dreamcast no canto
+    inferior direito (`0` = desligado por padrão, `1` = LCD clássico 2×, `2` = backlit verde 2×,
+    `3` = LCD grande 3×);
+  - `freecam=1|2|0`: câmera livre analógica 360° no analógico direito `RX/RY` com proteção de
+    colisão de paredes (`1` = normal por padrão, `2` = eixos invertidos, `0` = desligada);
   - `prof=0|1|2|1L`: modo do Profiler HUD (`0` desligado por padrão; `1L` grava também `udata/tprof.log`).
+- Co-op 2 Jogadores com Tails: conectar um 2º controle USB/HID (`Z-Pad`/`Boomerang`/USB) ativa automaticamente a porta `B0` do Shinobi em tempo real (sem reset) para o Jogador 2 controlar o Tails nas fases do Sonic.
 - Overrides legados separados (`udata/dynres.cfg`, `udata/drawdist.cfg`, `udata/prof.cfg`) continuam aceitos para scripts de teste, mas salvar pelo menu consolida tudo em `udata/gfx.cfg`.
 
 ## Layout
