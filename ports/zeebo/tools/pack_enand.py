@@ -284,6 +284,8 @@ def main():
     ap.add_argument("dst_game_dir")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--bgm-max-pak-kb", type=int, default=512)
+    ap.add_argument("--sync-code", action="store_true",
+                    help="Atualiza apenas .mod, .mif, sa1_ovl.pak e sa1_bin.pak (ptbr.ztx) em <1 s")
     args = ap.parse_args()
 
     src_mod = os.path.abspath(args.src_mod_dir)
@@ -312,6 +314,31 @@ def main():
             by_low[fn.lower()] = p
 
     ovl_stems = {fn[:-4] for fn in by_low if fn.endswith(".ovl")} | {"advertise", "summary"}
+
+    if args.sync_code:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        ovl_items, bin_items = [], []
+        for fn, p in sorted(by_low.items()):
+            stem, ext = os.path.splitext(fn)
+            if ext in (".adx", ".mlt", ".zsf", ".mp3", ".sfd", ".zva", ".mif", ".prs", ".pvr", ".gif", ".jpg"):
+                continue
+            if fn == "event_adx.afs":
+                continue
+            if ext == ".mod" or fn in ("sa1n.png", "sa1g.png"):
+                shutil.copy2(p, os.path.join(dst_mod_dir, os.path.basename(p)))
+                continue
+            if ext == ".ovl":
+                ovl_items.append((fn, p))
+            elif ext != ".png":
+                bin_items.append((fn, p))
+        for pak_name, items in [("sa1_ovl.pak", ovl_items), ("sa1_bin.pak", bin_items)]:
+            if items:
+                cnt, sz = write_zpak(os.path.join(dst_mod_dir, pak_name), items)
+                print(f"[sync-code] {pak_name:15s}: {cnt:4d} entradas -> {sz / (1024 * 1024):6.2f} MiB", flush=True)
+        final_files = [os.path.join(dp, f) for dp, _, fns in os.walk(dst_root) for f in fns]
+        tot_bytes = sum(os.path.getsize(p) for p in final_files)
+        print(f"[sync-code] Pronto: {len(final_files)} arquivos, {tot_bytes / (1024 * 1024):.2f} MiB")
+        return
 
     # 1. O2: BGM + Movie MP3 (corta duplicacao intro+loop e reencoda 72k/80k)
     mp3_work = os.path.join(work_dir, "mp3")
