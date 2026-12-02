@@ -81,7 +81,8 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                src/system/timer.c src/system/present.c sdk/ninja/njDebug.c src/draw/text.c \
                src/save/card.c sdk/include/shinobi.h engine/native/mesh.c \
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
-               src/player/player.c src/player/weld.c
+               src/draw/action.c src/draw/action_link.c \
+               src/player/player.c src/player/weld.c modules/adv02/grass.c
 $(PT)/.done: $(CURDIR)/tools/gen_patch.py $(addprefix $(UPSTREAM)/,$(PATCHED_SRC))
 	@mkdir -p $(PT)
 	@python3 $(CURDIR)/tools/gen_patch.py $(UPSTREAM) $(PT) >/dev/null
@@ -139,6 +140,12 @@ $(OUT)/obj/sdk/ninja/njMotLinkSrc.o: $(PT)/.done $(CURDIR)/zmotion.h
 $(OUT)/obj/src/draw/pose.o: $(PT)/.done $(CURDIR)/zmotion.h
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/draw/pose.c 2>$(@:.o=.err) || { echo "FALHOU pose.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/draw/action.o: $(PT)/.done $(CURDIR)/zmotion.h
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/draw/action.c 2>$(@:.o=.err) || { echo "FALHOU action.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/draw/action_link.o: $(PT)/.done $(CURDIR)/zmotion.h
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/draw/action_link.c 2>$(@:.o=.err) || { echo "FALHOU action_link.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 $(OUT)/obj/src/player/player.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/player.c 2>$(@:.o=.err) || { echo "FALHOU player.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
@@ -289,7 +296,7 @@ $(OUT)/obj/prog/$(1)/$(2:.c=.o): $(RB)/.done
 	@$$(CC) $$(CFLAGS) -c -o $$@ $(RB)/$(2) 2>$$(@:.o=.err) || { echo "FALHOU $(1): $(2)"; rm -f $$@; exit 1; }
 endef
 $(foreach p,$(PROGRAMS),$(foreach f,$(filter $(REBASE_C),$(call program_c,$(p))),$(eval $(call rebased_prog_rule,$(p),$(f)))))
-PATCHED_PROG_C := modules/advertise/dialog.c modules/al_main/card.c
+PATCHED_PROG_C := modules/advertise/dialog.c modules/al_main/card.c modules/adv02/grass.c
 define patched_prog_rule
 $(OUT)/obj/prog/$(1)/$(2:.c=.o): $(PT)/.done
 	@mkdir -p $$(@D)

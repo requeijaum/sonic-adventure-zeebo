@@ -5,6 +5,9 @@
 
 extern int zstrip_anim_mode(void);
 extern int zstrip_weld_enabled(void);
+extern int zmot_step_far;
+extern int zlive_hierarchy_in_view(const void *obj, const void *mot, float pad, int *out_step_far);
+extern int zlive_point_in_view(float x, float y, float z, float radius);
 
 static const unsigned int zmot_inv_span_q16[65] = {
     0u,     65536u, 32768u, 21845u, 16384u, 13107u, 10923u, 9362u,
@@ -60,7 +63,7 @@ static inline int zmot_calc_t_q16(float frame, int k0, int span)
 {
     int dt_q16;
 
-    if (__builtin_expect(zstrip_anim_mode() >= 2, 0)) {
+    if (__builtin_expect(zstrip_anim_mode() >= 2 || zmot_step_far, 0)) {
         return 0;
     }
     dt_q16 = zmot_float_to_q16(frame) - (k0 << 16);
@@ -77,7 +80,7 @@ static inline float zmot_calc_t_float(float frame, int k0, int span)
 {
     float dt;
 
-    if (__builtin_expect(zstrip_anim_mode() >= 2, 0)) {
+    if (__builtin_expect(zstrip_anim_mode() >= 2 || zmot_step_far, 0)) {
         return 0.0f;
     }
     dt = frame - (float)k0;

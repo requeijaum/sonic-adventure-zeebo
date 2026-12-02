@@ -925,6 +925,48 @@ static int model_in_view(const NJS_MODEL *model)
     return cz > _nj_near_clip_ - r && cz < _nj_far_clip_ * zdraw_scale + r;
 }
 
+int zmot_step_far;
+
+int zlive_point_in_view(float x, float y, float z, float radius)
+{
+    const float *m;
+    float cz;
+
+    if (_nj_control_3d_flag_ & NJD_CONTROL_3D_NO_CLIP_CHECK) {
+        return 1;
+    }
+    m = native_xmtrx();
+    cz = m[2] * x + m[6] * y + m[10] * z + m[14];
+    return cz > _nj_near_clip_ - radius && cz < _nj_far_clip_ * zdraw_scale + radius;
+}
+
+int zlive_hierarchy_in_view(const void *obj_v, const void *mot_v, float pad, int *out_step_far)
+{
+    const NJS_OBJECT *obj = (const NJS_OBJECT *)obj_v;
+    const NJS_MOTION *mot = (const NJS_MOTION *)mot_v;
+    const float *m;
+    float cz;
+
+    *out_step_far = 0;
+    if (obj == NULL || (_nj_control_3d_flag_ & NJD_CONTROL_3D_NO_CLIP_CHECK)) {
+        return 1;
+    }
+    /* Quando o motion desloca a raiz por chaves POS_0 (ex: atores de cutscene posicionados
+     * a partir da origem), nao descartamos antes de avaliar a trilha de posicao. */
+    if (mot != NULL && (mot->type & NJD_MTYPE_POS_0) != 0) {
+        return 1;
+    }
+    m = native_xmtrx();
+    cz = m[2] * obj->pos[0] + m[6] * obj->pos[1] + m[10] * obj->pos[2] + m[14];
+    if (cz <= _nj_near_clip_ - pad || cz >= _nj_far_clip_ * zdraw_scale + pad) {
+        return 0;
+    }
+    if (cz > 450.0F && _nj_far_clip_ > 500.0F) {
+        *out_step_far = 1;
+    }
+    return 1;
+}
+
 static void draw_basic(const NJS_MODEL *model, int cull)
 {
     int i;
