@@ -229,16 +229,25 @@ static Uint32 mat_color(const NJS_MATERIAL *mat, Uint32 flags, int textured);
 static int alpha_opaque(const NJS_MODEL *model, const NJS_MESHSET *ms, Uint32 flags, int *cutout)
 {
     const NJS_MATERIAL *mat = &model->mats[ms->type_matId & 0x3fff];
+    int fast = zstrip_fast_alpha();
 
-    if (ms->vertcolor != NULL) {
+    if (((flags >> 29) & 7) != 4 || ((flags >> 26) & 7) != 5) {
+        return 3; /* preserva aditivos (GL_ONE: lasers, halos, faiscas) */
+    }
+    if (!fast && ms->vertcolor != NULL) {
         return 2;
     }
-    if (((flags >> 29) & 7) != 4 || ((flags >> 26) & 7) != 5) {
-        return 3;
-    }
     /* o alfa final do material (o difuso, ou o do jogo com CONSTANT/OFFSET_MATERIAL) */
-    if ((mat_color(mat, flags, 0) >> 24) != 0xffu) {
-        return 4;
+    {
+        Uint32 ma = mat_color(mat, flags, 0) >> 24;
+
+        if (fast) {
+            if (ma < 96u) {
+                return 4; /* mantem fade-outs suaves reais */
+            }
+        } else if (ma != 0xffu) {
+            return 4;
+        }
     }
     if (flags & NJD_FLAG_USE_TEXTURE) {
         Uint32 n = mat->attr_texId & 0xffff;
@@ -254,14 +263,26 @@ static int alpha_opaque(const NJS_MODEL *model, const NJS_MESHSET *ms, Uint32 fl
         {
             int cls = zstrip_tex_opaque(ztexture_index(&mem->texinfo.texsurface));
 
+            if (cls == 1 && !fast && ms->vertcolor == NULL) {
+                return 0;
+            }
             if (cls == 2) {
-                *cutout = 1;
+                *cutout = fast ? 2 : 1;
+                return 0;
             }
             if (cls != 0) {
                 return 0;
             }
+            if (fast) {
+                *cutout = 2; /* Fast-Alpha PS1: recorte 1-bit sem GL_BLEND e sem sort */
+                return 0;
+            }
         }
         return 6;
+    }
+    if (fast) {
+        *cutout = 2;
+        return 0;
     }
     return 0;
 }

@@ -176,8 +176,10 @@ static int surface_upload(struct surface *s, const unsigned char *data,
         FREE(rgba);
         return -1;
     }
-    mips = pvr_mip_count(&t);
-    alpha_bleed(rgba, (int)s->width, (int)s->height);
+    mips = (zstrip_tex_bpp_mode() == 4 || zstrip_tex_bpp_mode() == 8) ? 1 : pvr_mip_count(&t);
+    if (!zstrip_tex_filter_nearest()) {
+        alpha_bleed(rgba, (int)s->width, (int)s->height);
+    }
     index = zstrip_tex_new_mips((int)s->width, (int)s->height, rgba, mips > 1);
     if (index >= 0 && mips > 1) {
         int lv;

@@ -169,5 +169,8 @@ void zstrip_viewport_size(int *w, int *h);
 void zstrip_render3d_size(int *w3d, int *h3d, int *is_auto);
 void zstrip_note_work_ms(unsigned work_ms);
 void zstrip_gfx_init(void);
+int zstrip_tex_filter_nearest(void);
+int zstrip_fast_alpha(void);
+int zstrip_tex_bpp_mode(void);
 
 #endif /* SA1Z_ZSTRIP_H */

@@ -139,6 +139,9 @@ static int sub3d_cfg_done;
 static int sub3d_cfg_pct;      /* 0/100 = desligado; 25..80 = fixo; -1 = auto dinamico */
 static int sub3d_upscale_near; /* 1 = GL_NEAREST (PS1), 0 = GL_LINEAR */
 static int sub3d_dither_off;   /* 1 = glDisable(GL_DITHER) */
+static int gfx_tex_bpp;        /* 0 = padrao, 16 = 565/5551/4444, 8 = PALETTE8, 4 = PALETTE4 */
+static int gfx_tex_nearest;    /* 1 = GL_NEAREST nas texturas do jogo (pula alpha_bleed) */
+static int gfx_fast_alpha;     /* 1 = promove alfa modulado comum para GL_ALPHA_TEST 1-bit */
 static int sub3d_tier;         /* auto: 0=100%, 1=75%, 2=62%, 3=50% */
 static unsigned sub3d_ema_ms = 20u;
 static int sub3d_cooldown;
@@ -185,6 +188,21 @@ void zstrip_note_work_ms(unsigned work_ms)
         sub3d_tier--;
         sub3d_cooldown = 20;
     }
+}
+
+int zstrip_tex_filter_nearest(void)
+{
+    return gfx_tex_nearest;
+}
+
+int zstrip_fast_alpha(void)
+{
+    return gfx_fast_alpha;
+}
+
+int zstrip_tex_bpp_mode(void)
+{
+    return gfx_tex_bpp;
 }
 
 static void sub3d_enter(void)
@@ -266,6 +284,22 @@ void zstrip_gfx_init(void)
         } else if (cfg_match_ci(&buf[i], "dither=")) {
             i += 7;
             sub3d_dither_off = (buf[i] == '0') ? 1 : 0;
+        } else if (cfg_match_ci(&buf[i], "bpp=")) {
+            int v = 0;
+
+            i += 4;
+            while (i < n && buf[i] >= '0' && buf[i] <= '9') {
+                v = v * 10 + (buf[i++] - '0');
+            }
+            if (v == 4 || v == 8 || v == 16 || v == 32) {
+                gfx_tex_bpp = (v == 32) ? 0 : v;
+            }
+        } else if (cfg_match_ci(&buf[i], "filter=")) {
+            i += 7;
+            gfx_tex_nearest = cfg_match_ci(&buf[i], "near") ? 1 : 0;
+        } else if (cfg_match_ci(&buf[i], "fastalpha=")) {
+            i += 10;
+            gfx_fast_alpha = (buf[i] == '1') ? 1 : 0;
         }
         while (i < n && buf[i] != '\n' && buf[i] != ' ' && buf[i] != '\t' && buf[i] != ';') {
             i++;
@@ -280,6 +314,15 @@ void zstrip_gfx_init(void)
     }
     if (sub3d_dither_off) {
         zlogd("tgfx", "glDisable(GL_DITHER) ativo", 1);
+    }
+    if (gfx_tex_bpp != 0) {
+        zlogd("tgfx", "texturas em bpp reduzido (4/8=CLUT OES, 16=565)", gfx_tex_bpp);
+    }
+    if (gfx_tex_nearest) {
+        zlogd("tgfx", "filtro GL_NEAREST ativo (sem alpha_bleed)", 1);
+    }
+    if (gfx_fast_alpha) {
+        zlogd("tgfx", "fastalpha 1-bit GL_ALPHA_TEST ativo", 1);
     }
 }
 
@@ -1703,12 +1746,257 @@ void zstrip_tex_wrap(int mode_u, int mode_v)
  * Em OpenGL ES 1.0 todos os niveis de mipmap da mesma textura precisam ter o MESMO
  * internalformat e type (spec 3.7.10, Texture Completeness): fmt_in=0 escolhe pelo
  * nivel 0 e devolve 1(565)/2(5551)/3(4444); nos niveis >=1 fmt_in fixa a escolha. */
+#ifndef GL_PALETTE4_R5_G6_B5_OES
+#define GL_PALETTE4_R5_G6_B5_OES 0x8B92
+#define GL_PALETTE4_RGBA4_OES    0x8B93
+#define GL_PALETTE4_RGB5_A1_OES  0x8B94
+#define GL_PALETTE8_R5_G6_B5_OES 0x8B97
+#define GL_PALETTE8_RGBA4_OES    0x8B98
+#define GL_PALETTE8_RGB5_A1_OES  0x8B99
+#endif
+
+struct pal_work {
+    unsigned cnt[512];
+    unsigned sr[512], sg[512], sb[512], sa[512];
+    unsigned char cr[512], cg[512], cb[512], ca[512];
+    unsigned char used[512];
+    unsigned char map[512];
+};
+
+static int iabs_d(int x) { return x < 0 ? -x : x; }
+
+/* Quantizador CLUT inteiro O(n + 512*K) para OES_compressed_paletted_texture:
+ *   bits = 4 -> GL_PALETTE4_*_OES (16 cores = 4 bpp, estilo CLUT 4-bit do PS1, 8x menor que RGBA8)
+ *   bits = 8 -> GL_PALETTE8_*_OES (256 cores = 8 bpp, estilo CLUT 8-bit do PS1, 4x menor que RGBA8)
+ * Preserva texels transparentes (a < 16) isolados na entrada 0 (0x0000) e pondera distancia de cor
+ * para nao engolir destaques pequenos (olhos/sapatos/aneis). Zero ponto flutuante (0 VFP). */
+static int tex_pal_upload(int bits, int w, int h, const unsigned char *p)
+{
+    int n = w * h, entries = 1 << bits;
+    int opaque = 1, binary = 1, has_zero = 0;
+    int i, k, fmt_kind, idx_bytes, total_bytes;
+    struct pal_work *pw;
+    unsigned char *blob;
+    unsigned short *pal16;
+    unsigned char pal_r[256], pal_g[256], pal_b[256], pal_a[256];
+    int pal_n = 0;
+    GLenum gl_fmt;
+
+    if ((bits != 4 && bits != 8) || n <= 0 || (bits == 4 && (n & 1))) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        unsigned char a = p[i * 4 + 3];
+
+        if (a != 255) {
+            opaque = 0;
+            if (a < 16) {
+                has_zero = 1;
+            } else {
+                binary = 0;
+            }
+        }
+    }
+    fmt_kind = opaque ? 1 : (binary ? 2 : 3);
+    gl_fmt = (bits == 4)
+                 ? (fmt_kind == 1 ? GL_PALETTE4_R5_G6_B5_OES
+                                  : (fmt_kind == 2 ? GL_PALETTE4_RGB5_A1_OES : GL_PALETTE4_RGBA4_OES))
+                 : (fmt_kind == 1 ? GL_PALETTE8_R5_G6_B5_OES
+                                  : (fmt_kind == 2 ? GL_PALETTE8_RGB5_A1_OES : GL_PALETTE8_RGBA4_OES));
+    idx_bytes = (bits == 4) ? (n >> 1) : n;
+    total_bytes = entries * 2 + idx_bytes;
+
+    pw = (struct pal_work *)MALLOC(sizeof *pw);
+    if (pw == 0) {
+        return 0;
+    }
+    blob = (unsigned char *)MALLOC((uint32)total_bytes);
+    if (blob == 0) {
+        FREE(pw);
+        return 0;
+    }
+    MEMSET(pw, 0, sizeof *pw);
+    MEMSET(blob, 0, (uint32)total_bytes);
+    pal16 = (unsigned short *)blob;
+
+    /* Passada 1: acumula histograma de 512 celulas (3-3-3 RGB ou 2-3-2-2 ARGB) */
+    for (i = 0; i < n; i++) {
+        unsigned r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2], a = p[i * 4 + 3];
+        unsigned cell;
+
+        if (!opaque && a < 16) {
+            continue; /* reservado para entrada 0 transparente */
+        }
+        if (fmt_kind == 3) {
+            cell = ((a >> 6) << 7) | ((r >> 5) << 4) | ((g >> 6) << 2) | (b >> 6);
+        } else {
+            cell = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+        }
+        pw->cnt[cell]++;
+        pw->sr[cell] += r;
+        pw->sg[cell] += g;
+        pw->sb[cell] += b;
+        pw->sa[cell] += a;
+    }
+    for (i = 0; i < 512; i++) {
+        if (pw->cnt[i] > 0) {
+            unsigned c = pw->cnt[i];
+
+            pw->cr[i] = (unsigned char)(pw->sr[i] / c);
+            pw->cg[i] = (unsigned char)(pw->sg[i] / c);
+            pw->cb[i] = (unsigned char)(pw->sb[i] / c);
+            pw->ca[i] = (unsigned char)(pw->sa[i] / c);
+        }
+    }
+    if (!opaque && has_zero) {
+        pal_r[0] = 0; pal_g[0] = 0; pal_b[0] = 0; pal_a[0] = 0;
+        pal16[0] = 0;
+        pal_n = 1;
+    }
+    while (pal_n < entries) {
+        int best_c = -1;
+        unsigned best_score = 0;
+
+        for (i = 0; i < 512; i++) {
+            unsigned score;
+
+            if (pw->cnt[i] == 0 || pw->used[i]) {
+                continue;
+            }
+            if (pal_n == 0 || (pal_n == 1 && !opaque && has_zero)) {
+                score = pw->cnt[i];
+            } else {
+                int min_d = 2048;
+
+                for (k = (!opaque && has_zero) ? 1 : 0; k < pal_n; k++) {
+                    int d = iabs_d((int)pw->cr[i] - (int)pal_r[k]) +
+                            iabs_d((int)pw->cg[i] - (int)pal_g[k]) +
+                            iabs_d((int)pw->cb[i] - (int)pal_b[k]) +
+                            iabs_d((int)pw->ca[i] - (int)pal_a[k]);
+
+                    if (d < min_d) {
+                        min_d = d;
+                    }
+                }
+                /* Ignora ruido VQ isolado (<0.2% dos texels) na busca de extremos e pondera
+                 * frequencia real x separacao cromatica: evita gastar os 16 slots com 1 pixel solto */
+                if (pw->cnt[i] * 512u < (unsigned)n) {
+                    score = pw->cnt[i];
+                } else {
+                    unsigned cap_cnt = (unsigned)n >> 2;
+                    unsigned eff_cnt = pw->cnt[i] > cap_cnt ? cap_cnt : pw->cnt[i];
+
+                    score = eff_cnt + (unsigned)min_d * 4u;
+                }
+            }
+            if (score > best_score) {
+                best_score = score;
+                best_c = i;
+            }
+        }
+        if (best_c < 0) {
+            break;
+        }
+        pw->used[best_c] = 1;
+        pal_r[pal_n] = pw->cr[best_c];
+        pal_g[pal_n] = pw->cg[best_c];
+        pal_b[pal_n] = pw->cb[best_c];
+        pal_a[pal_n] = pw->ca[best_c];
+        {
+            unsigned r = pal_r[pal_n], g = pal_g[pal_n], b = pal_b[pal_n], a = pal_a[pal_n];
+
+            if (fmt_kind == 1) {
+                pal16[pal_n] = (unsigned short)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+            } else if (fmt_kind == 2) {
+                pal16[pal_n] = (unsigned short)(((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) | 1u);
+            } else {
+                unsigned a4 = (a >> 4);
+
+                if (a4 == 0) a4 = 1;
+                pal16[pal_n] = (unsigned short)(((r >> 4) << 12) | ((g >> 4) << 8) | ((b >> 4) << 4) | a4);
+            }
+        }
+        pal_n++;
+    }
+    if (pal_n == 0) {
+        pal_n = 1;
+    }
+
+    /* Constroi LUT de 512 celulas -> indice da paleta mais proxima */
+    {
+        int start_k = (!opaque && has_zero && pal_n > 1) ? 1 : 0;
+
+        for (i = 0; i < 512; i++) {
+            int best_k = start_k, best_d = 0x7fffffff;
+
+            if (pw->cnt[i] == 0) {
+                continue;
+            }
+            for (k = start_k; k < pal_n; k++) {
+                int d = iabs_d((int)pw->cr[i] - (int)pal_r[k]) * 3 +
+                        iabs_d((int)pw->cg[i] - (int)pal_g[k]) * 4 +
+                        iabs_d((int)pw->cb[i] - (int)pal_b[k]) * 2 +
+                        iabs_d((int)pw->ca[i] - (int)pal_a[k]) * 4;
+
+                if (d < best_d) {
+                    best_d = d;
+                    best_k = k;
+                }
+            }
+            pw->map[i] = (unsigned char)best_k;
+        }
+    }
+
+    /* Passada 2: grava indices (2 por byte em PALETTE4, par no nibble alto; 1 por byte em PALETTE8) */
+    {
+        unsigned char *idx_out = blob + entries * 2;
+
+        if (bits == 8) {
+            for (i = 0; i < n; i++) {
+                unsigned r = p[i * 4], g = p[i * 4 + 1], b = p[i * 4 + 2], a = p[i * 4 + 3];
+
+                if (!opaque && a < 16) {
+                    idx_out[i] = 0;
+                } else if (fmt_kind == 3) {
+                    idx_out[i] = pw->map[((a >> 6) << 7) | ((r >> 5) << 4) | ((g >> 6) << 2) | (b >> 6)];
+                } else {
+                    idx_out[i] = pw->map[((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5)];
+                }
+            }
+        } else {
+            for (i = 0; i < n; i += 2) {
+                unsigned idx2[2];
+                int t;
+
+                for (t = 0; t < 2; t++) {
+                    unsigned r = p[(i + t) * 4], g = p[(i + t) * 4 + 1];
+                    unsigned b = p[(i + t) * 4 + 2], a = p[(i + t) * 4 + 3];
+
+                    if (!opaque && a < 16) {
+                        idx2[t] = 0;
+                    } else if (fmt_kind == 3) {
+                        idx2[t] = pw->map[((a >> 6) << 7) | ((r >> 5) << 4) | ((g >> 6) << 2) | (b >> 6)];
+                    } else {
+                        idx2[t] = pw->map[((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5)];
+                    }
+                }
+                idx_out[i >> 1] = (unsigned char)((idx2[0] << 4) | (idx2[1] & 15u));
+            }
+        }
+    }
+    glCompressedTexImage2D(GL_TEXTURE_2D, 0, gl_fmt, w, h, 0, total_bytes, blob);
+    FREE(blob);
+    FREE(pw);
+    zs_tex16++;
+    return bits == 4 ? 4 : 8;
+}
+
 static int tex16_upload(int level, int w, int h, const unsigned char *p, int fmt_in)
 {
     int n = w * h, i, fmt = fmt_in;
     unsigned short *o;
 
-    if (!Z_TEX16 && fmt == 0) {
+    if (!Z_TEX16 && gfx_tex_bpp != 16 && fmt == 0) {
         return 0;
     }
     if (fmt == 0) {
@@ -1776,12 +2064,27 @@ int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips)
     glGenTextures(1, &name);
     {
         unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+        GLint mag_f = gfx_tex_nearest ? GL_NEAREST : GL_LINEAR;
+        GLint min_f;
 
         gl_bind_raw(name);
-        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                        has_mips ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
-        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        fmt16 = tex16_upload(0, w, h, (const unsigned char *)rgba, 0);
+        fmt16 = 0;
+        if (gfx_tex_bpp == 4 || gfx_tex_bpp == 8) {
+            fmt16 = tex_pal_upload(gfx_tex_bpp, w, h, (const unsigned char *)rgba);
+        }
+        /* Texturas PALETTE4/8 sobem apenas o nivel 0 (level=0): nao usar filtro *_MIPMAP_* nelas */
+        if (fmt16 >= 4) {
+            min_f = mag_f;
+        } else if (has_mips) {
+            min_f = gfx_tex_nearest ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_NEAREST;
+        } else {
+            min_f = mag_f;
+        }
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_f);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_f);
+        if (!fmt16) {
+            fmt16 = tex16_upload(0, w, h, (const unsigned char *)rgba, 0);
+        }
         if (!fmt16) {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA,
                          GL_UNSIGNED_BYTE, rgba);
@@ -1834,6 +2137,9 @@ void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba)
     if (index < 0 || index >= tex_count || tex_names[index] == 0 || level <= 0 || w <= 0 || h <= 0) {
         return;
     }
+    if (tex_fmt16[index] >= 4) {
+        return; /* PALETTE4/8 sobe apenas o nivel base */
+    }
     gl_bind_raw(tex_names[index]);
     {
         unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
@@ -1864,7 +2170,14 @@ static int sh_cut;
 void zstrip_cutout(int on)
 {
     opaque_flush();
-    if (on) {
+    if (on == 2) {
+        /* Fast-Alpha (estilo bit STP de 1 bit do PS1): sem GL_BLEND e corte em alfa > 0.5 */
+        gl_blend(0);
+        gl_dmask(1);
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFuncx(GL_GREATER, 1 << 15);
+        sh_cut = 2;
+    } else if (on) {
         gl_blend(1);
         gl_dmask(1);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1873,6 +2186,7 @@ void zstrip_cutout(int on)
         sh_cut = 1;
     } else if (sh_cut) {
         glDisable(GL_ALPHA_TEST);
+        gl_blend(st_blend);
         glBlendFunc(st_src, st_dst);
         sh_cut = 0;
     }
