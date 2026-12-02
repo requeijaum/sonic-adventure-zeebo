@@ -160,6 +160,7 @@ void zhud_toggle(void);
 void zhud_note_frame(unsigned work_ms, unsigned cpu_ms, unsigned gpu_sub_ms, unsigned swap_ms);
 void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned total_kb);
 unsigned zstrip_hud_tex_create(const unsigned char *rgba, int w, int h);
+unsigned zstrip_hud_tex_current(void);
 void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
                        const unsigned char *rgba, int nverts);
 unsigned zstrip_tex_live_count(void);

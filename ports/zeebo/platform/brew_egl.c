@@ -222,14 +222,12 @@ static char *pon_num(char *o, char *fim, unsigned int v, int base,
     int n = 0, i;
     const char *dig = "0123456789abcdef";
 
-    if (negativo)
-        v = (unsigned int)(-(int)v);
     do
     {
         tmp[n++] = dig[v % (unsigned int)base];
         v /= (unsigned int)base;
     } while (v && n < (int)sizeof(tmp));
-    if (negativo)
+    if (negativo && n < (int)sizeof(tmp))
         tmp[n++] = '-';
     while (n < largura && o < fim)
     {
@@ -263,9 +261,12 @@ void Sa1Log(const char *fmt, ...)
         switch (*fmt)
         {
         case 'd':
-            o = pon_num(o, fim, (unsigned int)va_arg(ap, int), 10,
-                        largura, 1);
+        {
+            int iv = va_arg(ap, int);
+            unsigned int uv = iv < 0 ? (0u - (unsigned int)iv) : (unsigned int)iv;
+            o = pon_num(o, fim, uv, 10, largura, iv < 0);
             break;
+        }
         case 'u':
         case 'x':
             o = pon_num(o, fim, va_arg(ap, unsigned int),

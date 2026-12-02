@@ -6,7 +6,9 @@
  *   2 = barra compacta no topo (FPS + barras empilhadas CPU/GPU + timeline 64F)
  *
  * Ativacao sem recompilar:
- *   - Arquivo udata/prof.cfg ou prof.cfg contendo '1' ou '2'
+ *   - Arquivo udata/prof.cfg ou prof.cfg contendo '1' ou '2' (adicione 'L', ex. "1L",
+ *     para gravar tambem udata/tprof.log; sem 'L' emite apenas em DBGPRINTF para
+ *     respeitar a cota de 64 KB de udata/ no Zeebo real)
  *   - Teclas '#' ou '*' no teclado/controle BREW
  *   - Combo L + R + Baixo segurado por 1 s no gamepad
  *   - Flag de compilacao FPSHUD=1 (define modo inicial 1)
@@ -23,6 +25,7 @@
 #endif
 
 int zprof_mode = Z_FPSHUD ? 1 : 0;
+static int zprof_file_log;
 struct zprof_snap zp_acc;
 
 void zlog(const char *what, const char *name, int value);
@@ -511,11 +514,13 @@ static unsigned hud_atlas_tex;
 
 static unsigned ensure_atlas(void)
 {
+    unsigned cur = zstrip_hud_tex_current();
     unsigned char *px;
     int gi, r, c, dx, dy, x, y;
 
-    if (hud_atlas_tex != 0) {
-        return hud_atlas_tex;
+    if (cur != 0) {
+        hud_atlas_tex = cur;
+        return cur;
     }
     px = (unsigned char *)MALLOC(128u * 64u * 4u);
     if (px == 0) {
@@ -732,6 +737,9 @@ static void emit_tprof_line(char *line)
     int len = 0;
 
     DBGPRINTF("%s", line);
+    if (!zprof_file_log) {
+        return;
+    }
     while (line[len] != 0) {
         len++;
     }
@@ -979,25 +987,32 @@ static void update_hud_window(unsigned now_ms)
 void zhud_init(void)
 {
     char buf[8];
-    int n = zfile_read("udata/prof.cfg", buf, 7);
+    int i, n = zfile_read("udata/prof.cfg", buf, 7);
 
+    zprof_file_log = 0;
     if (n <= 0) {
         n = zfile_read("prof.cfg", buf, 7);
     }
     if (n > 0) {
-        if (buf[0] == '1') {
-            zprof_mode = 1;
-        } else if (buf[0] == '2') {
-            zprof_mode = 2;
-        } else if (buf[0] == '0') {
-            zprof_mode = 0;
+        for (i = 0; i < n; i++) {
+            if (buf[i] == '1') {
+                zprof_mode = 1;
+            } else if (buf[i] == '2') {
+                zprof_mode = 2;
+            } else if (buf[i] == '0') {
+                zprof_mode = 0;
+            } else if (buf[i] == 'L' || buf[i] == 'l') {
+                zprof_file_log = 1;
+            }
         }
     }
     if (zprof_mode != 0) {
-        static const char hdr[] = "# sa1z tprof log\n";
+        if (zprof_file_log) {
+            static const char hdr[] = "# sa1z tprof log\n";
 
-        (void)zfile_mkdir("udata");
-        (void)zfile_write("udata/tprof.log", hdr, (int)sizeof hdr - 1);
+            (void)zfile_mkdir("udata");
+            (void)zfile_write("udata/tprof.log", hdr, (int)sizeof hdr - 1);
+        }
         zlogd("tprof", "profiler HUD ativo no boot (modo)", zprof_mode);
     }
 }

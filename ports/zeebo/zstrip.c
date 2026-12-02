@@ -198,8 +198,8 @@ int zstrip_copy_fb_to_tex(int index, int w, int h)
     if (w <= 0 || h <= 0) {
         return -1;
     }
-    if (w > 640) w = 640;
-    if (h > 480) h = 480;
+    if (w > vp_w) w = vp_w;
+    if (h > vp_h) h = vp_h;
     zstrip_flush();
     t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
     if (slot < 0 || slot >= tex_count || tex_names[slot] == 0) {
@@ -220,7 +220,7 @@ int zstrip_copy_fb_to_tex(int index, int w, int h)
         gl_bind_raw(tex_names[slot]);
     }
     wrap_cache[tex_names[slot] & 2047u] = 0;
-    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 480 - h, w, h, 0);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, vp_h - h, w, h, 0);
     if (__builtin_expect(zprof_mode != 0, 0)) {
         zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
     }
@@ -1697,6 +1697,11 @@ void zstrip_peek_tex_window(unsigned *binds, unsigned *distinct)
 {
     *binds = zs_texbinds;
     *distinct = zs_texdistinct;
+}
+
+unsigned zstrip_hud_tex_current(void)
+{
+    return (unsigned)hud_tex_name;
 }
 
 unsigned zstrip_hud_tex_create(const unsigned char *rgba, int w, int h)
