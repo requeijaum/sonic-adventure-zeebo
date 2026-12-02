@@ -1535,6 +1535,8 @@ enum {
     ZM_ROW_ANIM,
     ZM_ROW_LANTERN,
     ZM_ROW_WIDE,
+    ZM_ROW_FPS,
+    ZM_ROW_DLC,
     ZM_ROW_VMU,
     ZM_ROW_FREECAM,
     ZM_ROW_PROF,
@@ -1689,6 +1691,10 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     p = pu(p, e, (unsigned)(c->lantern ? 1 : 0));
     p = ps(p, e, "\nwide=");
     p = pu(p, e, (unsigned)(c->wide ? 1 : 0));
+    p = ps(p, e, "\nfps=");
+    p = pu(p, e, c->fps60 ? 60u : 30u);
+    p = ps(p, e, "\ndlc=");
+    p = pu(p, e, (unsigned)c->dlc);
     p = ps(p, e, "\nvmu=");
     p = pu(p, e, (unsigned)c->vmu);
     p = ps(p, e, "\nfreecam=");
@@ -1804,6 +1810,12 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_WIDE:
         menu_cfg.wide ^= 1;
+        break;
+    case ZM_ROW_FPS:
+        menu_cfg.fps60 ^= 1;
+        break;
+    case ZM_ROW_DLC:
+        menu_cfg.dlc = (menu_cfg.dlc + delta + 9) % 9;
         break;
     case ZM_ROW_VMU:
         menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
@@ -1977,6 +1989,22 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
     case ZM_ROW_WIDE:
         p = ps(p, end, c->wide ? "< 16:9 ANAMORFICO >" : "< 4:3 PADRAO >");
         break;
+    case ZM_ROW_FPS:
+        p = ps(p, end, c->fps60 ? "< 60 FPS DINAMICO >" : "< 30 FPS PADRAO DC >");
+        break;
+    case ZM_ROW_DLC:
+        switch (c->dlc) {
+        case 1: p = ps(p, end, "< NATAL 1999 (509) >"); break;
+        case 2: p = ps(p, end, "< HALLOWEEN (505) >"); break;
+        case 3: p = ps(p, end, "< SAMBA GP (511) >"); break;
+        case 4: p = ps(p, end, "< Y2K 2000 (510) >"); break;
+        case 5: p = ps(p, end, "< US LAUNCH (501) >"); break;
+        case 6: p = ps(p, end, "< MISSAO SONIC 504 >"); break;
+        case 7: p = ps(p, end, "< MISSAO KNUCK 506 >"); break;
+        case 8: p = ps(p, end, "< MISSAO TAILS 508 >"); break;
+        default: p = ps(p, end, "< DO CARTAO VMU >"); break;
+        }
+        break;
     case ZM_ROW_VMU:
         if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
         else if (c->vmu == 2) p = ps(p, end, "< BACKLIT VERDE 2X >");
@@ -2082,13 +2110,15 @@ void zmenu_draw(unsigned now_ms)
         "ANIMACAO CORPO",
         "LUZ LANTERN (DC)",
         "TELA WIDESCREEN",
+        "TAXA DE QUADROS",
+        "DLC SAZONAL 1999",
         "TELA VMU (PIP)",
         "CAMERA DIR. 360",
         "PROFILER HUD",
         "SALVAR E FECHAR",
     };
     unsigned tex = ensure_atlas();
-    int x0 = 68, y0 = 14, w = 504, h = 452;
+    int x0 = 68, y0 = 6, w = 504, h = 468;
     int r, ry;
     char val[48];
 
@@ -2120,8 +2150,8 @@ void zmenu_draw(unsigned now_ms)
     fill_rect(x0, y0, w, 22, 0xF0122238u);
     draw_str(x0 + 12, y0 + 7, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
 
-    ry = y0 + 25;
-    for (r = 0; r < ZM_ROWS; r++, ry += 20) {
+    ry = y0 + 23;
+    for (r = 0; r < ZM_ROWS; r++, ry += 18) {
         int sel = (r == menu_row);
         unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
         unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;

@@ -774,6 +774,171 @@ static void build_proj(int *p)
     zmath_build_proj(p, scale_x, scale_y, _nj_screen_.cx, _nj_screen_.cy);
 }
 
+/* --- P2: Cache de strips expandidos (scache) para malhas estaticas sem luz dinamica ---
+ * Todo o terreno estatico de fases (WORLD_LAND) usa cores por vertice pre-assadas com
+ * NJD_FLAG_IGNORE_LIGHT (lo == 0 && env_o == 0). Guardar o GL_TRIANGLE_STRIP ja expandido
+ * (xyz s15.16, uv 8.8 empacotado em 32 bits, rgba 32 bits, ja com degenerados internos)
+ * elimina a decodificacao de ms->meshes quadros apos quadro, trocando ~25k instrucoes ARM
+ * por um unico MEMCPY contiguo por meshset. */
+#define SC_SLOTS 4096
+#define SC_ARENA (768 * 1024)
+struct scache {
+    const NJS_MESHSET *ms;
+    const NJS_MODEL *model;
+    Uint32 sum;
+    Uint32 diffuse;
+    int textured;
+    int n;
+    int *xyz;
+    unsigned int *uv32;
+    unsigned int *rgba32;
+};
+static struct scache sc_tbl[SC_SLOTS];
+static unsigned char *sc_arena;
+static unsigned int sc_used;
+
+void zlive_scache_clear(void)
+{
+    int i;
+
+    for (i = 0; i < SC_SLOTS; i++) {
+        sc_tbl[i].ms = 0;
+    }
+    sc_used = 0;
+}
+
+static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJS_MESHSET *ms,
+                                                const struct mcache *c, Uint32 diffuse, int textured)
+{
+    unsigned int h = (((unsigned int)(unsigned long)ms >> 4) * 2654435761u) & (SC_SLOTS - 1u);
+    struct scache *slot = 0;
+    int probe, pass, total_v = 0;
+    int type = ms->type_matId >> 14;
+
+    for (probe = 0; probe < 8; probe++) {
+        struct scache *e = &sc_tbl[(h + probe) & (SC_SLOTS - 1u)];
+
+        if (e->ms == ms) {
+            if (e->model == model && e->sum == c->sum && e->diffuse == diffuse &&
+                e->textured == textured && e->n > 0) {
+                return e;
+            }
+            /* Modelo sofreu morph/weld (c->sum mudou): nao cacheia malhas dinamicas */
+            if (e->model == model && e->sum != c->sum) {
+                return 0;
+            }
+            slot = e;
+            break;
+        }
+        if (e->ms == 0 && slot == 0) {
+            slot = e;
+        }
+    }
+
+    /* Passa 0: mede quantos vertices o strip expandido ocupa; Passa 1: grava na arena */
+    for (pass = 0; pass < 2; pass++) {
+        const Sint16 *m = ms->meshes;
+        const NJS_COLOR *uv = ms->vertuv;
+        const NJS_COLOR *vc = ms->vertcolor;
+        int at = 0, i;
+        int *ox = slot ? slot->xyz : 0;
+        unsigned int *ouv = slot ? slot->uv32 : 0;
+        unsigned int *ocol = slot ? slot->rgba32 : 0;
+
+        for (i = 0; i < ms->nbMesh; i++) {
+            int count, j;
+
+            switch (type) {
+            case 0: count = 3; break;
+            case 1: count = 4; break;
+            default: count = m[0] & 0x3fff; m++; break;
+            }
+            for (j = 0; j < count; j++) {
+                int k = m[j] & 0x7fff;
+
+                if (k >= c->n) {
+                    break;
+                }
+                if (pass == 0) {
+                    if (j == 0 && at > 0) {
+                        at += 2;
+                        if (at & 1) at++;
+                    }
+                    at++;
+                } else {
+                    const int *pt = &c->pts[k * 3];
+                    int u_tx = (textured && uv != NULL) ? uv[j].tex.u : 0;
+                    int v_tx = (textured && uv != NULL) ? uv[j].tex.v : 0;
+                    Uint32 argb = vc != NULL ? vc[j].color : diffuse;
+                    unsigned int pk_uv = ((unsigned int)(unsigned short)u_tx) |
+                                         ((unsigned int)(unsigned short)v_tx << 16);
+                    unsigned int pk_c = (argb & 0xff00ff00u) |
+                                        ((argb >> 16) & 0xffu) |
+                                        ((argb & 0xffu) << 16);
+
+                    if (j == 0 && at > 0) {
+                        int p3 = (at - 1) * 3, d3 = at * 3;
+                        ox[d3 + 0] = ox[p3 + 0]; ox[d3 + 1] = ox[p3 + 1]; ox[d3 + 2] = ox[p3 + 2];
+                        ouv[at] = ouv[at - 1]; ocol[at] = ocol[at - 1];
+                        at++; d3 += 3;
+                        ox[d3 + 0] = pt[0]; ox[d3 + 1] = pt[1]; ox[d3 + 2] = pt[2];
+                        ouv[at] = pk_uv; ocol[at] = pk_c;
+                        at++;
+                        if (at & 1) {
+                            d3 += 3;
+                            ox[d3 + 0] = pt[0]; ox[d3 + 1] = pt[1]; ox[d3 + 2] = pt[2];
+                            ouv[at] = pk_uv; ocol[at] = pk_c;
+                            at++;
+                        }
+                    }
+                    ox[at * 3 + 0] = pt[0];
+                    ox[at * 3 + 1] = pt[1];
+                    ox[at * 3 + 2] = pt[2];
+                    ouv[at] = pk_uv;
+                    ocol[at] = pk_c;
+                    at++;
+                }
+            }
+            m += count;
+            if (uv) uv += count;
+            if (vc) vc += count;
+        }
+        if (pass == 0) {
+            unsigned int need;
+
+            total_v = at;
+            if (total_v <= 0 || total_v > 2048) {
+                return 0;
+            }
+            if (sc_arena == 0) {
+                sc_arena = (unsigned char *)malloc(SC_ARENA);
+                if (sc_arena == 0) {
+                    return 0;
+                }
+            }
+            need = (unsigned int)total_v * 20u;
+            if (slot == 0 || sc_used + need > SC_ARENA) {
+                zlive_scache_clear();
+                slot = &sc_tbl[h];
+            }
+            slot->xyz = (int *)(sc_arena + sc_used);
+            sc_used += (unsigned int)total_v * 12u;
+            slot->uv32 = (unsigned int *)(sc_arena + sc_used);
+            sc_used += (unsigned int)total_v * 4u;
+            slot->rgba32 = (unsigned int *)(sc_arena + sc_used);
+            sc_used += (unsigned int)total_v * 4u;
+        } else {
+            slot->ms = ms;
+            slot->model = model;
+            slot->sum = c->sum;
+            slot->diffuse = diffuse;
+            slot->textured = textured;
+            slot->n = total_v;
+        }
+    }
+    return slot;
+}
+
 /* os meshes opacos de um modelo pelo GL; devolve 1 se desenhou */
 static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
                             const struct mcache *c, const int *lo, const int *env_o, int cut)
@@ -803,17 +968,22 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
     }
 
     if (textured) {
-        zstrip_use_texture();
-        apply_mat_wrap(flags);
+        int wu = (flags & NJD_FLAG_CLAMP_U) ? 1 : ((flags & NJD_FLAG_FLIP_U) ? 2 : 0);
+        int wv = (flags & NJD_FLAG_CLAMP_V) ? 1 : ((flags & NJD_FLAG_FLIP_V) ? 2 : 0);
+
+        zstrip_use_texture_wrap(wu, wv);
     } else {
         zstrip_no_texture();
     }
     zstrip_blend(0);
-    if (cut) {
-        if (cut == 2) {
-            zstrip_model_flush();
+    zstrip_cutout(cut);
+    if (lo == 0 && env_o == 0) {
+        const struct scache *sc = scache_get_or_build(model, ms, c, diffuse, textured);
+
+        if (sc != 0) {
+            zstrip_model_append_span(sc->xyz, sc->uv32, sc->rgba32, sc->n);
+            return;
         }
-        zstrip_cutout(cut);
     }
     for (i = 0; i < ms->nbMesh; i++) {
         int count, j;
@@ -859,9 +1029,6 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
         m += count;
         if (uv) uv += count;
         if (vc) vc += count;
-    }
-    if (cut == 2) {
-        zstrip_model_flush();
     }
 }
 
@@ -1077,9 +1244,6 @@ static void draw_basic(const NJS_MODEL *model, int cull)
                         zstrip_note_alpha(cut ? 7 : 1);
                     }
                     draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, cut);
-                    if (cut) {
-                        zstrip_cutout(0);
-                    }
                     continue;
                 }
                 zstrip_note_alpha(why);
@@ -1094,6 +1258,7 @@ static void draw_basic(const NJS_MODEL *model, int cull)
                         key = zmath_sphere_sort_key(vz, model->r);
                         key_set = 1;
                     }
+                    zstrip_cutout(0);
                     zstrip_blend_pvr((mf >> 29) & 7, (mf >> 26) & 7);
                     zstrip_defer(1, key);
                     draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, 0);
@@ -1102,12 +1267,14 @@ static void draw_basic(const NJS_MODEL *model, int cull)
                     continue;
                 }
             }
+            zstrip_cutout(0);
             if (!projected) {
                 projected = 1;
                 project_model(model);
             }
             draw_meshset(model, ms);
         }
+        zstrip_cutout(0);
         zstrip_blend(0);
         zstrip_model_flush();
     }

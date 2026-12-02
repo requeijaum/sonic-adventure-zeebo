@@ -72,6 +72,20 @@ def main():
     for f in files:
         text = open(os.path.join(root, f), encoding='utf-8').read()
         new, n = rewrite(text)
+        if f == 'src/object/download.c':
+            # Em ARM32, char sem qualificador e unsigned: a soma de download_read exige signed char
+            assert '        sum += *byte++;\n' in new, f
+            new = new.replace('        sum += *byte++;\n', '        sum += (signed char)*byte++;\n', 1)
+            new = 'void zdownload_model_fix(void *buf);\n' + new
+            assert new.count('prs_decompress(prs, MODEL_A_BUFFER);\n') == 1
+            new = new.replace(
+                'prs_decompress(prs, MODEL_A_BUFFER);\n',
+                'prs_decompress(prs, MODEL_A_BUFFER);\n'
+                '        zdownload_model_fix((void *)MODEL_A_BUFFER);\n')
+            new = new.replace(
+                'prs_decompress(prs, MODEL_B_BUFFER);\n',
+                'prs_decompress(prs, MODEL_B_BUFFER);\n'
+                '        zdownload_model_fix((void *)MODEL_B_BUFFER);\n')
         dst = os.path.join(out, f)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         open(dst, 'w', encoding='utf-8').write(new)

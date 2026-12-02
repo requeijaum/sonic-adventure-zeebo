@@ -25,6 +25,8 @@ void zstrip_end(void);
 void zstrip_model_begin(const int *proj, const int *model);
 void zstrip_model_vertex(const int *xyz, int u, int v,
                          uint32_t argb, int first);
+void zstrip_model_append_span(const int *xyz, const uint32_t *uv32,
+                              const uint32_t *rgba32, int n);
 void zstrip_model_flush(void);
 /* fim do quadro: desenha a lista translúcida ordenada */
 void zstrip_flush(void);
@@ -41,6 +43,7 @@ void zstrip_blend(int on);
 void zstrip_blend_mode(int km_src, int km_dst);
 void zstrip_blend_pvr(int src, int dst);
 void zstrip_use_texture(void);
+void zstrip_use_texture_wrap(int mode_u, int mode_v);
 void zstrip_tex_wrap(int mode_u, int mode_v); /* 0=repeat, 1=clamp_to_edge, 2=mirrored_repeat */
 void zstrip_no_texture(void);
 
@@ -184,6 +187,8 @@ int zstrip_vmu_mode(void);
 int zstrip_freecam_mode(void);
 int zstrip_wide_mode(void);
 int zstrip_lantern_mode(void);
+int zstrip_fps60_mode(void);
+int zstrip_dlc_mode(void);
 int zstrip_loaded_bpp(void);
 
 struct zgfx_cfg {
@@ -200,6 +205,8 @@ struct zgfx_cfg {
     int anim;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
     int lantern;   /* 0 = Lambert leve (padrao), 1 = Lantern Engine paletas DC (PL_*.bin) */
     int wide;      /* 0 = 4:3 padrao, 1 = 16:9 anamorfico */
+    int fps60;     /* 0 = 30 FPS padrao DC, 1 = 60 FPS dinamico (split-frame TOGGLE_FAST) */
+    int dlc;       /* 0 = cartao VMU, 1..8 = DLCs Bucanero 1999 (509/505/511/510/501/504/506/508) */
     int vmu;       /* 0 = off, 1 = LCD classico 2x, 2 = backlit verde 2x, 3 = grande 3x */
     int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */

@@ -478,6 +478,15 @@ void native_vsync(void)
     zctx_switch(&game_sp, host_sp);
 }
 
+/* Troca de buffer do quadro (kmFlipFrameBuffer): devolve ao timer imediatamente
+ * antes de iniciar o quadro seguinte, sem disparar os tratadores de vblank de novo. */
+void zgame_yield_flip(void)
+{
+    if (game_running) {
+        zctx_switch(&game_sp, host_sp);
+    }
+}
+
 /* --- teste: ping-pong entre duas pilhas --- */
 
 static int pong_count;

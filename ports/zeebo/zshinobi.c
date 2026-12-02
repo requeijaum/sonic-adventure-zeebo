@@ -60,9 +60,22 @@ STUB(overlay_mark)
 STUB(overlay_note)
 STUB(overlay_pad)
 STUB(overlay_page)
-/* o engine do slice nativo (sa_present_*): não há engine separado aqui */
-STUB(sa_present_mode)
-STUB(sa_present_window)
+/* sa_present_mode / sa_present_window: sa_mode tem 4 bytes (aspect, rate, held, reserved).
+ * Copiar os 4 bytes habilita port_split_wanted = TRUE quando asked->rate == 60 (TOGGLE_FAST). */
+int sa_present_mode(void *engine, const unsigned int *asked, unsigned int *applied)
+{
+    (void)engine;
+    if (asked != 0 && applied != 0) {
+        *applied = *asked;
+    }
+    return 0;
+}
+int sa_present_window(void *engine, unsigned int aspect)
+{
+    (void)engine;
+    (void)aspect;
+    return 0;
+}
 STUB(save_queue_cursor)
 STUB(restore_queue_cursor)
 /* FlashROM PlayTime (sg_uf.h): o jogo desliga no boot com ufAutoSynch(0) (history.c:39) */
@@ -293,7 +306,55 @@ void zchain_run(void)
 int zfile_size(const char *path);
 int zfile_read(const char *path, void *dst, int cap);
 int zfile_write(const char *path, const void *src, int len);
+int zstrip_dlc_mode(void);
 void zlog(const char *what, const char *name, int value);
+
+static int is_hex_ch(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
+}
+
+static int is_download_entry(const char *s)
+{
+    return strncmp(s, "SONICADV_", 9) == 0 &&
+           is_hex_ch(s[9]) && is_hex_ch(s[10]) && is_hex_ch(s[11]);
+}
+
+static int dlc_override_info(const char **out_name, const char **out_path, int *out_blocks)
+{
+    static const char *const names[8] = {
+        "SONICADV_509", "SONICADV_505", "SONICADV_511", "SONICADV_510",
+        "SONICADV_501", "SONICADV_504", "SONICADV_506", "SONICADV_508",
+    };
+    static const char *const paths_ud[8] = {
+        "udata/dlc_509.vms", "udata/dlc_505.vms", "udata/dlc_511.vms", "udata/dlc_510.vms",
+        "udata/dlc_501.vms", "udata/dlc_504.vms", "udata/dlc_506.vms", "udata/dlc_508.vms",
+    };
+    static const char *const paths_ro[8] = {
+        "dlc/dlc_509.vms", "dlc/dlc_505.vms", "dlc/dlc_511.vms", "dlc/dlc_510.vms",
+        "dlc/dlc_501.vms", "dlc/dlc_504.vms", "dlc/dlc_506.vms", "dlc/dlc_508.vms",
+    };
+    int m = zstrip_dlc_mode();
+    const char *p;
+    int sz;
+
+    if (m < 1 || m > 8) {
+        return 0;
+    }
+    p = paths_ud[m - 1];
+    sz = zfile_size(p);
+    if (sz <= 640) {
+        p = paths_ro[m - 1];
+        sz = zfile_size(p);
+    }
+    if (sz <= 640) {
+        return 0;
+    }
+    *out_name = names[m - 1];
+    *out_path = p;
+    *out_blocks = (sz + VMU_BLOCK - 1) / VMU_BLOCK;
+    return 1;
+}
 
 struct vmu_entry {
     char name[16];
@@ -313,9 +374,14 @@ static int (*vmu_complete)(int drive, int op, int status, unsigned int param);
 static int (*vmu_progress)(int drive, int op, int count, int max);
 static int vmu_pending_op[VMU_DRIVES], vmu_pending_status[VMU_DRIVES];
 
+static void vmu_open(int drive);
+
 /* o cartão do drive, ou 0 sem cartão (ou fora do que o buInit carregou) */
 static struct vmu_card *vmu_card(int drive)
 {
+    if (drive == VMU_DRIVE && vmu_cards[VMU_DRIVE] == 0 && zstrip_dlc_mode() > 0) {
+        vmu_open(VMU_DRIVE);
+    }
     return (drive >= 0 && drive < VMU_DRIVES) ? vmu_cards[drive] : 0;
 }
 
@@ -595,14 +661,29 @@ int buGetDiskInfo(int drive, struct vmu_diskinfo *info)
 
 static int vmu_next(int drive, struct vmu_card *c, char *fname)
 {
+    const char *dname = 0, *dpath = 0;
+    int dblk = 0;
+    int has_dlc = dlc_override_info(&dname, &dpath, &dblk);
+
+    if (fname != 0) {
+        fname[0] = 0;
+    }
     while (vmu_find[drive] < VMU_FILES) {
         struct vmu_entry *e = &c->files[vmu_find[drive]++];
 
         if (e->name[0] != 0) {
+            if (has_dlc && is_download_entry(e->name)) {
+                continue;
+            }
             memcpy(fname, e->name, 12);
             fname[12] = 0;
             return 0;
         }
+    }
+    if (has_dlc && vmu_find[drive] == VMU_FILES) {
+        vmu_find[drive] = VMU_FILES + 1;
+        memcpy(fname, dname, 13);
+        return 0;
     }
     return BUD_ERR_FILE_NOT_FOUND_;
 }
@@ -632,9 +713,14 @@ int buGetFileSize(int drive, const char *fname)
 {
     struct vmu_card *c = vmu_card(drive);
     struct vmu_entry *e;
+    const char *dname = 0, *dpath = 0;
+    int dblk = 0;
 
     if (c == 0) {
         return BUD_ERR_NO_DISK_;
+    }
+    if (dlc_override_info(&dname, &dpath, &dblk) && strncmp(fname, dname, 12) == 0) {
+        return dblk;
     }
     e = vmu_lookup(c, fname);
     return e != 0 ? e->blocks : BUD_ERR_FILE_NOT_FOUND_;
@@ -643,9 +729,14 @@ int buGetFileSize(int drive, const char *fname)
 int buIsExistFile(int drive, const char *fname)
 {
     struct vmu_card *c = vmu_card(drive);
+    const char *dname = 0, *dpath = 0;
+    int dblk = 0;
 
     if (c == 0) {
         return BUD_ERR_NO_DISK_;
+    }
+    if (dlc_override_info(&dname, &dpath, &dblk) && strncmp(fname, dname, 12) == 0) {
+        return 0;
     }
     return vmu_lookup(c, fname) != 0 ? 0 : BUD_ERR_FILE_NOT_FOUND_;
 }
@@ -654,9 +745,24 @@ int buLoadFile(int drive, const char *fname, void *buf, unsigned int nblock)
 {
     struct vmu_card *c = vmu_card(drive);
     struct vmu_entry *e;
+    const char *dname = 0, *dpath = 0;
+    int dblk = 0;
 
     if (c == 0) {
         return BUD_ERR_NO_DISK_;
+    }
+    if (dlc_override_info(&dname, &dpath, &dblk) && strncmp(fname, dname, 12) == 0) {
+        unsigned int max_b = (unsigned int)dblk;
+        int want_bytes;
+
+        if (nblock > max_b) {
+            nblock = max_b;
+        }
+        want_bytes = (int)(nblock * VMU_BLOCK);
+        memset(buf, 0, (unsigned int)want_bytes);
+        (void)zfile_read(dpath, buf, want_bytes);
+        vmu_post(drive, 11, 0);
+        return 0;
     }
     e = vmu_lookup(c, fname);
     if (e == 0) {

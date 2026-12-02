@@ -23,6 +23,28 @@ extern void (*eglGetProcAddress(const char *procname))();
 
 static TSa1Egl *s_active_egl;
 static int s_dynres_pct = 100;
+static int s_swap_interval = 2;
+
+void sa1_egl_set_swap_interval(int interval)
+{
+    typedef EGLBoolean (*SwapIntFn)(EGLDisplay, EGLint);
+    SwapIntFn fn_oes;
+    TSa1Egl *g = s_active_egl;
+
+    if (interval < 1) {
+        interval = 1;
+    } else if (interval > 2) {
+        interval = 2;
+    }
+    s_swap_interval = interval;
+    if (!g || !g->display) {
+        return;
+    }
+    fn_oes = (SwapIntFn)eglGetProcAddress("eglSwapIntervalOES");
+    if (fn_oes != NULL) {
+        (void)fn_oes(g->display, (EGLint)interval);
+    }
+}
 
 int sa1_egl_get_dynres(void)
 {
@@ -222,6 +244,7 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
 
     s_active_egl = g;
     s_dynres_pct = 100;
+    sa1_egl_set_swap_interval(s_swap_interval);
     /* Resolucao dinamica pelo hardware: EGL_QUALCOMM_surface_scale (Zeebo
      * Developer Guide 0.97, 8.3) configuravel em udata/dynres.cfg (ex: 50 -> 320x240,
      * 75 -> 480x360, 0/100 -> 640x480) ou DYNRES= em tempo de compilacao. */

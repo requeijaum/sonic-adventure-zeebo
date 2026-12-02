@@ -28,5 +28,6 @@ void    sa1_egl_encerrar(TSa1Egl* g);
 void    sa1_egl_swap(TSa1Egl* g);
 int     sa1_egl_get_dynres(void);
 int     sa1_egl_set_dynres(int pct);
+void    sa1_egl_set_swap_interval(int interval);
 
 #endif /* SA1_BREW_EGL_H */

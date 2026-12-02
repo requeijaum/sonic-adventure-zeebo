@@ -51,6 +51,8 @@ DC_PATCHES = {
 # o tempo de cada step/draw de task raiz, por endereço (zhud.c). Quando
 # zprof_mode == 0 (padrao), nenhum relogio e lido e o hash_ref fica identico.
 PRESENT_PROF = [
+    ('#define TSTR (*(volatile Uint8 *)0xffd80004)\n',
+     'extern Uint8 ztmu_tstr;\n#define TSTR ztmu_tstr\n'),
     ('#include <ninja.h>\n',
      '#include <ninja.h>\n'
      'extern int zprof_mode;\n'
@@ -103,7 +105,14 @@ PATCHES = {
         '        "\\t.global\\tlight_rz\\n"\n'
         '        "\\t.set\\tlight_rz, sources_file+0x5a4\\n");\n'),
         ('static char card_library_work[BUM_WORK_SIZE(BUD_CAPACITY_128KB, 1)];\n',
-         'static char card_library_work[32]; /* zeebo: buInit ignora work */\n')],
+         'static char card_library_work[32]; /* zeebo: buInit ignora work */\n'
+         'extern int zstrip_dlc_mode(void);\n'),
+        ('    int differs;\n    char file[16];\n\n    if (save_disabled) {\n        return -1;\n    }\n',
+         '    int differs;\n    char file[16];\n\n    if (save_disabled && !zstrip_dlc_mode()) {\n        return -1;\n    }\n'),
+        ('    newest = -1;\n    if (save_disabled) {\n        return -1;\n    }\n',
+         '    newest = -1;\n    if (save_disabled && !zstrip_dlc_mode()) {\n        return -1;\n    }\n'),
+        ('    image = FILE_IMAGE;\n    if (save_disabled) {\n        return -1;\n    }\n',
+         '    image = FILE_IMAGE;\n    if (save_disabled && !zstrip_dlc_mode()) {\n        return -1;\n    }\n')],
     'src/system/sbinit.c': [
         ('static Uint8 pad_recv_buffer[PAD_BUFFER_SIZE + 32];\n'
          'static Uint8 pad_send_buffer[PAD_BUFFER_SIZE + 32];\n',
@@ -324,9 +333,18 @@ PATCHES = {
          '                    az = z + (Angle)(((long long)dz * tq) >> 16);\n'
          '                }\n'),
     ],
+    'src/draw/tree.c': [
+        ('#include "draw/model.h"\n#include "draw/tree.h"\n',
+         '#include "draw/model.h"\n#include "draw/tree.h"\n'
+         '#include "system/frame.h"\n#include "system/port.h"\n'),
+        ('void draw_tree(NJS_OBJECT *object)\n{\n    njGetkmPointer();\n',
+         'void draw_tree(NJS_OBJECT *object)\n{\n'
+         '    if (!FRAME_DRAWS() || event_skipping) {\n        return;\n    }\n'
+         '    njGetkmPointer();\n'),
+    ],
     'src/draw/action.c': [
         ('#include <sg_xpt.h>\n',
-         '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
+         '#include <sg_xpt.h>\n#include "zmotion.h"\n#include "system/frame.h"\n#include "system/port.h"\n'),
         ('    weight =\n'
          '        _nj_motion_data_info_.frame - (Float)(*(const Sint32 *)&key->keyframe);\n'
          '    span = next->keyframe - key->keyframe;\n'
@@ -405,6 +423,9 @@ PATCHES = {
          '    NJS_OBJECT *object = action->object;\n'
          '    int step_far = 0;\n'
          '\n'
+         '    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {\n'
+         '        return;\n'
+         '    }\n'
          '    if (!zlive_hierarchy_in_view(object, motion, 140.0F, &step_far)) {\n'
          '        return;\n'
          '    }\n'
@@ -423,6 +444,9 @@ PATCHES = {
          '{\n'
          '    int step_far = 0;\n'
          '\n'
+         '    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {\n'
+         '        return;\n'
+         '    }\n'
          '    if (!zlive_hierarchy_in_view(object, motion, 140.0F, &step_far)) {\n'
          '        return;\n'
          '    }\n'
@@ -439,7 +463,7 @@ PATCHES = {
     ],
     'src/draw/action_link.c': [
         ('#include <sg_xpt.h>\n',
-         '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
+         '#include <sg_xpt.h>\n#include "zmotion.h"\n#include "system/frame.h"\n#include "system/port.h"\n'),
         ('    weight = _nj_motlink_data_info_[_nj_mot_current_data_].frame -\n'
          '             (Float)(Sint32)key->keyframe;\n'
          '    span = (Sint32)keys->keyframe - (Sint32)key->keyframe;\n'
@@ -482,12 +506,56 @@ PATCHES = {
          '    object = link->object;\n',
          '    motions = link->motionlink;\n'
          '    object = link->object;\n'
+         '    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {\n'
+         '        return;\n'
+         '    }\n'
          '    {\n'
          '        int step_far = 0;\n'
          '        if (motions && !zlive_hierarchy_in_view(object, motions->motion[0], 140.0F, &step_far)) {\n'
          '            return;\n'
          '        }\n'
          '    }\n'),
+    ],
+    'modules/stg01/plants.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('static void beach_bkusa_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void beach_bkusa_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 65.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+        ('    NJS_VECTOR unused;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         '    NJS_VECTOR unused;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    (void)unused;\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 65.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+        ('    draw_tree(&beach_mkusa_leaf_1_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_2_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_3_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_4_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_5_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_6_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_7_object);\n'
+         '    draw_tree(&beach_mkusa_leaf_8_object);\n',
+         '    draw_tree(&beach_mkusa_leaf_1_object);\n'),
     ],
     'modules/adv02/grass.c': [
         ('#include <sg_xpt.h>\n',

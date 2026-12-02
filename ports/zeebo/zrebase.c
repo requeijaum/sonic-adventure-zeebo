@@ -57,3 +57,54 @@ void zshooting_fix(void *file)
         }
     }
 }
+
+/* Rebase estrutural da arvore NJS_OBJECT/NJS_MODEL/NJS_MESHSET descompactada por
+ * download_load_model (DLCs sazonais do Dreamcast em MODEL_A_BUFFER / MODEL_B_BUFFER). */
+static void zdl_fix_obj(unsigned long *o, int depth)
+{
+    if (o == 0 || depth > 64) {
+        return;
+    }
+    if (zsht_dc(o[1])) {
+        unsigned long *m = (unsigned long *)ZDC(o[1]);
+        unsigned int nms, i;
+
+        o[1] = (unsigned long)m;
+        if (zsht_dc(m[0])) m[0] = ZDC(m[0]);
+        if (zsht_dc(m[1])) m[1] = ZDC(m[1]);
+        if (zsht_dc(m[4])) m[4] = ZDC(m[4]);
+        nms = m[5] & 0xffffu;
+        if (zsht_dc(m[3])) {
+            unsigned long *ms = (unsigned long *)ZDC(m[3]);
+
+            m[3] = (unsigned long)ms;
+            for (i = 0; i < nms; i++, ms += 6) {
+                int f;
+
+                for (f = 1; f <= 5; f++) {
+                    if (zsht_dc(ms[f])) {
+                        ms[f] = ZDC(ms[f]);
+                    }
+                }
+            }
+        }
+    }
+    if (zsht_dc(o[11])) {
+        o[11] = ZDC(o[11]);
+        zdl_fix_obj((unsigned long *)o[11], depth + 1);
+    }
+    if (zsht_dc(o[12])) {
+        o[12] = ZDC(o[12]);
+        zdl_fix_obj((unsigned long *)o[12], depth + 1);
+    }
+}
+
+void zdownload_model_fix(void *buf)
+{
+    unsigned long *w = (unsigned long *)buf;
+
+    if (w != 0 && zsht_dc(w[0])) {
+        w[0] = ZDC(w[0]);
+        zdl_fix_obj((unsigned long *)w[0], 0);
+    }
+}

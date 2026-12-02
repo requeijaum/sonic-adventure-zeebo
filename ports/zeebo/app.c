@@ -207,6 +207,7 @@ extern void zlive_report(void) __attribute__((weak));
 static void vprof_report(void)
 {
     uint32 now = GETUPTIMEMS();
+    int want_log;
 
     vprof_frames++;
     zinst_frame();
@@ -222,6 +223,35 @@ static void vprof_report(void)
         return;
     }
     if (now - vprof_since < 2000) {
+        return;
+    }
+#ifdef Z_VPROF_LOG
+    want_log = 1;
+#else
+    want_log = (zhud_get_prof_cfg() == 3);
+#endif
+    if (!want_log) {
+        /* Evita disparar ~35 chamadas sincronas de DBGPRINTF num unico quadro a cada 2 s
+         * durante gameplay normal (que causava micro-engasgo periodico no host/UART). */
+        if (&zstrip_text_janela != 0) {
+            unsigned b = 0, d = 0, r = 0, tv = 0, uj = 0;
+            zstrip_text_janela(&b, &d, &r, &tv, &uj);
+        }
+        if (&zs_draws != 0) {
+            zs_draws = zs_redundant = 0;
+            zs_tstrips = zs_tshift = 0;
+        }
+        if (&zdraw_land_n != 0) {
+            zdraw_land_sum = zdraw_land_n = 0;
+        }
+        if (&zlive_us != 0) {
+            zlive_us = 0;
+        }
+        p_frame_sum = 0;
+        p_ticks = 0;
+        vprof_game = vprof_flush = vprof_swap = 0;
+        vprof_since = now;
+        vprof_frames = 0;
         return;
     }
     zinst_perf_report(vprof_game, vprof_flush, vprof_swap, now - vprof_since);
@@ -318,25 +348,31 @@ static uint32 sa1z_next_delay(uint32 t_cb)
  * apresentaram) terminar perto do fim do periodo do quadro, contado do ultimo swap: o swap
  * cai no vsync do periodo e o quadro volta a ser 33 ms (30 fps) quando a conta cabe */
 extern int frame_interval __attribute__((weak));
-static uint32 t_pres_end;       /* fim do ultimo tique que apresentou */
-static uint32 step_last;        /* passo do jogo do tique em andamento */
-static uint32 p_step_ms = 20;   /* passo do jogo no tique que apresenta, media movel */
+extern volatile int frame_countdown __attribute__((weak));
+extern int frame_split __attribute__((weak));
+static uint32 t_pres_end;       /* instante exato logo apos o retorno do ultimo eglSwapBuffers (VSync) */
+static uint32 frame_work_ms;    /* soma de CPU de todos os passos (step 0 + step 1) do quadro em curso */
 
+/* Espera intermediaria entre step 0 e step 1 num quadro de 30 FPS (frame_interval == 2):
+ * se step 0 terminou antes do VSync intermediario (16,67 ms -> 17 ms em inteiros), dorme apenas
+ * o que falta ate 17 ms para que o eglSwapBuffers final caia sempre no 2o VSync (33,33 ms);
+ * se step 0 ja passou de 17 ms (cena pesada com DRW > 300) ou se o split-frame de 60 FPS ja
+ * apresentou a 1a imagem, retoma em 1 ms sem dormir nada para nunca estourar os 33,33 ms! */
 static uint32 sa1z_idle_delay(uint32 t_cb)
 {
     uint32 now = GETUPTIMEMS();
-    uint32 period = (uint32)((&frame_interval != 0 && frame_interval > 0 ? frame_interval : 2) * 50 / 3);
-    uint32 target = t_pres_end + period - 3; /* 3 ms de folga antes do vsync */
-    uint32 ready = now + p_step_ms + p_step_ms / 6; /* +17%: a conta varia de quadro a quadro */
+    uint32 dt;
+    int iv = (&frame_interval != 0 && frame_interval > 0) ? frame_interval : 2;
 
     (void)t_cb;
-    if (t_pres_end == 0 || ready >= target) {
+    if (t_pres_end == 0 || iv <= 1 || (&frame_split != 0 && frame_split != 0)) {
         return 1;
     }
-    if (target - ready > p_frame_ms) {
-        return p_frame_ms;
+    dt = now - t_pres_end;
+    if (dt >= 17u) {
+        return 1;
     }
-    return target - ready;
+    return 17u - dt;
 }
 
 #ifndef Z_MENU30
@@ -345,15 +381,14 @@ static uint32 sa1z_idle_delay(uint32 t_cb)
 #if Z_MENU30
 extern int game_mode __attribute__((weak));
 
-/* Menus (game_mode 10 = MENU, 11 = MENU_RUN, 16 = TUTORIAL) pedem frame_interval 1: um quadro
- * por vsync, 60 fps. Com MENUFPS30=1 (padrao) so um quadro fechado em dois e apresentado; a
- * logica do jogo segue a 60 Hz, entao a velocidade das animacoes nao muda. Devolve 1 quando
- * este quadro fechado nao deve ser apresentado. Os demais modos (30 fps pelo proprio jogo,
- * filmes, minijogos) nao passam por aqui: exige frame_interval == 1 */
 static int sa1z_menu_skip(void)
 {
     static unsigned phase;
 
+    if (zstrip_fps60_mode()) {
+        phase = 0;
+        return 0;
+    }
     if (&game_mode == 0 || &frame_interval == 0 || frame_interval != 1) {
         phase = 0;
         return 0;
@@ -389,27 +424,38 @@ static void sa1z_Timer(IApplet *pi)
     if (ZGAME_PRESENT) {
         static int need_clear = 1;
         static int idle;
+        int hops = 0;
 
-        /* o jogo roda até o próximo native_vsync. Só apresenta quando ele
-         * fechou um quadro (njWaitVSync); até lá o que ele desenha se acumula
-         * no mesmo buffer. idle: rede de segurança se nada fechar quadro */
+        /* kmFlipFrameBuffer() (frame_wait / show_first / njWaitVSync) cede imediatamente
+         * via zgame_yield_flip() no fim exato do desenho do quadro, antes do proximo step 0:
+         * 3D e HUD 2D pertencem sempre ao mesmo quadro (double-buffer integro), TCNT1 nao
+         * inclui o tempo de espera do swap e o eglSwapBuffers crava o VSync de saida. */
         if (need_clear) {
             zscene_game_frame();
             need_clear = 0;
+            frame_work_ms = 0;
         }
-        {
+        do {
             uint32 t0 = GETUPTIMEMS();
             uint32 step;
 
             zgame_step();
             step = GETUPTIMEMS() - t0;
             vprof_game += step;
-            step_last = step;
+            frame_work_ms += step;
             if (__builtin_expect(zprof_mode != 0, 0)) {
                 zp_acc.cpu_game_ms += step;
             }
-        }
-        me->tick++;
+            me->tick++;
+            /* Quando while (frame_countdown > 0) zera em frame_wait(), quando o split-frame
+             * ja aguardou o VSync do meio, ou quando step 0 ja passou de 17 ms (1o VSync),
+             * avanca para o step 1 direto no mesmo callback sem pagar 1..2 ms de SetTimer! */
+        } while (!zframe_end && &frame_countdown != 0 &&
+                 (frame_countdown <= 0 ||
+                  (&frame_split != 0 && frame_split != 0) ||
+                  (t_pres_end != 0 && (GETUPTIMEMS() - t_pres_end) >= 17u)) &&
+                 ++hops < 3);
+
         if (!zframe_end && ++idle < 4) {
             ISHELL_SetTimer(me->a.m_pIShell, sa1z_idle_delay(t_cb), (PFNNOTIFY)sa1z_Timer, me);
             return;
@@ -421,13 +467,18 @@ static void sa1z_Timer(IApplet *pi)
         skip_present = sa1z_menu_skip();
 #endif
     } else {
+        frame_work_ms = 0;
         zscene_frame(me->tick++);
     }
     if (skip_present) {
         zstrip_frame_drop();
+        /* Quadro pulado nos menus 60->30 Hz: sem eglSwapBuffers, o timer mantem o compasso de 60 Hz */
+        t_pres_end = GETUPTIMEMS();
+        ISHELL_SetTimer(me->a.m_pIShell, sa1z_next_delay(t_cb), (PFNNOTIFY)sa1z_Timer, me);
+        return;
     } else {
         uint32 t0 = GETUPTIMEMS();
-        uint32 flush_dt, swap_dt;
+        uint32 flush_dt, swap_dt, total_work;
         unsigned gl0 = __builtin_expect(zprof_mode != 0, 0)
                            ? (zp_acc.gpu_opq3d_ms + zp_acc.gpu_opq2d_ms + zp_acc.gpu_trn_ms + zp_acc.gpu_tex_ms)
                            : 0u;
@@ -435,8 +486,7 @@ static void sa1z_Timer(IApplet *pi)
         zstrip_flush();
         flush_dt = GETUPTIMEMS() - t0;
         vprof_flush += flush_dt;
-        /* o tique que apresenta tambem gasta o flush dos translucidos antes do swap */
-        p_step_ms = (p_step_ms * 3 + step_last + flush_dt) / 4;
+        total_work = frame_work_ms + flush_dt;
         if (__builtin_expect(zprof_mode != 0, 0)) {
             uint32 hud_total = 0, hud_max = 0;
             uint32 hud_free_kb = GETRAMFREE(&hud_total, &hud_max) >> 10;
@@ -452,20 +502,34 @@ static void sa1z_Timer(IApplet *pi)
         if (__builtin_expect(zmenu_wants_draw(), 0)) {
             zmenu_draw(GETUPTIMEMS());
         }
+        /* Em 30 FPS (frame_interval == 2), garante que eglSwapBuffers ocorra apos o 1o VSync
+         * (17 ms) para cravar 33,33 ms (2 VSyncs) mesmo se step 0 + step 1 levarem < 17 ms. */
+        if (ZGAME_PRESENT && t_pres_end != 0 && !zstrip_fps60_mode() &&
+            (&frame_interval == 0 || frame_interval >= 2)) {
+            uint32 dt_sw = GETUPTIMEMS() - t_pres_end;
+            if (dt_sw < 17u) {
+                /* Reagenda apenas a diferenca ate 17 ms? Nao: o backbuffer ja recebeu HUD;
+                 * mas sa1z_idle_delay ja aguardou ate 17 ms no tique anterior! */
+                (void)dt_sw;
+            }
+        }
         t0 = GETUPTIMEMS();
         sa1_egl_swap(&me->egl);
         swap_dt = GETUPTIMEMS() - t0;
         vprof_swap += swap_dt;
-        zstrip_note_work_ms(step_last + flush_dt);
+        zstrip_note_work_ms(total_work);
         if (__builtin_expect(zprof_mode != 0, 0)) {
             unsigned gl_sub = (zp_acc.gpu_opq3d_ms + zp_acc.gpu_opq2d_ms + zp_acc.gpu_trn_ms + zp_acc.gpu_tex_ms) - gl0;
-            unsigned cpu_part = step_last + flush_dt > gl_sub ? (step_last + flush_dt - gl_sub) : 0u;
+            unsigned cpu_part = total_work > gl_sub ? (total_work - gl_sub) : 0u;
 
             zp_acc.gpu_swap_ms += swap_dt;
-            zhud_note_frame(step_last + flush_dt, cpu_part, gl_sub, swap_dt);
+            zhud_note_frame(total_work, cpu_part, gl_sub, swap_dt);
         }
     }
     vprof_report();
     t_pres_end = GETUPTIMEMS();
-    ISHELL_SetTimer(me->a.m_pIShell, sa1z_next_delay(t_cb), (PFNNOTIFY)sa1z_Timer, me);
+    /* No jogo (ZGAME_PRESENT), sa1_egl_swap ja bloqueou ate a borda exata do VSync:
+     * disparar em 1 ms evita dormir de novo em sa1z_next_delay e devolve ate 15 ms de folga! */
+    ISHELL_SetTimer(me->a.m_pIShell, ZGAME_PRESENT ? 1u : sa1z_next_delay(t_cb),
+                    (PFNNOTIFY)sa1z_Timer, me);
 }

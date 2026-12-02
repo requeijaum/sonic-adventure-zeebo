@@ -18,10 +18,12 @@ STUB(kmRender)              /* o desenho já foi ao GLES1 */
 /* o fim de quadro do jogo (frame_wait chama logo após o desenho): marca o
  * quadro fechado, e o timer do applet apresenta. o swap é dele */
 extern int zframe_end;
+void zgame_yield_flip(void);
 
 int kmFlipFrameBuffer(void)
 {
     zframe_end = 1;
+    zgame_yield_flip();
     return 0;
 }
 STUB(kmResetPointer)
@@ -47,8 +49,8 @@ STUB(kmSetBackGroundRenderState)
 STUB(kmfGetInternalSystemMetrics)
 STUB(kmfSetFatalErrorCallback)
 STUB(kmfSetTimeOutCount)
-STUB(kmiDeviceExtension)
-STUB(kmiIntStatisticData)
+unsigned int kmiDeviceExtension[64];
+unsigned int kmiIntStatisticData[64];
 STUB(kmiInitInterrupt)
 STUB(kmiPurgeCache)
 

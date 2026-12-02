@@ -113,9 +113,9 @@ static int o_count;
  * modelo é a do Ninja; a projeção põe z_clip = -1 e w = z da vista, o mesmo
  * -1/z do 2D (o HUD, em z = 1, segue na frente) */
 #define MDL_MOST 16384
-static GLfixed m_xyz[MDL_MOST * 3];
-static GLshort m_uv[MDL_MOST * 2];
-static GLubyte m_rgba[MDL_MOST * 4];
+static GLfixed m_xyz[MDL_MOST * 3] __attribute__((aligned(4)));
+static GLshort m_uv[MDL_MOST * 2] __attribute__((aligned(4)));
+static GLubyte m_rgba[MDL_MOST * 4] __attribute__((aligned(4)));
 static int m_count;
 static GLfixed m_proj[16], m_model[16];
 static int m_mode; /* 1 enquanto o GL está em modo de modelo */
@@ -151,6 +151,8 @@ static int gfx_vmu_mode;       /* 0 = off, 1 = LCD 2x, 2 = backlit verde 2x, 3 =
 static int gfx_freecam = 1;    /* 1 = camera livre analogico direito normal, 2 = invertida, 0 = off */
 static int gfx_wide;           /* 0 = 4:3 padrao, 1 = 16:9 anamorfico (port_toggles[TOGGLE_WIDE]) */
 static int gfx_lantern;        /* 0 = Lambert leve, 1 = Lantern Engine paletas DC (PL_*.bin) */
+static int gfx_fps60;          /* 0 = 30 FPS padrao DC, 1 = 60 FPS dinamico (port_toggles[TOGGLE_FAST]) */
+static int gfx_dlc;            /* 0 = cartao VMU, 1..8 = DLCs sazonais Bucanero 1999 */
 static int gfx_cfg_valid;      /* 1 se udata/gfx.cfg (ou gfx.cfg) existia e tinha >=1 chave valida */
 static int gfx_boot_dd = -1;   /* drawdist= lido de gfx.cfg no boot (-1 = ausente) */
 static int gfx_boot_prof = -1; /* prof= lido de gfx.cfg no boot (-1 = ausente) */
@@ -252,15 +254,28 @@ int zstrip_lantern_mode(void)
     return gfx_lantern;
 }
 
+int zstrip_fps60_mode(void)
+{
+    return gfx_fps60;
+}
+
+int zstrip_dlc_mode(void)
+{
+    return gfx_dlc;
+}
+
 extern int port_toggles[3] __attribute__((weak));
+void sa1_egl_set_swap_interval(int interval);
 
 static void sync_port_wide_toggle(void)
 {
     int *pt = port_toggles;
 
     if (pt != 0) {
-        pt[1] = gfx_wide ? 1 : 0; /* TOGGLE_WIDE = 1 */
+        pt[1] = gfx_wide ? 1 : 0;  /* TOGGLE_WIDE = 1 */
+        pt[2] = gfx_fps60 ? 1 : 0; /* TOGGLE_FAST = 2 (split-frame 60 FPS) */
     }
+    sa1_egl_set_swap_interval(gfx_fps60 ? 1 : 2);
 }
 
 int zstrip_loaded_bpp(void)
@@ -477,6 +492,26 @@ void zstrip_gfx_init(void)
                 gfx_lantern = buf[i] - '0';
                 valid_keys++;
             }
+        } else if (cfg_match_ci(&buf[i], "fps=")) {
+            int v = 0;
+
+            i += 4;
+            while (i < n && buf[i] >= '0' && buf[i] <= '9') {
+                v = v * 10 + (buf[i++] - '0');
+            }
+            if (v == 60 || v == 1) {
+                gfx_fps60 = 1;
+                valid_keys++;
+            } else if (v == 30 || v == 0) {
+                gfx_fps60 = 0;
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "dlc=")) {
+            i += 4;
+            if (buf[i] >= '0' && buf[i] <= '8') {
+                gfx_dlc = buf[i] - '0';
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
             i += 5;
             if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
@@ -580,6 +615,8 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->anim = gfx_anim_mode;
     out->lantern = gfx_lantern;
     out->wide = gfx_wide;
+    out->fps60 = gfx_fps60;
+    out->dlc = gfx_dlc;
     out->vmu = gfx_vmu_mode;
     out->freecam = gfx_freecam;
     out->prof = zhud_get_prof_cfg();
@@ -638,6 +675,8 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_anim_mode = (cfg->anim >= 0 && cfg->anim <= 2) ? cfg->anim : 0;
     gfx_lantern = cfg->lantern ? 1 : 0;
     gfx_wide = cfg->wide ? 1 : 0;
+    gfx_fps60 = cfg->fps60 ? 1 : 0;
+    gfx_dlc = (cfg->dlc >= 0 && cfg->dlc <= 8) ? cfg->dlc : 0;
     sync_port_wide_toggle();
     gfx_vmu_mode = (cfg->vmu >= 0 && cfg->vmu <= 3) ? cfg->vmu : 0;
     gfx_freecam = (cfg->freecam >= 0 && cfg->freecam <= 2) ? cfg->freecam : 1;
@@ -1320,62 +1359,104 @@ void zstrip_model_vertex(const int *xyz, int u, int v,
                          uint32_t argb, int first)
 {
     int at;
+    uint32_t *uv32 = (uint32_t *)m_uv;
+    uint32_t *c32 = (uint32_t *)m_rgba;
+    uint32_t pk_uv = ((uint32_t)(uint16_t)u) | ((uint32_t)(uint16_t)v << 16);
+    uint32_t pk_c = (argb & 0xff00ff00u) | ((argb >> 16) & 0xffu) | ((argb & 0xffu) << 16);
 
-    if (m_count + 3 >= MDL_MOST) {
+    if (__builtin_expect(m_count + 3 >= MDL_MOST, 0)) {
         model_flush();
         first = 1;
     }
     at = m_count;
     if (first && at > 0) {
-        /* degenerados e paridade, como em opaque_add */
-        int i;
+        int p3 = (at - 1) * 3;
+        int d3 = at * 3;
 
-        for (i = 0; i < 3; i++) {
-            m_xyz[at * 3 + i] = m_xyz[(at - 1) * 3 + i];
-        }
-        m_uv[at * 2] = m_uv[(at - 1) * 2];
-        m_uv[at * 2 + 1] = m_uv[(at - 1) * 2 + 1];
-        for (i = 0; i < 4; i++) {
-            m_rgba[at * 4 + i] = m_rgba[(at - 1) * 4 + i];
-        }
+        m_xyz[d3 + 0] = m_xyz[p3 + 0];
+        m_xyz[d3 + 1] = m_xyz[p3 + 1];
+        m_xyz[d3 + 2] = m_xyz[p3 + 2];
+        uv32[at] = uv32[at - 1];
+        c32[at] = c32[at - 1];
         at++;
-        for (i = 0; i < 3; i++) {
-            m_xyz[at * 3 + i] = xyz[i];
-        }
-        m_uv[at * 2] = (GLshort)u;
-        m_uv[at * 2 + 1] = (GLshort)v;
-        m_rgba[at * 4 + 0] = (GLubyte)(argb >> 16);
-        m_rgba[at * 4 + 1] = (GLubyte)(argb >> 8);
-        m_rgba[at * 4 + 2] = (GLubyte)argb;
-        m_rgba[at * 4 + 3] = (GLubyte)(argb >> 24);
+        d3 += 3;
+        m_xyz[d3 + 0] = xyz[0];
+        m_xyz[d3 + 1] = xyz[1];
+        m_xyz[d3 + 2] = xyz[2];
+        uv32[at] = pk_uv;
+        c32[at] = pk_c;
         at++;
-        if (at & 1) { /* o strip novo começa em posição par */
-            for (i = 0; i < 3; i++) {
-                m_xyz[at * 3 + i] = xyz[i];
-            }
-            m_uv[at * 2] = (GLshort)u;
-            m_uv[at * 2 + 1] = (GLshort)v;
-            m_rgba[at * 4 + 0] = (GLubyte)(argb >> 16);
-            m_rgba[at * 4 + 1] = (GLubyte)(argb >> 8);
-            m_rgba[at * 4 + 2] = (GLubyte)argb;
-            m_rgba[at * 4 + 3] = (GLubyte)(argb >> 24);
+        if (at & 1) {
+            d3 += 3;
+            m_xyz[d3 + 0] = xyz[0];
+            m_xyz[d3 + 1] = xyz[1];
+            m_xyz[d3 + 2] = xyz[2];
+            uv32[at] = pk_uv;
+            c32[at] = pk_c;
             at++;
         }
     }
     {
-        int i;
+        int d3 = at * 3;
 
-        for (i = 0; i < 3; i++) {
-            m_xyz[at * 3 + i] = xyz[i];
-        }
-        m_uv[at * 2] = (GLshort)u;
-        m_uv[at * 2 + 1] = (GLshort)v;
-        m_rgba[at * 4 + 0] = (GLubyte)(argb >> 16);
-        m_rgba[at * 4 + 1] = (GLubyte)(argb >> 8);
-        m_rgba[at * 4 + 2] = (GLubyte)argb;
-        m_rgba[at * 4 + 3] = (GLubyte)(argb >> 24);
+        m_xyz[d3 + 0] = xyz[0];
+        m_xyz[d3 + 1] = xyz[1];
+        m_xyz[d3 + 2] = xyz[2];
+        uv32[at] = pk_uv;
+        c32[at] = pk_c;
     }
     m_count = at + 1;
+}
+
+/* Copia um strip ja pré-expandido (com paridade inicial par) do scache para o lote corrente */
+void zstrip_model_append_span(const int *xyz, const uint32_t *uv32_src,
+                              const uint32_t *rgba32_src, int n)
+{
+    int at;
+    uint32_t *uv32 = (uint32_t *)m_uv;
+    uint32_t *c32 = (uint32_t *)m_rgba;
+
+    if (n <= 0) {
+        return;
+    }
+    if (__builtin_expect(m_count + n + 3 >= MDL_MOST, 0)) {
+        model_flush();
+        if (n >= MDL_MOST) {
+            return;
+        }
+    }
+    at = m_count;
+    if (at > 0) {
+        int p3 = (at - 1) * 3;
+        int d3 = at * 3;
+
+        m_xyz[d3 + 0] = m_xyz[p3 + 0];
+        m_xyz[d3 + 1] = m_xyz[p3 + 1];
+        m_xyz[d3 + 2] = m_xyz[p3 + 2];
+        uv32[at] = uv32[at - 1];
+        c32[at] = c32[at - 1];
+        at++;
+        d3 += 3;
+        m_xyz[d3 + 0] = xyz[0];
+        m_xyz[d3 + 1] = xyz[1];
+        m_xyz[d3 + 2] = xyz[2];
+        uv32[at] = uv32_src[0];
+        c32[at] = rgba32_src[0];
+        at++;
+        if (at & 1) {
+            d3 += 3;
+            m_xyz[d3 + 0] = xyz[0];
+            m_xyz[d3 + 1] = xyz[1];
+            m_xyz[d3 + 2] = xyz[2];
+            uv32[at] = uv32_src[0];
+            c32[at] = rgba32_src[0];
+            at++;
+        }
+    }
+    MEMCPY(&m_xyz[at * 3], xyz, (uint32)n * 12u);
+    MEMCPY(&uv32[at], uv32_src, (uint32)n * 4u);
+    MEMCPY(&c32[at], rgba32_src, (uint32)n * 4u);
+    m_count = at + n;
 }
 
 /* contadores por janela de 2 s (app.c vprof): chamadas de desenho e o estado GL
@@ -1982,14 +2063,21 @@ void zstrip_blend_pvr(int src, int dst)
     st_dst = df[zblend_code(dst)];
 }
 
+static int sh_cut;
+
 void zstrip_blend(int on)
 {
-    opaque_flush();
+    on = on != 0;
+    if (st_blend != on) {
+        opaque_flush();
+        st_blend = on;
+    }
     /* translúcido não grava profundidade (como no PVR) e é adiado para
-     * zstrip_flush, que ordena a lista */
-    st_blend = on;
-    gl_blend(on ? 1 : 0);
-    gl_dmask(on ? 0 : 1);
+     * zstrip_flush, que ordena a lista; se sh_cut está ativo, zstrip_cutout manda */
+    if (!sh_cut) {
+        gl_blend(on ? 1 : 0);
+        gl_dmask(on ? 0 : 1);
+    }
 }
 
 void zstrip_text_janela(unsigned *binds, unsigned *distintas, unsigned *runs, unsigned *tverts,
@@ -2014,31 +2102,41 @@ void zstrip_text_janela(unsigned *binds, unsigned *distintas, unsigned *runs, un
     }
 }
 
-void zstrip_use_texture(void)
+void zstrip_use_texture_wrap(int mode_u, int mode_v)
 {
-    opaque_flush();
-    st_textured = 1;
-    st_tex = tex_current != 0 ? tex_current : texture;
-    zs_texbinds++;
-    {
-        unsigned k = (st_tex * 2654435761u) >> 23; /* 512 slots */
+    GLuint next = tex_current != 0 ? tex_current : texture;
+    unsigned char w = (unsigned char)((mode_u & 3) | ((mode_v & 3) << 2));
 
-        for (;;) {
-            if (ts_seen[k] == st_tex) {
-                break;
+    if (!st_textured || st_tex != next || st_wrap != w) {
+        opaque_flush();
+        st_textured = 1;
+        st_tex = next;
+        st_wrap = w;
+        zs_texbinds++;
+        {
+            unsigned k = (st_tex * 2654435761u) >> 23; /* 512 slots */
+
+            for (;;) {
+                if (ts_seen[k] == st_tex) {
+                    break;
+                }
+                if (ts_seen[k] == 0) {
+                    ts_seen[k] = st_tex;
+                    zs_texdistinct++;
+                    break;
+                }
+                k = (k + 1) & (TS_SEEN - 1);
             }
-            if (ts_seen[k] == 0) {
-                ts_seen[k] = st_tex;
-                zs_texdistinct++;
-                break;
-            }
-            k = (k + 1) & (TS_SEEN - 1);
         }
     }
     gl_tex2d(1);
     gl_bind(st_tex);
-    st_wrap = 0;
-    gl_apply_wrap(st_tex, 0);
+    gl_apply_wrap(st_tex, st_wrap);
+}
+
+void zstrip_use_texture(void)
+{
+    zstrip_use_texture_wrap(0, 0);
 }
 
 void zstrip_tex_wrap(int mode_u, int mode_v)
@@ -2487,19 +2585,22 @@ int zstrip_tex_opaque(int index)
 /* recorte (textura com alfa so 0 e 255): mistura alfa/1-alfa com z gravado e sem os texels
  * transparentes (teste de alfa > 0): nao depende da ordem, entao nao precisa da lista dos
  * translucidos */
-static int sh_cut;
-
 void zstrip_cutout(int on)
 {
+    int want = (on == 2) ? 2 : (on ? 1 : 0);
+
+    if (want == sh_cut) {
+        return;
+    }
     opaque_flush();
-    if (on == 2) {
+    if (want == 2) {
         /* Fast-Alpha (estilo bit STP de 1 bit do PS1): sem GL_BLEND e corte em alfa > 0.5 */
         gl_blend(0);
         gl_dmask(1);
         glEnable(GL_ALPHA_TEST);
         glAlphaFuncx(GL_GREATER, 1 << 15);
         sh_cut = 2;
-    } else if (on) {
+    } else if (want) {
         gl_blend(1);
         gl_dmask(1);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -2728,12 +2829,20 @@ void zstrip_tex_release_all(void)
     tex_count = 0;
     tex_current = 0;
     gfx_loaded_bpp = gfx_tex_bpp ? gfx_tex_bpp : (Z_TEX16 ? 16 : 32);
+    {
+        extern void zlive_scache_clear(void) __attribute__((weak));
+        if (zlive_scache_clear != 0) {
+            zlive_scache_clear();
+        }
+    }
 }
 
 void zstrip_no_texture(void)
 {
-    opaque_flush();
-    st_textured = 0;
+    if (st_textured) {
+        opaque_flush();
+        st_textured = 0;
+    }
     gl_tex2d(0);
 }
 
