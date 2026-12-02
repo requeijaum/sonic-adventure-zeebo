@@ -71,8 +71,10 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     tools/hash_ref.sh check >/dev/null || fail "estado hash diferente de tools/estado_hash.ref"
     echo "ok: estado hash igual ao de referencia"
     make -f game.mk mod >/dev/null 2>&1 || fail "game.mk mod"
+    # A tela de titulo so avanca com START (`start`), nao com o botao 1 (`b1`):
+    # com b1 o jogo fica no attract e nunca abre ava_vmssel/ava_filesel.
     glog=$(timeout 300 "$ZEEBX" run ../../build/zeebo/sa1g.mod --seconds=90 \
-        --keys=14000:b1,18000:b1,22000:b1,26000:b1,30000:b1,34000:b1,40000:b1,50000:b1 2>&1)
+        --keys=20000:start,24000:start,28000:b1,32000:b1,36000:b1,40000:b1,46000:b1,52000:b1 2>&1)
     gswaps=$(echo "$glog" | grep -o '[0-9]*x IEGL11::SwapBuffers' | grep -o '^[0-9]*')
     echo "$glog" | grep -q "game_mode 0x00000001" || fail "jogo: nao chegou ao LOGO (game_mode 1)"
     echo "$glog" | grep -q "game_mode 0x0000000b" || fail "jogo: nao chegou aos menus (game_mode 11)"
