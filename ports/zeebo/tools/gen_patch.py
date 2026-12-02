@@ -557,6 +557,195 @@ PATCHES = {
          '    draw_tree(&beach_mkusa_leaf_8_object);\n',
          '    draw_tree(&beach_mkusa_leaf_1_object);\n'),
     ],
+    'modules/stg04/police.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "progress/demo.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('    if (frame_step) {\n'
+         '        return;\n'
+         '    }\n',
+         '    if (frame_step || (!demo_playing && POLICE_GLOW(record) <= 0.01F)) {\n'
+         '        return;\n'
+         '    }\n'),
+        ('    njFogDisable();\n'
+         '    njDrawSprite3D(&police_glow, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);\n'
+         '    njFogEnable();\n'
+         '    njPopMatrix(1);\n',
+         '    njFogDisable();\n'
+         '    njDrawSprite3D(&police_glow, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);\n'
+         '    njFogEnable();\n'
+         '    njPopMatrix(1);\n'
+         '    if (!demo_playing && camera_work != NULL) {\n'
+         '        Float cdx = work->pos.x - camera_work->pos.x;\n'
+         '        Float cdz = work->pos.z - camera_work->pos.z;\n'
+         '        if (cdx * cdx + cdz * cdz > 220.0F * 220.0F) {\n'
+         '            draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);\n'
+         '            njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);\n'
+         '            njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);\n'
+         '            return;\n'
+         '        }\n'
+         '    }\n'),
+        ('    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 50.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    enemy_spring_scale(work, record);\n'
+         '    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);\n',
+         '    if (!zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 50.0F) ||\n'
+         '        !draw_in_view(work->pos.x, work->pos.y, work->pos.z, 50.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    enemy_spring_scale(work, record);\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        action = &police_action;\n'
+         '        if (record->frame >= action->motion->nbFrame) {\n'
+         '            record->frame -= action->motion->nbFrame;\n'
+         '        }\n'
+         '        return;\n'
+         '    }\n'
+         '    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);\n'),
+        ('    enemy_collide(work, record);\n',
+         '    if (demo_playing) {\n'
+         '        enemy_collide(work, record);\n'
+         '    } else {\n'
+         '        int ph = (int)work->timer + ((int)(unsigned long)work >> 6);\n'
+         '        int need_col = 1;\n'
+         '        if (work->mode == POLICE_WAIT && record->motion.speed.x == 0.0F && record->motion.speed.z == 0.0F) {\n'
+         '            need_col = ((ph & 15) == 0);\n'
+         '        } else if (player_work[0] != NULL) {\n'
+         '            Float pdx = work->pos.x - player_work[0]->pos.x;\n'
+         '            Float pdz = work->pos.z - player_work[0]->pos.z;\n'
+         '            if (pdx > 180.0F || pdx < -180.0F || pdz > 180.0F || pdz < -180.0F) {\n'
+         '                need_col = ((ph & 1) == 0);\n'
+         '            }\n'
+         '        }\n'
+         '        if (need_col) {\n'
+         '            enemy_collide(work, record);\n'
+         '        }\n'
+         '    }\n'),
+        ('    if (work->flags & POLICE_SOLID) {\n'
+         '        collision_register(work);\n'
+         '    }\n',
+         '    if (work->flags & POLICE_SOLID) {\n'
+         '        int reg = 1;\n'
+         '        if (!demo_playing && work->mode == POLICE_WAIT && player_work[0] != NULL) {\n'
+         '            Float pdx = work->pos.x - player_work[0]->pos.x;\n'
+         '            Float pdz = work->pos.z - player_work[0]->pos.z;\n'
+         '            if (pdx > 240.0F || pdx < -240.0F || pdz > 240.0F || pdz < -240.0F) {\n'
+         '                reg = 0;\n'
+         '            }\n'
+         '        }\n'
+         '        if (reg) {\n'
+         '            collision_register(work);\n'
+         '        }\n'
+         '    }\n'),
+    ],
+    'modules/stg04/searchlight.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "player/player.h"\n#include "progress/demo.h"\n'
+         '#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('        if (!placement_editing(task)) {\n'
+         '            collision_register(work);\n'
+         '            object_clear_touch(work, NULL);\n'
+         '        }\n',
+         '        if (!placement_editing(task)) {\n'
+         '            int near_p = 1;\n'
+         '            if (!demo_playing && player_work[0] != NULL) {\n'
+         '                Float dx = work->pos.x - player_work[0]->pos.x;\n'
+         '                Float dz = work->pos.z - player_work[0]->pos.z;\n'
+         '                if (dx > 140.0F || dx < -140.0F || dz > 140.0F || dz < -140.0F) {\n'
+         '                    near_p = 0;\n'
+         '                }\n'
+         '            }\n'
+         '            if (near_p) {\n'
+         '                collision_register(work);\n'
+         '                object_clear_touch(work, NULL);\n'
+         '            }\n'
+         '        }\n'),
+        ('    texture_set_stage();\n'
+         '    njPushMatrix(NULL);\n',
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 180.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'
+         '    njPushMatrix(NULL);\n'),
+    ],
+    'modules/stg04/group.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "progress/demo.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('static void group_raft_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void group_raft_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 90.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+        ('static void group_curb_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void group_curb_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 80.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+        ('    case PART_STAND:\n'
+         '        group_curb_draw(task);\n'
+         '        collision_register(work);\n'
+         '        break;\n',
+         '    case PART_STAND:\n'
+         '        group_curb_draw(task);\n'
+         '        if (demo_playing || player_work[0] == NULL ||\n'
+         '            (work->pos.x - player_work[0]->pos.x < 180.0F &&\n'
+         '             work->pos.x - player_work[0]->pos.x > -180.0F &&\n'
+         '             work->pos.z - player_work[0]->pos.z < 180.0F &&\n'
+         '             work->pos.z - player_work[0]->pos.z > -180.0F)) {\n'
+         '            collision_register(work);\n'
+         '        }\n'
+         '        break;\n'),
+    ],
+    'modules/stg04/street_plant_1.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "player/player.h"\n#include "progress/demo.h"\n'
+         '#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('static void street_plant_1_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    njPushMatrix(NULL);\n',
+         'static void street_plant_1_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 85.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'),
+        ('        if (!placement_editing(task)) {\n'
+         '            collision_register(work);\n'
+         '        }\n',
+         '        if (!placement_editing(task)) {\n'
+         '            if (demo_playing || player_work[0] == NULL ||\n'
+         '                (work->pos.x - player_work[0]->pos.x < 160.0F &&\n'
+         '                 work->pos.x - player_work[0]->pos.x > -160.0F &&\n'
+         '                 work->pos.z - player_work[0]->pos.z < 160.0F &&\n'
+         '                 work->pos.z - player_work[0]->pos.z > -160.0F)) {\n'
+         '                collision_register(work);\n'
+         '            }\n'
+         '        }\n'),
+    ],
     'modules/adv02/grass.c': [
         ('#include <sg_xpt.h>\n',
          '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
