@@ -449,6 +449,9 @@ static void sa1z_Timer(IApplet *pi)
         if (__builtin_expect(zmenu_wants_draw(), 0)) {
             zmenu_draw(GETUPTIMEMS());
         }
+        if (__builtin_expect(zstrip_vmu_mode() != 0, 0)) {
+            zvmu_pip_draw();
+        }
         t0 = GETUPTIMEMS();
         sa1_egl_swap(&me->egl);
         swap_dt = GETUPTIMEMS() - t0;

@@ -1533,6 +1533,8 @@ enum {
     ZM_ROW_WOBBLE,
     ZM_ROW_WELD,
     ZM_ROW_ANIM,
+    ZM_ROW_VMU,
+    ZM_ROW_FREECAM,
     ZM_ROW_PROF,
     ZM_ROW_SAVE,
     ZM_ROWS
@@ -1681,6 +1683,10 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     p = pu(p, e, (unsigned)(c->weld ? 1 : 0));
     p = ps(p, e, "\nanim=");
     p = pu(p, e, (unsigned)c->anim);
+    p = ps(p, e, "\nvmu=");
+    p = pu(p, e, (unsigned)c->vmu);
+    p = ps(p, e, "\nfreecam=");
+    p = pu(p, e, (unsigned)c->freecam);
     p = ps(p, e, "\nprof=");
     if (c->prof == 3) {
         p = ps(p, e, "1L\n");
@@ -1786,6 +1792,12 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_ANIM:
         menu_cfg.anim = (menu_cfg.anim + delta + 3) % 3;
+        break;
+    case ZM_ROW_VMU:
+        menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
+        break;
+    case ZM_ROW_FREECAM:
+        menu_cfg.freecam = (menu_cfg.freecam + delta + 3) % 3;
         break;
     case ZM_ROW_PROF:
         menu_cfg.prof = (menu_cfg.prof + delta + 4) % 4;
@@ -1947,6 +1959,17 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else if (c->anim == 1) p = ps(p, end, "< LINEAR Q16 >");
         else p = ps(p, end, "< Q16 + SPLINE >");
         break;
+    case ZM_ROW_VMU:
+        if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
+        else if (c->vmu == 2) p = ps(p, end, "< BACKLIT VERDE 2X >");
+        else if (c->vmu == 1) p = ps(p, end, "< LCD CLASSICO 2X >");
+        else p = ps(p, end, "< OFF >");
+        break;
+    case ZM_ROW_FREECAM:
+        if (c->freecam == 2) p = ps(p, end, "< ON (INVERTIDO) >");
+        else if (c->freecam == 1) p = ps(p, end, "< ON (NORMAL) >");
+        else p = ps(p, end, "< OFF >");
+        break;
     case ZM_ROW_PROF:
         if (c->prof == 3) p = ps(p, end, "< PAINEL + LOG >");
         else if (c->prof == 2) p = ps(p, end, "< BARRA TOPO (2) >");
@@ -1958,6 +1981,70 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         break;
     }
     *p = 0;
+}
+
+void zvmu_pip_draw(void)
+{
+    static unsigned last_seq = 0xffffffffu;
+    static unsigned last_tex;
+    static int last_mode = -1;
+    unsigned seq = 0;
+    const unsigned char *bits = zvmu_lcd_peek ? zvmu_lcd_peek(&seq) : 0;
+    unsigned tex;
+    int mode = zstrip_vmu_mode();
+    int scale, sw, sh, x0, y0;
+
+    if (bits == 0 || mode <= 0) {
+        return;
+    }
+    tex = ensure_atlas();
+    if (tex == 0) {
+        return;
+    }
+    if (seq != last_seq || mode != last_mode || tex != last_tex) {
+        static unsigned char rgba[48 * 32 * 4];
+        unsigned char bg_r, bg_g, bg_b, fg_r, fg_g, fg_b;
+        int i, b;
+
+        if (mode == 2) { /* Backlit verde/ciano */
+            bg_r = 16;  bg_g = 40;  bg_b = 34;
+            fg_r = 110; fg_g = 255; fg_b = 180;
+        } else { /* LCD classico esverdeado do Dreamcast */
+            bg_r = 166; bg_g = 182; bg_b = 152;
+            fg_r = 20;  fg_g = 32;  fg_b = 36;
+        }
+        for (i = 0; i < 192; i++) {
+            unsigned char byte = bits[i];
+
+            for (b = 0; b < 8; b++) {
+                int lit = (byte & (0x80u >> b)) != 0;
+                unsigned char *px = &rgba[(i * 8 + b) * 4];
+
+                px[0] = lit ? fg_r : bg_r;
+                px[1] = lit ? fg_g : bg_g;
+                px[2] = lit ? fg_b : bg_b;
+                px[3] = 242;
+            }
+        }
+        zstrip_hud_tex_sub48x32(rgba);
+        last_seq = seq;
+        last_mode = mode;
+        last_tex = tex;
+    }
+
+    scale = (mode == 3) ? 3 : 2;
+    sw = 48 * scale;
+    sh = 32 * scale;
+    x0 = 640 - sw - 14;
+    y0 = 480 - sh - 14;
+
+    hud_nv = 0;
+    /* Moldura estilo carcaça branca/azulada da VMU do Dreamcast + etiqueta VMU */
+    fill_rect(x0 - 5, y0 - 13, sw + 10, sh + 18, 0xD8DCE2EAu);
+    fill_rect(x0 - 4, y0 - 12, sw + 8, sh + 16, 0xE6222C3Cu);
+    draw_str(x0 + 2, y0 - 10, "SEGA VMU", mode == 2 ? 0xFF69F0AEu : 0xFF90CAF9u);
+    emit_quad_uv(x0, y0, sw, sh, 0, 32, 48, 64, 0xFFFFFFFFu);
+    zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);
 }
 
 void zmenu_draw(unsigned now_ms)
@@ -1975,11 +2062,13 @@ void zmenu_draw(unsigned now_ms)
         "GTE WOBBLE (PS1)",
         "SOLDA MEMBROS",
         "ANIMACAO CORPO",
+        "TELA VMU (PIP)",
+        "CAMERA DIR. 360",
         "PROFILER HUD",
         "SALVAR E FECHAR",
     };
     unsigned tex = ensure_atlas();
-    int x0 = 68, y0 = 52, w = 504, h = 392;
+    int x0 = 68, y0 = 26, w = 504, h = 428;
     int r, ry;
     char val[48];
 

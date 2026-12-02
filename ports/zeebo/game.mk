@@ -82,7 +82,7 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                src/save/card.c sdk/include/shinobi.h engine/native/mesh.c \
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
                src/draw/action.c src/draw/action_link.c \
-               src/player/player.c src/player/weld.c modules/adv02/grass.c
+               src/player/player.c src/player/weld.c src/camera/camera.c modules/adv02/grass.c
 $(PT)/.done: $(CURDIR)/tools/gen_patch.py $(addprefix $(UPSTREAM)/,$(PATCHED_SRC))
 	@mkdir -p $(PT)
 	@python3 $(CURDIR)/tools/gen_patch.py $(UPSTREAM) $(PT) >/dev/null
@@ -152,6 +152,9 @@ $(OUT)/obj/src/player/player.o: $(PT)/.done
 $(OUT)/obj/src/player/weld.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/weld.c 2>$(@:.o=.err) || { echo "FALHOU weld.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/camera/camera.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/camera/camera.c 2>$(@:.o=.err) || { echo "FALHOU camera.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 $(OUT)/obj/src/system/frame.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/frame.c 2>$(@:.o=.err) || { echo "FALHOU frame.c"; rm -f $@; exit 1; }

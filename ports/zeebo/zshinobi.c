@@ -78,6 +78,62 @@ STUB(ufSynch)
 /* pad_jump_buttons_signed: alias de dado para pad_jump_buttons (--defsym em game.mk; race.c:2155) */
 STUB(SHZ_PREFETCH)
 
+/* --- Tela LCD 48x32 (192 bytes, 1-bit MSB-first) da VMU do Dreamcast (sg_lcd.h) ---
+ * Mantem o bitmap vivo em RAM desde o boot para que ligar TELA VMU (PIP) no menu
+ * ao vivo mostre imediatamente o Chao/logo/puzzle atual sem esperar mudanca de cena. */
+static unsigned char zvmu_bits[192];
+static unsigned zvmu_seq;
+static int zvmu_has_frame;
+
+void pdLcdInit(void) {}
+void pdLcdExit(void) {}
+
+int pdLcdGetDirection(unsigned int port)
+{
+    (void)port;
+    return 0; /* PDD_LCD_DIRECTION_NORMAL */
+}
+
+int pdVmsLcdIsReady(unsigned int port)
+{
+    return (port == 1u) ? 1 : 0; /* PDD_PORT_A1 */
+}
+
+int pdVmsLcdWrite1(unsigned int port, void *data)
+{
+    const unsigned char *src = (const unsigned char *)data;
+    int i, changed = !zvmu_has_frame;
+
+    if (port != 1u || src == 0) {
+        return -2; /* PDD_LCDERR_NO_LCD */
+    }
+    for (i = 0; i < 192; i++) {
+        if (zvmu_bits[i] != src[i]) {
+            zvmu_bits[i] = src[i];
+            changed = 1;
+        }
+    }
+    if (changed) {
+        zvmu_has_frame = 1;
+        zvmu_seq++;
+    }
+    return 0; /* PDD_LCDERR_OK */
+}
+
+int pdVmsLcdWrite(unsigned int port, void *data, unsigned int flag)
+{
+    (void)flag;
+    return pdVmsLcdWrite1(port, data);
+}
+
+const unsigned char *zvmu_lcd_peek(unsigned *out_seq)
+{
+    if (out_seq) {
+        *out_seq = zvmu_seq;
+    }
+    return zvmu_has_frame ? zvmu_bits : 0;
+}
+
 /* o jogo parou de forma que não volta (arquivo ausente etc.): trava aqui */
 void zshim_trap(const char *what);
 void port_stop(const char *what, const char *name, unsigned int number)

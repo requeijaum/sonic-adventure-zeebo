@@ -147,6 +147,8 @@ static int gfx_fast_alpha;     /* 1 = promove alfa modulado comum para GL_ALPHA_
 static int gfx_wobble;         /* 0 = off, 1 = GTE suave (Q9), 2 = GTE forte (Q7) */
 static int gfx_weld_off;       /* 0 = solda ativa (padrao), 1 = membros rigidos PS1 */
 static int gfx_anim_mode;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
+static int gfx_vmu_mode;       /* 0 = off, 1 = LCD 2x, 2 = backlit verde 2x, 3 = LCD 3x */
+static int gfx_freecam = 1;    /* 1 = camera livre analogico direito normal, 2 = invertida, 0 = off */
 static int gfx_cfg_valid;      /* 1 se udata/gfx.cfg (ou gfx.cfg) existia e tinha >=1 chave valida */
 static int gfx_boot_dd = -1;   /* drawdist= lido de gfx.cfg no boot (-1 = ausente) */
 static int gfx_boot_prof = -1; /* prof= lido de gfx.cfg no boot (-1 = ausente) */
@@ -226,6 +228,16 @@ int zstrip_weld_enabled(void)
 int zstrip_anim_mode(void)
 {
     return gfx_anim_mode;
+}
+
+int zstrip_vmu_mode(void)
+{
+    return gfx_vmu_mode;
+}
+
+int zstrip_freecam_mode(void)
+{
+    return gfx_freecam;
 }
 
 int zstrip_loaded_bpp(void)
@@ -418,6 +430,18 @@ void zstrip_gfx_init(void)
                 gfx_anim_mode = buf[i] - '0';
                 valid_keys++;
             }
+        } else if (cfg_match_ci(&buf[i], "vmu=")) {
+            i += 4;
+            if (buf[i] >= '0' && buf[i] <= '3') {
+                gfx_vmu_mode = buf[i] - '0';
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "freecam=")) {
+            i += 8;
+            if (buf[i] >= '0' && buf[i] <= '2') {
+                gfx_freecam = buf[i] - '0';
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
             i += 5;
             if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
@@ -518,6 +542,8 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->wobble = gfx_wobble;
     out->weld = gfx_weld_off ? 0 : 1;
     out->anim = gfx_anim_mode;
+    out->vmu = gfx_vmu_mode;
+    out->freecam = gfx_freecam;
     out->prof = zhud_get_prof_cfg();
 }
 
@@ -572,6 +598,8 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_wobble = (cfg->wobble >= 0 && cfg->wobble <= 2) ? cfg->wobble : 0;
     gfx_weld_off = cfg->weld ? 0 : 1;
     gfx_anim_mode = (cfg->anim >= 0 && cfg->anim <= 2) ? cfg->anim : 0;
+    gfx_vmu_mode = (cfg->vmu >= 0 && cfg->vmu <= 3) ? cfg->vmu : 0;
+    gfx_freecam = (cfg->freecam >= 0 && cfg->freecam <= 2) ? cfg->freecam : 1;
     zhud_set_prof_cfg(cfg->prof);
 }
 
@@ -2567,6 +2595,15 @@ unsigned zstrip_hud_tex_create(const unsigned char *rgba, int w, int h)
     glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     return (unsigned)hud_tex_name;
+}
+
+void zstrip_hud_tex_sub48x32(const unsigned char *rgba48x32)
+{
+    if (hud_tex_name == 0 || rgba48x32 == 0) {
+        return;
+    }
+    gl_bind_raw(hud_tex_name);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 32, 48, 32, GL_RGBA, GL_UNSIGNED_BYTE, rgba48x32);
 }
 
 void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,

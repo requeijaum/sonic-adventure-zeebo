@@ -162,6 +162,7 @@ void zhud_note_frame(unsigned work_ms, unsigned cpu_ms, unsigned gpu_sub_ms, uns
 void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned total_kb);
 unsigned zstrip_hud_tex_create(const unsigned char *rgba, int w, int h);
 unsigned zstrip_hud_tex_current(void);
+void zstrip_hud_tex_sub48x32(const unsigned char *rgba48x32);
 void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
                        const unsigned char *rgba, int nverts);
 unsigned zstrip_tex_live_count(void);
@@ -179,6 +180,8 @@ int zstrip_tex_bpp_mode(void);
 int zstrip_wobble_mode(void);
 int zstrip_weld_enabled(void);
 int zstrip_anim_mode(void);
+int zstrip_vmu_mode(void);
+int zstrip_freecam_mode(void);
 int zstrip_loaded_bpp(void);
 
 struct zgfx_cfg {
@@ -193,6 +196,8 @@ struct zgfx_cfg {
     int wobble;    /* 0 = desligado, 1 = suave, 2 = forte */
     int weld;      /* 1 = solda membros ativa (padrao), 0 = rigido PS1/Saturn */
     int anim;      /* 0 = Q16+spline, 1 = linear Q16, 2 = passos PS1 (t=0) */
+    int vmu;       /* 0 = off, 1 = LCD classico 2x, 2 = backlit verde 2x, 3 = grande 3x */
+    int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */
 };
 
@@ -200,6 +205,9 @@ void zstrip_gfx_get(struct zgfx_cfg *out);
 void zstrip_gfx_apply(const struct zgfx_cfg *cfg);
 void zhud_set_prof_cfg(int mode);
 int zhud_get_prof_cfg(void);
+void zvmu_pip_draw(void);
+const unsigned char *zvmu_lcd_peek(unsigned *out_seq) __attribute__((weak));
+void zsys_right_stick(int *rx, int *ry);
 int zmenu_is_open(void);
 int zmenu_wants_draw(void);
 void zmenu_toggle(void);

@@ -1,9 +1,6 @@
 fmMngFinish
 fmMngRead
 pdExitPeripheral
-pdLcdGetDirection
-pdVmsLcdIsReady
-pdVmsLcdWrite1
 sdBankDownload
 sdDrvInit
 sdgG2DmaHandle
