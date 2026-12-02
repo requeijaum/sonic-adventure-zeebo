@@ -955,6 +955,13 @@ static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJ
     return slot;
 }
 
+static int zlive_super_gold; /* 0 = normal, 1..255 = fase dourada pulsante do Super Sonic */
+
+void zlive_set_super_gold(int pulse)
+{
+    zlive_super_gold = pulse;
+}
+
 /* os meshes opacos de um modelo pelo GL; devolve 1 se desenhou */
 static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
                             const struct mcache *c, const int *lo, const int *env_o, int cut, int merge_next)
@@ -965,11 +972,29 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
     const Sint16 *m = ms->meshes;
     const NJS_COLOR *uv = ms->vertuv;
     const NJS_COLOR *vc = ms->vertcolor;
-    int textured = (flags & NJD_FLAG_USE_TEXTURE) && bind_texture(mat->attr_texId & 0xffff);
+    unsigned int tid = mat->attr_texId & 0xffffu;
+    int textured = (flags & NJD_FLAG_USE_TEXTURE) && bind_texture((int)tid);
     Uint32 diffuse = mat_color(mat, flags, textured);
     const Uint32 *pal = 0;
     int use_spec = 0;
     int i;
+
+    /* QoL 7a: Super Sonic dourado auto-iluminado sobre sonic_object (SONIC.PRS) */
+    if (__builtin_expect(zlive_super_gold != 0, 0) && (flags & NJD_FLAG_USE_TEXTURE)) {
+        if (tid == 0u || tid == 10u || tid == 18u) {
+            unsigned g = 216u + ((unsigned)(zlive_super_gold & 63) >> 1);
+            unsigned b = 48u + ((unsigned)(zlive_super_gold & 63) * 2u);
+            textured = 0;
+            lo = 0;
+            diffuse = 0xff000000u | (255u << 16) | ((g > 255u ? 255u : g) << 8) | (b > 255u ? 255u : b);
+        } else if (tid == 9u || tid == 11u) {
+            textured = 0;
+            diffuse = 0xffffd28au;
+        } else if (tid == 6u) {
+            textured = 0;
+            diffuse = 0xffe81820u; /* iris vermelha do Super Sonic */
+        }
+    }
 
     if (lo != 0 && __builtin_expect(zstrip_lantern_mode() != 0, 0) &&
         &sa1_live_palette != 0 && sa1_live_palette != 0 &&
@@ -993,7 +1018,7 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
     }
     zstrip_blend(0);
     zstrip_cutout(cut);
-    if (lo == 0 && env_o == 0) {
+    if (lo == 0 && env_o == 0 && __builtin_expect(zlive_super_gold == 0, 1)) {
         const struct scache *sc = scache_get_or_build(model, ms, c, diffuse, textured);
 
         if (sc != 0) {

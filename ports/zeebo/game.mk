@@ -82,8 +82,8 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                src/save/card.c sdk/include/shinobi.h engine/native/mesh.c \
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
                src/draw/tree.c src/draw/action.c src/draw/action_link.c \
-               src/player/player.c src/player/weld.c src/camera/camera.c \
-               src/object/common.c \
+               src/player/player.c src/player/sonic.c src/player/weld.c src/camera/camera.c \
+               src/object/common.c src/system/util.c modules/advertise/dialog.c \
                modules/adv00/street_light.c modules/adv02/grass.c \
                modules/stg01/plants.c modules/stg01/palms.c modules/stg01/parasol.c \
                modules/stg02/tree.c modules/stg02/grass.c modules/stg02/dandelion.c modules/stg02/rotors.c \
@@ -158,6 +158,12 @@ $(OUT)/obj/src/draw/action_link.o: $(PT)/.done $(CURDIR)/zmotion.h
 $(OUT)/obj/src/player/player.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/player.c 2>$(@:.o=.err) || { echo "FALHOU player.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/player/sonic.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/sonic.c 2>$(@:.o=.err) || { echo "FALHOU sonic.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/system/util.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/util.c 2>$(@:.o=.err) || { echo "FALHOU util.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 $(OUT)/obj/src/player/weld.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/player/weld.c 2>$(@:.o=.err) || { echo "FALHOU weld.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }

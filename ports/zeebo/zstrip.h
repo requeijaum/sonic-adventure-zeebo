@@ -200,7 +200,13 @@ int zstrip_wide_mode(void);
 int zstrip_lantern_mode(void);
 int zstrip_fps60_mode(void);
 int zstrip_dlc_mode(void);
+int zstrip_supersonic_mode(void);
+int zstrip_lang_mode(void);
 int zstrip_loaded_bpp(void);
+const char *zloc_translate(const char *text);
+int zloc_utf8_width(int code, const unsigned char *font_widths);
+const unsigned char *zloc_utf8_glyph(int code, const unsigned char *font_ascii_bytes,
+                                     const unsigned char *font_widths);
 
 struct zgfx_cfg {
     int res3d;     /* 100, 75, 62, 50, 37, 25 ou -1 (auto) */
@@ -218,6 +224,8 @@ struct zgfx_cfg {
     int wide;      /* 0 = 4:3 padrao, 1 = 16:9 anamorfico */
     int fps60;     /* 0 = 30 FPS padrao DC, 1 = 60 FPS dinamico (split-frame TOGGLE_FAST) */
     int dlc;       /* 0 = cartao VMU, 1..8 = DLCs Bucanero 1999 (509/505/511/510/501/504/506/508) */
+    int supersonic;/* 0 = desligado, 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo */
+    int lang;      /* 1 = Portugues BR (padrao QoL), 0 = Japones original */
     int vmu;       /* 0 = off, 1 = LCD classico 2x, 2 = backlit verde 2x, 3 = grande 3x */
     int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */

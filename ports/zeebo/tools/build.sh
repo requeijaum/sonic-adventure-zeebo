@@ -20,7 +20,7 @@ if [ "$(cat build/zeebo/.flags 2>/dev/null)" != "$FLAGS" ]; then
     touch ports/zeebo/zstrip.c ports/zeebo/zkamui.c ports/zeebo/app.c ports/zeebo/zhud.c \
         ports/zeebo/ztexture.c ports/zeebo/zthreads.c ports/zeebo/zfile.c ports/zeebo/zsys.c \
         ports/zeebo/zgdfs.c ports/zeebo/zrebase.c ports/zeebo/zaudio.c ports/zeebo/zlive.c \
-        ports/zeebo/platform/brew_egl.c
+        ports/zeebo/zloc.c ports/zeebo/platform/brew_egl.c
     echo "$FLAGS" > build/zeebo/.flags
 fi
 # Mudar o zrebase.h (o mapa da arena, ZDC) muda constantes de todo objeto. Ja sobraram objetos
@@ -47,4 +47,5 @@ if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "DEBUG_TITLE=$DT" ]; then
 fi
 make -C ports/zeebo
 make -C ports/zeebo -f game.mk mod "$@"
+python3 ports/zeebo/tools/gen_ptbr.py . build/zeebo/ptbr.ztx >/dev/null
 echo "DEBUG_TITLE=$DT" > "$STAMP"

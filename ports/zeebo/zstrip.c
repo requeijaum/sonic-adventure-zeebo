@@ -259,9 +259,22 @@ int zstrip_fps60_mode(void)
     return gfx_fps60;
 }
 
+static int gfx_super = 1; /* 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo, 0 = off */
+static int gfx_lang = 1;  /* 1 = Portugues BR (padrao QoL), 0 = Japones original */
+
 int zstrip_dlc_mode(void)
 {
     return gfx_dlc;
+}
+
+int zstrip_supersonic_mode(void)
+{
+    return gfx_super;
+}
+
+int zstrip_lang_mode(void)
+{
+    return gfx_lang;
 }
 
 extern int port_toggles[3] __attribute__((weak));
@@ -326,7 +339,7 @@ extern void zdraw_config_once(void) __attribute__((weak)); /* so no .mod (zlive.
 
 void zstrip_gfx_init(void)
 {
-    char buf[256];
+    char buf[512];
     int n, i = 0, saw_res100 = 0, valid_keys = 0;
 
     if (sub3d_cfg_done) {
@@ -512,6 +525,21 @@ void zstrip_gfx_init(void)
                 gfx_dlc = buf[i] - '0';
                 valid_keys++;
             }
+        } else if (cfg_match_ci(&buf[i], "supersonic=")) {
+            i += 11;
+            if (buf[i] >= '0' && buf[i] <= '2') {
+                gfx_super = buf[i] - '0';
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "lang=")) {
+            i += 5;
+            if (cfg_match_ci(&buf[i], "jp") || buf[i] == '0') {
+                gfx_lang = 0;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "pt") || buf[i] == '1') {
+                gfx_lang = 1;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
             i += 5;
             if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
@@ -617,6 +645,8 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->wide = gfx_wide;
     out->fps60 = gfx_fps60;
     out->dlc = gfx_dlc;
+    out->supersonic = gfx_super;
+    out->lang = gfx_lang;
     out->vmu = gfx_vmu_mode;
     out->freecam = gfx_freecam;
     out->prof = zhud_get_prof_cfg();
@@ -677,6 +707,8 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_wide = cfg->wide ? 1 : 0;
     gfx_fps60 = cfg->fps60 ? 1 : 0;
     gfx_dlc = (cfg->dlc >= 0 && cfg->dlc <= 8) ? cfg->dlc : 0;
+    gfx_super = (cfg->supersonic >= 0 && cfg->supersonic <= 2) ? cfg->supersonic : 1;
+    gfx_lang = cfg->lang ? 1 : 0;
     sync_port_wide_toggle();
     gfx_vmu_mode = (cfg->vmu >= 0 && cfg->vmu <= 3) ? cfg->vmu : 0;
     gfx_freecam = (cfg->freecam >= 0 && cfg->freecam <= 2) ? cfg->freecam : 1;

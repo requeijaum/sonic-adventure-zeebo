@@ -1537,6 +1537,8 @@ enum {
     ZM_ROW_WIDE,
     ZM_ROW_FPS,
     ZM_ROW_DLC,
+    ZM_ROW_SUPER,
+    ZM_ROW_LANG,
     ZM_ROW_VMU,
     ZM_ROW_FREECAM,
     ZM_ROW_PROF,
@@ -1654,7 +1656,7 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
 
 static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
 {
-    char buf[288];
+    char buf[384];
     char *p, *e = buf + sizeof(buf) - 1;
 
     (void)zfile_mkdir("udata");
@@ -1695,7 +1697,11 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     p = pu(p, e, c->fps60 ? 60u : 30u);
     p = ps(p, e, "\ndlc=");
     p = pu(p, e, (unsigned)c->dlc);
-    p = ps(p, e, "\nvmu=");
+    p = ps(p, e, "\nsupersonic=");
+    p = pu(p, e, (unsigned)c->supersonic);
+    p = ps(p, e, "\nlang=");
+    p = ps(p, e, c->lang ? "pt\n" : "jp\n");
+    p = ps(p, e, "vmu=");
     p = pu(p, e, (unsigned)c->vmu);
     p = ps(p, e, "\nfreecam=");
     p = pu(p, e, (unsigned)c->freecam);
@@ -1816,6 +1822,12 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_DLC:
         menu_cfg.dlc = (menu_cfg.dlc + delta + 9) % 9;
+        break;
+    case ZM_ROW_SUPER:
+        menu_cfg.supersonic = (menu_cfg.supersonic + delta + 3) % 3;
+        break;
+    case ZM_ROW_LANG:
+        menu_cfg.lang ^= 1;
         break;
     case ZM_ROW_VMU:
         menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
@@ -2005,6 +2017,14 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         default: p = ps(p, end, "< DO CARTAO VMU >"); break;
         }
         break;
+    case ZM_ROW_SUPER:
+        if (c->supersonic == 2) p = ps(p, end, "< SEMPRE ATIVO >");
+        else if (c->supersonic == 1) p = ps(p, end, "< 50 ANEIS + B AR >");
+        else p = ps(p, end, "< DESATIVADO >");
+        break;
+    case ZM_ROW_LANG:
+        p = ps(p, end, c->lang ? "< PORTUGUES BR >" : "< JAPONES ORIG. >");
+        break;
     case ZM_ROW_VMU:
         if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
         else if (c->vmu == 2) p = ps(p, end, "< BACKLIT VERDE 2X >");
@@ -2112,6 +2132,8 @@ void zmenu_draw(unsigned now_ms)
         "TELA WIDESCREEN",
         "TAXA DE QUADROS",
         "DLC SAZONAL 1999",
+        "SUPER SONIC (FASES)",
+        "IDIOMA LEGENDAS",
         "TELA VMU (PIP)",
         "CAMERA DIR. 360",
         "PROFILER HUD",
@@ -2151,17 +2173,17 @@ void zmenu_draw(unsigned now_ms)
     draw_str(x0 + 12, y0 + 7, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
 
     ry = y0 + 23;
-    for (r = 0; r < ZM_ROWS; r++, ry += 18) {
+    for (r = 0; r < ZM_ROWS; r++, ry += 17) {
         int sel = (r == menu_row);
         unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
         unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;
 
         if (r == ZM_ROW_SAVE) {
-            ry += 3;
+            ry += 2;
         }
         if (sel) {
-            fill_rect(x0 + 8, ry - 2, w - 16, 17, 0xE81B3654u);
-            fill_rect(x0 + 8, ry - 2, 4, 17, 0xFF00E5FFu);
+            fill_rect(x0 + 8, ry - 2, w - 16, 16, 0xE81B3654u);
+            fill_rect(x0 + 8, ry - 2, 4, 16, 0xFF00E5FFu);
         }
         format_row_value(r, &menu_cfg, val, val + sizeof(val) - 1);
         if (r == ZM_ROW_SAVE) {
