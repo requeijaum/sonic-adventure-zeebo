@@ -69,7 +69,11 @@ Arquivos opcionais em `mod/<id>/udata/` (gravados pelo menu ou criados manualmen
     já carregadas na VRAM) e pula o `alpha_bleed` na CPU;
   - `fastalpha=1|0`: promove alfa modulado texturizado comum para `GL_ALPHA_TEST` 1-bit;
   - `dither=0|1`: `0` chama `glDisable(GL_DITHER)`;
-  - `wobble=0|1|2`: quantiza a fração de `mdl[16]` no estilo da GTE do PlayStation 1.
+  - `wobble=0|1|2`: quantiza a fração de `mdl[16]` no estilo da GTE do PlayStation 1;
+  - `weld=1|0`: `0` desliga a costura de vértices dos membros (`player_update_welds`),
+    mantendo os `WELD_MARK` de gameplay e zerando reconversões do Sonic no `mcache`;
+  - `anim=0|1|2`: `0` = interpolação `Q16` + splines, `1` = linear `Q16` sem splines
+    Catmull-Rom, `2` = keyframes secos (`t=0`) estilo PS1.
 - `udata/dynres.cfg`: `50` (`320×240`) ou `75` (`480×360`) na superfície inteira
   (`EGL_QUALCOMM_surface_scale`).
 - `udata/drawdist.cfg`: percentual inteiro `10..100` da distância de desenho (padrão `50`).
