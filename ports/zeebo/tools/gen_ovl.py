@@ -155,6 +155,10 @@ def compress(prscomp, blob, tmp, name):
     key = hashlib.sha1(blob).hexdigest() + '.' + compress.tool
     hit = os.path.join(cache, key)
     if os.path.exists(hit):
+        try:
+            os.utime(hit, None)
+        except OSError:
+            pass
         with open(hit, 'rb') as fh:
             return fh.read()
     fi, fo = f'{tmp}/{name}', f'{tmp}/{name}.prs'
@@ -252,6 +256,32 @@ def extract(elf_b, outdir, prscomp, stamp_hex, groups):
         total += len(hdr) + len(tail)
         print(f'  {p}.ovl: dados {len(dat)} B, {len(rels)} relocs -> {len(hdr) + len(tail)} B')
     print(f'gen_ovl: {len(progs)} overlays (stamp 0x{build_stamp:08x}), {total} bytes no disco, regiao {max(len(e.data(e.by[f".ovl_{p}"])) for p in progs)} B')
+    # Poda LRU automatica do ovlcache (padrao: teto de 150 MiB, ~3-4 builds inteiros)
+    max_bytes = int(os.environ.get('OVLCACHE_MAX_MB', '150')) * 1024 * 1024
+    cache_dir = os.path.join(os.path.dirname(os.path.abspath(prscomp)), 'ovlcache')
+    if max_bytes > 0 and os.path.isdir(cache_dir):
+        entries = []
+        tot_sz = 0
+        with os.scandir(cache_dir) as it:
+            for de in it:
+                if de.is_file(follow_symlinks=False):
+                    st = de.stat(follow_symlinks=False)
+                    entries.append((st.st_mtime, st.st_size, de.path))
+                    tot_sz += st.st_size
+        if tot_sz > max_bytes:
+            entries.sort()
+            removed = 0
+            for _, sz, pth in entries:
+                if tot_sz <= max_bytes:
+                    break
+                try:
+                    os.unlink(pth)
+                    tot_sz -= sz
+                    removed += 1
+                except OSError:
+                    pass
+            if removed:
+                print(f'gen_ovl: ovlcache podado ({removed} entradas antigas removidas, restam {tot_sz // (1024 * 1024)} MiB)')
 
 
 if __name__ == '__main__':

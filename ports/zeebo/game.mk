@@ -83,7 +83,10 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
                src/draw/tree.c src/draw/action.c src/draw/action_link.c \
                src/player/player.c src/player/weld.c src/camera/camera.c \
-               modules/adv02/grass.c modules/stg01/plants.c \
+               src/object/common.c \
+               modules/adv00/street_light.c modules/adv02/grass.c \
+               modules/stg01/plants.c modules/stg01/palms.c modules/stg01/parasol.c \
+               modules/stg02/tree.c modules/stg02/grass.c modules/stg02/dandelion.c modules/stg02/rotors.c \
                modules/stg04/police.c modules/stg04/searchlight.c \
                modules/stg04/group.c modules/stg04/street_plant_1.c
 $(PT)/.done: $(CURDIR)/tools/gen_patch.py $(addprefix $(UPSTREAM)/,$(PATCHED_SRC))
@@ -161,6 +164,9 @@ $(OUT)/obj/src/player/weld.o: $(PT)/.done
 $(OUT)/obj/src/camera/camera.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/camera/camera.c 2>$(@:.o=.err) || { echo "FALHOU camera.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/object/common.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/object/common.c 2>$(@:.o=.err) || { echo "FALHOU common.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 $(OUT)/obj/src/system/frame.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/frame.c 2>$(@:.o=.err) || { echo "FALHOU frame.c"; rm -f $@; exit 1; }
@@ -306,7 +312,9 @@ $(OUT)/obj/prog/$(1)/$(2:.c=.o): $(RB)/.done
 endef
 $(foreach p,$(PROGRAMS),$(foreach f,$(filter $(REBASE_C),$(call program_c,$(p))),$(eval $(call rebased_prog_rule,$(p),$(f)))))
 PATCHED_PROG_C := modules/advertise/dialog.c modules/al_main/card.c \
-                  modules/adv02/grass.c modules/stg01/plants.c \
+                  modules/adv00/street_light.c modules/adv02/grass.c \
+                  modules/stg01/plants.c modules/stg01/palms.c modules/stg01/parasol.c \
+                  modules/stg02/tree.c modules/stg02/grass.c modules/stg02/dandelion.c modules/stg02/rotors.c \
                   modules/stg04/police.c modules/stg04/searchlight.c \
                   modules/stg04/group.c modules/stg04/street_plant_1.c
 define patched_prog_rule

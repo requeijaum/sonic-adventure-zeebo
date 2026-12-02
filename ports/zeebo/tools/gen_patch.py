@@ -838,6 +838,270 @@ PATCHES = {
          '                }\n'
          '                pose_get_matrix(weld->node_a, &player_weld_matrix_a);\n'
          '                if (weld->object_b != NULL) {\n'),
+        ('''    point = (const unsigned char *)pos;
+    x = *(const Float *)point;
+    point += sizeof(Float);
+    y = *(const Float *)point;
+    point += sizeof(Float);
+    z = *(const Float *)point;
+    for (i = 0; i < 2; i++) {
+        struct task_work *work;
+        struct collision_work *collision;
+        const unsigned char *center;
+        NJS_POINT3 to;
+        Float gap;
+
+        if ((work = player_work[i]) == NULL) {
+            continue;
+        }
+        collision = work->collision;
+        if (collision == NULL) {
+            continue;
+        }
+        /* @hack spelling: the center read through a byte cursor too (FMOV.S
+         * @R4+,FR3 at 0x8c0818d2); through the members, 42 of 67 words
+         * differ */
+        center = (const unsigned char *)&collision->shapes->center;
+        to.x = *(const Float *)center - x;
+        center += sizeof(Float);
+        to.y = *(const Float *)center - y;
+        center += sizeof(Float);
+        to.z = *(const Float *)center - z;
+        gap = njScalor(&to);
+        gap -= radius;
+        if (gap < 0.0F) {
+            return i + 1;
+        }
+    }''',
+         '''    if (radius <= 0.0F) {
+        return 0;
+    }
+    point = (const unsigned char *)pos;
+    x = *(const Float *)point;
+    point += sizeof(Float);
+    y = *(const Float *)point;
+    point += sizeof(Float);
+    z = *(const Float *)point;
+    for (i = 0; i < 2; i++) {
+        struct task_work *work;
+        struct collision_work *collision;
+        const NJS_POINT3 *c;
+        Float dx, dy, dz;
+
+        if ((work = player_work[i]) == NULL) {
+            continue;
+        }
+        collision = work->collision;
+        if (collision == NULL) {
+            continue;
+        }
+        c = &collision->shapes->center;
+        dx = c->x - x;
+        if (__builtin_fabsf(dx) >= radius) {
+            continue;
+        }
+        dz = c->z - z;
+        if (__builtin_fabsf(dz) >= radius) {
+            continue;
+        }
+        dy = c->y - y;
+        if (__builtin_fabsf(dy) >= radius) {
+            continue;
+        }
+        {
+            NJS_POINT3 to;
+            to.x = dx;
+            to.y = dy;
+            to.z = dz;
+            if (njScalor(&to) - radius < 0.0F) {
+                return i + 1;
+            }
+        }
+    }'''),
+    ],
+    'src/object/common.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/port.h"\n'),
+        ('    if (!texture_set_stage()) {\n'
+         '        njSetTexture(MODEL(work)->texlist);\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'
+         '    njTranslateV(NULL, &work->pos);\n'
+         '    TURN(njRotateZ, work->ang.z);\n'
+         '    TURN(njRotateX, work->ang.x);\n'
+         '    TURN(njRotateY, work->ang.y);\n'
+         '    draw_tree(MODEL(work)->object);\n',
+         '    if (!texture_set_stage()) {\n'
+         '        njSetTexture(MODEL(work)->texlist);\n'
+         '    }\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        return;\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'
+         '    njTranslateV(NULL, &work->pos);\n'
+         '    TURN(njRotateZ, work->ang.z);\n'
+         '    TURN(njRotateX, work->ang.x);\n'
+         '    TURN(njRotateY, work->ang.y);\n'
+         '    draw_tree(MODEL(work)->object);\n'),
+        ('    if (!texture_set_stage()) {\n'
+         '        njSetTexture(MODEL(work)->texlist);\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'
+         '    njTranslateV(NULL, &work->pos);\n'
+         '    TURN(njRotateZ, work->ang.z);\n'
+         '    TURN(njRotateX, work->ang.x);\n'
+         '    TURN(njRotateY, work->ang.y);\n'
+         '    njScale(NULL, work->scl.x + 1.0F, work->scl.y + 1.0F, work->scl.z + 1.0F);\n',
+         '    if (!texture_set_stage()) {\n'
+         '        njSetTexture(MODEL(work)->texlist);\n'
+         '    }\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        return;\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'
+         '    njTranslateV(NULL, &work->pos);\n'
+         '    TURN(njRotateZ, work->ang.z);\n'
+         '    TURN(njRotateX, work->ang.x);\n'
+         '    TURN(njRotateY, work->ang.y);\n'
+         '    njScale(NULL, work->scl.x + 1.0F, work->scl.y + 1.0F, work->scl.z + 1.0F);\n'),
+        ('    if (!texture_set_stage()) {\n'
+         '        njSetTexture(WORLD_MODEL(work)->texlist);\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n',
+         '    if (!texture_set_stage()) {\n'
+         '        njSetTexture(WORLD_MODEL(work)->texlist);\n'
+         '    }\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        return;\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'),
+        ('    if (!texture_set_stage()) {\n'
+         '        njSetTexture(ACTION(work)->texlist);\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n',
+         '    if (!texture_set_stage()) {\n'
+         '        njSetTexture(ACTION(work)->texlist);\n'
+         '    }\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        return;\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'),
+    ],
+    'modules/stg02/dandelion.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('static void windy_popo_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    NJS_OBJECT *head;\n'
+         '    NJS_OBJECT *head_2;\n'
+         '    Float *at;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void windy_popo_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    NJS_OBJECT *head;\n'
+         '    NJS_OBJECT *head_2;\n'
+         '    Float *at;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 35.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+    ],
+    'modules/stg02/grass.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('static void windy_grass_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void windy_grass_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+    ],
+    'modules/stg02/tree.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('    if (VARS(work)->frame >= action->motion->nbFrame) {\n'
+         '        VARS(work)->frame = 0.0F;\n'
+         '    }\n'
+         '    texture_set_stage();\n',
+         '    if (VARS(work)->frame >= action->motion->nbFrame) {\n'
+         '        VARS(work)->frame = 0.0F;\n'
+         '    }\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 130.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+    ],
+    'modules/stg02/rotors.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'),
+        ('        windy_hasie_draw(task);\n'
+         '        collision_register(work);\n',
+         '        if (FRAME_DRAWS()) {\n'
+         '            windy_hasie_draw(task);\n'
+         '        }\n'
+         '        collision_register(work);\n'),
+    ],
+    'modules/stg01/palms.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'),
+        ('    texture_set_stage();\n'
+         '    njPushMatrix(NULL);\n'
+         '    njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);\n',
+         '    texture_set_stage();\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        return;\n'
+         '    }\n'
+         '    njPushMatrix(NULL);\n'
+         '    njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);\n'),
+    ],
+    'modules/stg01/parasol.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'),
+        ('static void beach_parasol_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void beach_parasol_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n'
+         '    if (!FRAME_DRAWS()) {\n'
+         '        return;\n'
+         '    }\n'),
+    ],
+    'modules/adv00/street_light.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/port.h"\n'
+         'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('static void street_light_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n',
+         'static void street_light_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y + 20.0F, work->pos.z, 45.0F)) {\n'
+         '        return;\n'
+         '    }\n'),
     ],
     'src/player/weld.c': [
         ('#include "player/weld.h"\n',
