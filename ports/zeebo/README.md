@@ -57,7 +57,7 @@ resetar a partida (`B`/`Start` grava em `udata/` e fecha; `X` cancela; `L + R + 
 
 Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave válida antes da primeira execução, o jogo gera automaticamente um `udata/gfx.cfg` no boot com o perfil **`PADRAO DC`**):
 
-- `udata/gfx.cfg` (arquivo unificado com todas as 12 chaves):
+- `udata/gfx.cfg` (arquivo unificado com todas as 16 chaves):
   - `res3d=100|75|62|50|37|25|auto` + `upscale=linear|nearest`: `100` (padrão DC) mantém o 3D
     nativo em `640×480` sem passe de cópia; `25..80` ou `auto` renderizam o 3D em
     sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
@@ -77,6 +77,10 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
     mantendo os `WELD_MARK` de gameplay e zerando reconversões do Sonic no `mcache`;
   - `anim=0|1|2`: `0` = interpolação `Q16` + splines (padrão DC), `1` = linear `Q16` sem splines
     Catmull-Rom, `2` = keyframes secos (`t=0`) estilo PS1;
+  - `lantern=0|1`: `1` ativa a iluminação original do Dreamcast (*Lantern Engine*, lendo as
+    paletas `PL_*.bin` de `sa1_live_palette` + offsets especulares em aritmética 100% inteira);
+  - `wide=0|1`: `1` ativa Widescreen `16:9` anamórfico nativo (`port_view_aspect = 0,75`,
+    mantendo `4:3` nas demos attract para preservar `rand()` determinístico);
   - `vmu=0|1|2|3`: Picture-in-Picture da tela LCD `48×32` da VMU do Dreamcast no canto
     inferior direito (`0` = desligado por padrão, `1` = LCD clássico 2×, `2` = backlit verde 2×,
     `3` = LCD grande 3×);
