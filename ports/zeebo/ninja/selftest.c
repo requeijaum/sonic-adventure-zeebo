@@ -256,6 +256,17 @@ int main(void)
                     via_load.z);
     }
 
+    /* sqrtf e sa_fsrra (~24 bits) */
+    {
+        float s4 = sqrtf(4.0f), s2 = sqrtf(2.0f), s9 = sqrtf(9.0f);
+        float r4 = sa_fsrra(4.0f), r9 = sa_fsrra(9.0f);
+
+        check_flag("sqrtf(4,2,9) exata",
+                   s4 == 2.0f && s9 == 3.0f && CLOSE(s2, 1.41421356f));
+        check_flag("sa_fsrra(4,9) ~24b",
+                   CLOSE(r4, 0.5f) && CLOSE(r9, 0.33333334f));
+    }
+
     printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "PASSED", failures,
            failures == 1 ? "" : "s");
     return failures != 0;

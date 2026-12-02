@@ -65,9 +65,11 @@ ALWAYS_INLINE Float zam_squared_length(shz_vec3_t v)
     return zam_fipr_self(v.x, v.y, v.z, 0.0F);
 }
 
+float sa_fsrra(float n);
+
 ALWAYS_INLINE Float _builtin_fsrra(Float n)
 {
-    return shz_inv_sqrtf_fsrra(n);
+    return sa_fsrra(n);
 }
 
 /* a tabela do FSCA do console (engine/numeric/fast.c, inteiros): o shz_sincosu16 do SHZAM
