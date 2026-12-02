@@ -1413,19 +1413,31 @@ void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned
         draw_hbar(496, ry + 1, 132, 6, hud_st.live_tex, 1024u, 0xFFCE93D8u);
         ry += 12;
 
-        /* 5. Orcamento de RAM + Resolucao + DD% */
+        /* 5. Orcamento de RAM + Resolucao (3D>2D) + DD% */
         {
             unsigned tot_m = (total_kb >= free_kb && total_kb > 0)
                                  ? total_kb
                                  : (free_kb > 32768u ? 65536u : 32768u);
             unsigned used_kb = tot_m > free_kb ? (tot_m - free_kb) : 0u;
             int dd = &zdraw_pct != 0 ? zdraw_pct : 100;
-            int vpw = 640, vph = 480;
+            int vpw = 640, vph = 480, w3d = 640, h3d = 480, is_auto = 0;
 
             zstrip_viewport_size(&vpw, &vph);
-            p = pu(line, e, (unsigned)vpw);
-            p = ps(p, e, "X");
-            p = pu(p, e, (unsigned)vph);
+            zstrip_render3d_size(&w3d, &h3d, &is_auto);
+            p = line;
+            if (is_auto) {
+                p = ps(p, e, "A");
+            }
+            if (w3d != vpw || h3d != vph) {
+                p = pu(p, e, (unsigned)h3d);
+                p = ps(p, e, "P>");
+                p = pu(p, e, (unsigned)vph);
+                p = ps(p, e, "P");
+            } else {
+                p = pu(p, e, (unsigned)vpw);
+                p = ps(p, e, "X");
+                p = pu(p, e, (unsigned)vph);
+            }
             p = ps(p, e, " L:");
             p = pu_pad(p, e, hud_st.land_pf, 3);
             p = ps(p, e, " D:");

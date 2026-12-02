@@ -166,5 +166,8 @@ void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
 unsigned zstrip_tex_live_count(void);
 void zstrip_peek_tex_window(unsigned *binds, unsigned *distinct);
 void zstrip_viewport_size(int *w, int *h);
+void zstrip_render3d_size(int *w3d, int *h3d, int *is_auto);
+void zstrip_note_work_ms(unsigned work_ms);
+void zstrip_gfx_init(void);
 
 #endif /* SA1Z_ZSTRIP_H */

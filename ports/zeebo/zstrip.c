@@ -92,6 +92,7 @@ static struct tstrip {
     int model; /* 0: strip em tela; n > 0: lote de modelo tm_b[n - 1] (via GL, adiado) */
     int nodepth; /* strip em tela pedido dentro de zstrip_screen_depth_exempt(1): nunca testa o Z do cenario */
     int force_depth; /* sprite 3D (zstrip_sprite_3d): testa contra o Z do cenario mesmo fora do preview */
+    unsigned char opaque_2d; /* quad 2D opaco adiado para o passe 480p apos o upscale do 3D */
 } t_strips[TLIST_STRIPS];
 static int t_count;
 static int t_order[TLIST_STRIPS];
@@ -130,13 +131,156 @@ static int screen_exempt;
 static int sprite_3d;
 static int user_clip_on;
 static int vp_w = 640, vp_h = 480;
+
+/* Sub-resolucao 3D com HUD/2D nativos em 480p (glViewport + glCopyTexSubImage2D):
+ * configurada em udata/gfx.cfg (ex: res3d=50, res3d=75, res3d=auto; upscale=nearest|linear;
+ * dither=0|1). Compativel com OpenGL ES 1.0 core (console real e zeebx). */
+static int sub3d_cfg_done;
+static int sub3d_cfg_pct;      /* 0/100 = desligado; 25..80 = fixo; -1 = auto dinamico */
+static int sub3d_upscale_near; /* 1 = GL_NEAREST (PS1), 0 = GL_LINEAR */
+static int sub3d_dither_off;   /* 1 = glDisable(GL_DITHER) */
+static int sub3d_tier;         /* auto: 0=100%, 1=75%, 2=62%, 3=50% */
+static unsigned sub3d_ema_ms = 20u;
+static int sub3d_cooldown;
+static int sub3d_w, sub3d_h;   /* alvo 3D do quadro atual (0 = resolucao cheia) */
+static int sub3d_in_vp;        /* 1 enquanto glViewport esta reduzido para o 3D */
+static GLuint sub3d_tex;       /* textura 512x512 RGB565 persistente para o upscale */
+
 static void opaque_flush(void);
 static void gl_bind_raw(unsigned name);
+static void sub3d_enter(void);
 
 void zstrip_viewport_size(int *w, int *h)
 {
     *w = vp_w;
     *h = vp_h;
+}
+
+void zstrip_render3d_size(int *w3d, int *h3d, int *is_auto)
+{
+    *w3d = sub3d_w > 0 ? sub3d_w : vp_w;
+    *h3d = sub3d_h > 0 ? sub3d_h : vp_h;
+    if (is_auto) {
+        *is_auto = (sub3d_cfg_pct < 0);
+    }
+}
+
+void zstrip_note_work_ms(unsigned work_ms)
+{
+    if (sub3d_cfg_pct >= 0) {
+        return;
+    }
+    if (work_ms > 200u) {
+        return; /* ignora picos de carregamento de arquivo/overlay */
+    }
+    sub3d_ema_ms = (sub3d_ema_ms * 3u + work_ms) >> 2;
+    if (sub3d_cooldown > 0) {
+        sub3d_cooldown--;
+        return;
+    }
+    if (sub3d_ema_ms > 31u && sub3d_tier < 3) {
+        sub3d_tier++;
+        sub3d_cooldown = 10;
+    } else if (sub3d_ema_ms < 20u && sub3d_tier > 0) {
+        sub3d_tier--;
+        sub3d_cooldown = 20;
+    }
+}
+
+static void sub3d_enter(void)
+{
+    if (sub3d_in_vp || sub3d_w <= 0 || screen_depth_test) {
+        return;
+    }
+    sub3d_in_vp = 1;
+    glViewport(0, 0, sub3d_w, sub3d_h);
+}
+
+static int cfg_match_ci(const char *s, const char *kw)
+{
+    for (; *kw != 0; s++, kw++) {
+        char c = *s;
+
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c + 32);
+        }
+        if (c != *kw) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void zstrip_gfx_init(void)
+{
+    char buf[192];
+    int n, i = 0;
+
+    if (sub3d_cfg_done) {
+        return;
+    }
+    sub3d_cfg_done = 1;
+    n = zfile_read("udata/gfx.cfg", buf, (int)sizeof(buf) - 1);
+    if (n <= 0) {
+        n = zfile_read("gfx.cfg", buf, (int)sizeof(buf) - 1);
+    }
+    if (n <= 0) {
+        return;
+    }
+    buf[n] = 0;
+    while (i < n) {
+        while (i < n && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\r' || buf[i] == '\n')) {
+            i++;
+        }
+        if (i >= n) {
+            break;
+        }
+        if (buf[i] == '#') {
+            while (i < n && buf[i] != '\n') {
+                i++;
+            }
+            continue;
+        }
+        if (cfg_match_ci(&buf[i], "res3d=")) {
+            i += 6;
+            if (cfg_match_ci(&buf[i], "auto")) {
+                sub3d_cfg_pct = -1;
+                sub3d_tier = 1; /* inicia em 75% (480x360) e adapta pelo FPS */
+            } else {
+                int v = 0;
+
+                while (i < n && buf[i] >= '0' && buf[i] <= '9') {
+                    v = v * 10 + (buf[i++] - '0');
+                }
+                if (v <= 0 || v >= 100) {
+                    sub3d_cfg_pct = 0;
+                } else {
+                    if (v < 25) v = 25;
+                    if (v > 80) v = 80; /* 512x384 cabe na textura 512x512 */
+                    sub3d_cfg_pct = v;
+                }
+            }
+        } else if (cfg_match_ci(&buf[i], "upscale=")) {
+            i += 8;
+            sub3d_upscale_near = cfg_match_ci(&buf[i], "near") ? 1 : 0;
+        } else if (cfg_match_ci(&buf[i], "dither=")) {
+            i += 7;
+            sub3d_dither_off = (buf[i] == '0') ? 1 : 0;
+        }
+        while (i < n && buf[i] != '\n' && buf[i] != ' ' && buf[i] != '\t' && buf[i] != ';') {
+            i++;
+        }
+        if (i < n && buf[i] == ';') {
+            i++;
+        }
+    }
+    if (sub3d_cfg_pct != 0) {
+        zlogd("tgfx", "sub-resolucao 3D com HUD 480p ativa (res3d)", sub3d_cfg_pct);
+        zlogd("tgfx", "upscale nearest (1=PS1, 0=linear)", sub3d_upscale_near);
+    }
+    if (sub3d_dither_off) {
+        zlogd("tgfx", "glDisable(GL_DITHER) ativo", 1);
+    }
 }
 
 void zstrip_screen_depth(int on)
@@ -165,20 +309,23 @@ void zstrip_sprite_3d(int on)
 void zstrip_user_clip(int inside, int x0, int y0, int x1, int y1)
 {
     if (inside) {
-        int w, h, sy;
+        int w, h, sy, aw, ah;
 
         zstrip_flush();
+        aw = sub3d_in_vp ? sub3d_w : vp_w;
+        ah = sub3d_in_vp ? sub3d_h : vp_h;
+
         if (x0 < 0) x0 = 0;
         if (y0 < 0) y0 = 0;
         if (x1 > 640) x1 = 640;
         if (y1 > 480) y1 = 480;
-        x0 = (x0 * vp_w) / 640;
-        x1 = (x1 * vp_w) / 640;
-        y0 = (y0 * vp_h) / 480;
-        y1 = (y1 * vp_h) / 480;
+        x0 = (x0 * aw) / 640;
+        x1 = (x1 * aw) / 640;
+        y0 = (y0 * ah) / 480;
+        y1 = (y1 * ah) / 480;
         w = x1 > x0 ? x1 - x0 : 0;
         h = y1 > y0 ? y1 - y0 : 0;
-        sy = vp_h - y1;
+        sy = ah - y1;
         glScissor(x0, sy, w, h);
         glEnable(GL_SCISSOR_TEST);
         user_clip_on = 1;
@@ -661,6 +808,7 @@ static void model_flush(void)
     {
         unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
 
+        sub3d_enter();
         if (m_defer) { /* pool cheio: desenha agora, na ordem do jogo, ainda translucido */
             gl_blend(1);
             gl_dmask(0);
@@ -879,6 +1027,9 @@ static void opaque_flush(void)
         o_count = 0;
         return;
     }
+    if (sprite_3d) {
+        sub3d_enter();
+    }
     t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
     mode_screen();
     /* A lista 2D fica sobre o quadro 3D. As prioridades do Ninja ordenam os
@@ -983,7 +1134,7 @@ void zstrip_vertex(float x, float y, float z, float u, float v,
     vrgba[at * 4 + 3] = byte_of(argb, 24);
 }
 
-static void defer_translucent(void)
+static void defer_strip_ex(unsigned char is_opq2d)
 {
     struct tstrip *t;
     float sum = 0.0f;
@@ -996,6 +1147,7 @@ static void defer_translucent(void)
     t->model = 0;
     t->nodepth = screen_exempt;
     t->force_depth = sprite_3d;
+    t->opaque_2d = is_opq2d;
     t->first = t_verts;
     t->count = vert_count;
     t->textured = st_textured;
@@ -1019,6 +1171,11 @@ static void defer_translucent(void)
     t_verts += vert_count;
 }
 
+static void defer_translucent(void)
+{
+    defer_strip_ex(0);
+}
+
 /* Quadro que o applet nao vai apresentar (MENUFPS30): o que ja foi ao GL fica no buffer que o
  * proximo quadro limpa; os translucidos e os lotes 3D adiados, que so se desenham no flush,
  * sao descartados com os mesmos zeros do fim de zstrip_flush */
@@ -1026,10 +1183,241 @@ void zstrip_frame_drop(void)
 {
     opaque_flush();
     mode_screen();
+    if (sub3d_in_vp) {
+        sub3d_in_vp = 0;
+        glViewport(0, 0, vp_w, vp_h);
+    }
     t_count = 0;
     t_verts = 0;
     tm_n = 0;
     tm_verts = 0;
+}
+
+static void sub3d_upscale_blit(void)
+{
+    GLfixed qxyz[12];
+    GLfixed quv[8];
+    static const GLubyte qcol[16] = {
+        255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255,
+    };
+    GLint filt = sub3d_upscale_near ? GL_NEAREST : GL_LINEAR;
+    unsigned t0;
+    int cw = sub3d_w, ch = sub3d_h;
+
+    if (!sub3d_in_vp || cw <= 0 || ch <= 0) {
+        sub3d_in_vp = 0;
+        return;
+    }
+    t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+    if (user_clip_on) {
+        glDisable(GL_SCISSOR_TEST);
+        user_clip_on = 0;
+    }
+    if (sub3d_tex == 0) {
+        glGenTextures(1, &sub3d_tex);
+        if (sub3d_tex != 0) {
+            gl_bind_raw(sub3d_tex);
+            glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt);
+            glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
+            glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 512, 512, 0, GL_RGB,
+                         GL_UNSIGNED_SHORT_5_6_5, 0);
+        }
+    }
+    sub3d_in_vp = 0;
+    glViewport(0, 0, vp_w, vp_h);
+    if (sub3d_tex == 0) {
+        return;
+    }
+    mode_screen();
+    gl_tex2d(1);
+    gl_bind_raw(sub3d_tex);
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt);
+    glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, cw, ch);
+
+    zstrip_cutout(0);
+    glDisable(GL_DEPTH_TEST);
+    gl_dmask(0);
+    gl_blend(0);
+    gl_mm(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
+    gl_mm(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    /* Na textura copiada pelo OpenGL, v=0 e a base do viewport e v=(ch<<7) e o topo */
+    qxyz[0] = 0;         qxyz[1] = 0;         qxyz[2] = 0;
+    qxyz[3] = 640 << 16; qxyz[4] = 0;         qxyz[5] = 0;
+    qxyz[6] = 0;         qxyz[7] = 480 << 16; qxyz[8] = 0;
+    qxyz[9] = 640 << 16; qxyz[10] = 480 << 16; qxyz[11] = 0;
+    quv[0] = 0;        quv[1] = ch << 7;
+    quv[2] = cw << 7;  quv[3] = ch << 7;
+    quv[4] = 0;        quv[5] = 0;
+    quv[6] = cw << 7;  quv[7] = 0;
+
+    gl_arrays(qxyz, quv, GL_FIXED, qcol);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    sh_av = 0;
+    sh_at = 0;
+    sh_ac = 0;
+    zs_draws++;
+    gl_mm(GL_PROJECTION);
+    glPopMatrix();
+    gl_mm(GL_MODELVIEW);
+    glPopMatrix();
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+    }
+}
+
+static void emit_sorted_pass(int only_3d)
+{
+    int i;
+    unsigned p_src = 0xffffffffu, p_dst = 0xffffffffu;
+    int in2d = 1;
+    int cur_depth = -1;
+    int cur_blend = -1;
+    GLuint p_tex = 0xffffffffu;
+    int run_first = -1, run_count = 0, run_tail = 0;
+    GLuint run_tex = 0;
+    unsigned char run_wrap = 0;
+    GLenum run_src = 0, run_dst = 0;
+    int run_textured = 0;
+    int run_blend = 1;
+
+    gl_mm(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
+    gl_mm(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glDepthFunc(GL_LEQUAL);
+    screen_depth_apply();
+    gl_blend(1);
+    cur_blend = 1;
+    gl_dmask(0);
+    gl_arrays(t_xyz, t_uv, GL_FIXED, t_rgba);
+
+#define EMIT_PASS_RUN()                                                         \
+    do {                                                                        \
+        if (run_first >= 0) {                                                   \
+            gl_arrays(t_xyz, t_uv, GL_FIXED, t_rgba);                           \
+            glDrawArrays(GL_TRIANGLE_STRIP, run_first, run_count);              \
+            zs_draws++;                                                         \
+            run_first = -1;                                                     \
+        }                                                                       \
+    } while (0)
+
+    for (i = 0; i < t_count; i++) {
+        const struct tstrip *t = &t_strips[t_order[i]];
+        const struct tmodel *b = t->model ? &tm_b[t->model - 1] : 0;
+        int is_3d = (b != 0 || t->force_depth != 0);
+        GLenum src = b ? b->src : t->src, dst = b ? b->dst : t->dst;
+        int textured = b ? b->textured : t->textured;
+        GLuint tex = b ? b->tex : t->tex;
+        unsigned char wrap = b ? b->wrap : t->wrap;
+        int want_depth = t->force_depth || (screen_depth_test && !t->nodepth);
+        int want_blend = (b != 0 || !t->opaque_2d) ? 1 : 0;
+        int join;
+
+        if (only_3d >= 0 && is_3d != only_3d) {
+            continue;
+        }
+        join = !b && Z_TJOIN && run_first >= 0 && t->first == run_tail &&
+               want_depth == cur_depth && want_blend == run_blend &&
+               textured == run_textured &&
+               (!textured || (tex == run_tex && wrap == run_wrap)) &&
+               (!want_blend || (src == run_src && dst == run_dst));
+
+        if (!join) {
+            EMIT_PASS_RUN();
+        }
+        if (want_blend != cur_blend) {
+            cur_blend = want_blend;
+            gl_blend(cur_blend);
+            p_src = 0xffffffffu;
+            p_dst = 0xffffffffu;
+        }
+        if (!textured ? (p_tex != 0xfffffffeu) : (p_tex != tex)) {
+            zs_truns++;
+        }
+        p_tex = textured ? tex : 0xfffffffeu;
+        gl_tex2d(textured ? 1 : 0);
+        if (textured) {
+            gl_bind((unsigned)tex);
+            gl_apply_wrap((unsigned)tex, wrap);
+        }
+        if (want_blend) {
+            if (p_src == (unsigned)src && p_dst == (unsigned)dst) {
+                zs_redundant++;
+            }
+            if (!Z_STATECACHE || p_src != (unsigned)src || p_dst != (unsigned)dst) {
+                glBlendFunc(src, dst);
+            }
+            p_src = (unsigned)src;
+            p_dst = (unsigned)dst;
+        }
+        if (b) {
+            glEnable(GL_DEPTH_TEST);
+            cur_depth = 1;
+            gl_mm(GL_PROJECTION);
+            glLoadMatrixx(b->proj);
+            gl_mm(GL_MODELVIEW);
+            glLoadMatrixx(b->model);
+            gl_arrays(tm_xyz, tm_uv, GL_FIXED, tm_rgba);
+            glDrawArrays(GL_TRIANGLE_STRIP, b->first, b->count);
+            in2d = 0;
+            zs_draws++;
+        } else {
+            if (!in2d) {
+                gl_mm(GL_PROJECTION);
+                glLoadIdentity();
+                glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
+                gl_mm(GL_MODELVIEW);
+                glLoadIdentity();
+                cur_depth = -1;
+                in2d = 1;
+            }
+            if (want_depth != cur_depth) {
+                cur_depth = want_depth;
+                if (cur_depth) {
+                    glEnable(GL_DEPTH_TEST);
+                } else {
+                    glDisable(GL_DEPTH_TEST);
+                }
+            }
+            if (join) {
+                run_count += t->count;
+                run_tail += t->count;
+                zs_tjoined++;
+            } else {
+                run_first = t->first;
+                run_count = t->count;
+                run_tail = t->first + t->count;
+                run_tex = tex;
+                run_wrap = wrap;
+                run_src = src;
+                run_dst = dst;
+                run_textured = textured;
+                run_blend = want_blend;
+            }
+        }
+    }
+    EMIT_PASS_RUN();
+#undef EMIT_PASS_RUN
+
+    glBlendFunc(st_src, st_dst);
+    gl_mm(GL_PROJECTION);
+    glPopMatrix();
+    gl_mm(GL_MODELVIEW);
+    glPopMatrix();
+    glEnable(GL_DEPTH_TEST);
 }
 
 void zstrip_flush(void)
@@ -1039,7 +1427,20 @@ void zstrip_flush(void)
 
     opaque_flush();
     mode_screen(); /* o que vem depois é 2D: matrizes e luz do 2D */
+    if (!sub3d_in_vp && sub3d_w > 0 && !screen_depth_test && tm_n > 0) {
+        sub3d_enter();
+    }
     if (t_count == 0) {
+        if (sub3d_in_vp) {
+            sub3d_upscale_blit();
+            zstrip_blend(st_blend);
+            if (st_textured) {
+                gl_tex2d(1);
+                gl_bind(st_tex);
+            } else {
+                gl_tex2d(0);
+            }
+        }
         return;
     }
     t_sort0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
@@ -1102,140 +1503,14 @@ void zstrip_flush(void)
         zp_acc.verts_trn += (unsigned)(t_verts + tm_verts);
     }
     d0 = zs_draws;
-    /* os strips vêm em pixels de tela, como o passe 2D: projeção e matriz
-     * do 2D, mesmo que o quadro tenha mexido nelas (cubo de teste, 3D) */
-    gl_mm(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
-    glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
-    gl_mm(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
-    glDepthFunc(GL_LEQUAL);
-    screen_depth_apply(); /* menu com preview: Z misto; HUD/pause: ordem de pintura */
-    gl_blend(1);
-    gl_dmask(0);
-    gl_arrays(t_xyz, t_uv, GL_FIXED, t_rgba);
-    {
-        /* -1 / 0xffffffff = estado desconhecido: o primeiro strip sempre emite */
-        unsigned p_src = 0xffffffffu, p_dst = 0xffffffffu;
-
-        int in2d = 1; /* as matrizes e os arranjos sao os do 2D */
-        int cur_depth = -1; /* teste de profundidade em vigor no GL; -1 = reaplicar */
-
-        {
-            GLuint p_tex = 0xffffffffu; /* runs de (textura, blend) na ordem por z */
-            /* strips 2D vizinhos no pool (first == fim do anterior) e com o mesmo estado
-             * entram num DrawArrays so: sao 125 strips translucidos por quadro e cada um
-             * era uma chamada. A ordem por z nao muda: so junta o que ja era vizinho */
-            int run_first = -1, run_count = 0, run_tail = 0;
-            GLuint run_tex = 0;
-            unsigned char run_wrap = 0;
-            GLenum run_src = 0, run_dst = 0;
-            int run_textured = 0;
-
-#define EMIT_RUN()                                                              \
-    do {                                                                        \
-        if (run_first >= 0) {                                                   \
-            gl_arrays(t_xyz, t_uv, GL_FIXED, t_rgba);                           \
-            glDrawArrays(GL_TRIANGLE_STRIP, run_first, run_count);              \
-            zs_draws++;                                                         \
-            run_first = -1;                                                     \
-        }                                                                       \
-    } while (0)
-
-            zs_tverts += (unsigned)t_verts;
-        for (i = 0; i < t_count; i++) {
-            const struct tstrip *t = &t_strips[t_order[i]];
-            const struct tmodel *b = t->model ? &tm_b[t->model - 1] : 0;
-            GLenum src = b ? b->src : t->src, dst = b ? b->dst : t->dst;
-            int textured = b ? b->textured : t->textured;
-            GLuint tex = b ? b->tex : t->tex;
-            unsigned char wrap = b ? b->wrap : t->wrap;
-            int want_depth = t->force_depth || (screen_depth_test && !t->nodepth);
-            int join = !b && Z_TJOIN && run_first >= 0 && t->first == run_tail &&
-                       want_depth == cur_depth && textured == run_textured &&
-                       (!textured || (tex == run_tex && wrap == run_wrap)) &&
-                       src == run_src && dst == run_dst;
-
-            /* O run pendente ainda depende do estado anterior. Emita-o ANTES de ligar a
-             * textura/blend deste strip; fazer isso depois deslocava o estado em um strip:
-             * botao do pause com textura do cenario, halos e quads gigantes. */
-            if (!join) {
-                EMIT_RUN();
-            }
-            if (!textured ? (p_tex != 0xfffffffeu) : (p_tex != tex)) {
-                zs_truns++;
-            }
-            p_tex = textured ? tex : 0xfffffffeu;
-            gl_tex2d(textured ? 1 : 0);
-            if (textured) {
-                gl_bind((unsigned)tex);
-                gl_apply_wrap((unsigned)tex, wrap);
-            }
-            if (p_src == (unsigned)src && p_dst == (unsigned)dst) {
-                zs_redundant++;
-            }
-            if (!Z_STATECACHE || p_src != (unsigned)src || p_dst != (unsigned)dst) {
-                glBlendFunc(src, dst);
-            }
-            p_src = (unsigned)src;
-            p_dst = (unsigned)dst;
-            if (b) {
-                glEnable(GL_DEPTH_TEST);
-                cur_depth = 1;
-                gl_mm(GL_PROJECTION);
-                glLoadMatrixx(b->proj);
-                gl_mm(GL_MODELVIEW);
-                glLoadMatrixx(b->model);
-                gl_arrays(tm_xyz, tm_uv, GL_FIXED, tm_rgba);
-                glDrawArrays(GL_TRIANGLE_STRIP, b->first, b->count);
-                in2d = 0;
-                zs_draws++;
-            } else {
-                if (!in2d) {
-                    gl_mm(GL_PROJECTION);
-                    glLoadIdentity();
-                    glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
-                    gl_mm(GL_MODELVIEW);
-                    glLoadIdentity();
-                    cur_depth = -1; /* o lote de modelo mexeu no teste: reaplica no strip */
-                    in2d = 1;
-                }
-                if (want_depth != cur_depth) {
-                    cur_depth = want_depth;
-                    if (cur_depth) {
-                        glEnable(GL_DEPTH_TEST);
-                    } else {
-                        glDisable(GL_DEPTH_TEST);
-                    }
-                }
-                if (join) {
-                    run_count += t->count;
-                    run_tail += t->count;
-                    zs_tjoined++;
-                } else {
-                    run_first = t->first;
-                    run_count = t->count;
-                    run_tail = t->first + t->count;
-                    run_tex = tex;
-                    run_wrap = wrap;
-                    run_src = src;
-                    run_dst = dst;
-                    run_textured = textured;
-                }
-            }
-        }
-        EMIT_RUN();
-#undef EMIT_RUN
-        }
+    zs_tverts += (unsigned)t_verts;
+    if (sub3d_in_vp) {
+        emit_sorted_pass(1); /* 3D translucido em sub3d_w x sub3d_h */
+        sub3d_upscale_blit(); /* copia e estica para 640x480 */
+        emit_sorted_pass(0); /* HUD, legendas, menus e fades em 640x480 nativo */
+    } else {
+        emit_sorted_pass(-1); /* caminho unico padrao */
     }
-    glBlendFunc(st_src, st_dst);
-    gl_mm(GL_PROJECTION);
-    glPopMatrix();
-    gl_mm(GL_MODELVIEW);
-    glPopMatrix();
-    glEnable(GL_DEPTH_TEST);
     if (__builtin_expect(zprof_mode != 0, 0)) {
         zp_acc.draws_trn += zs_draws - d0;
         zp_acc.gpu_trn_ms += zprof_clock_ms() - t_trn0;
@@ -1270,6 +1545,12 @@ void zstrip_end(void)
     if (st_blend) {
         zstrip_stat_trans++;
         defer_translucent();
+        vert_count = 0;
+        return;
+    }
+    if (sub3d_in_vp && !sprite_3d && !screen_depth_test) {
+        zstrip_stat_opaque++;
+        defer_strip_ex(1);
         vert_count = 0;
         return;
     }
@@ -1778,6 +2059,10 @@ void zstrip_tex_release_all(void)
         glDeleteTextures(1, &hud_tex_name);
         hud_tex_name = 0;
     }
+    if (sub3d_tex != 0) {
+        glDeleteTextures(1, &sub3d_tex);
+        sub3d_tex = 0;
+    }
     if (tex_count > 0) {
         int i;
 
@@ -1977,6 +2262,31 @@ void zscene_game_frame(void)
 {
     if (zdraw_config_once) {
         zdraw_config_once(); /* drawdist.cfg */
+    }
+    if (sub3d_in_vp) {
+        sub3d_in_vp = 0;
+        glViewport(0, 0, vp_w, vp_h);
+    }
+    sub3d_w = 0;
+    sub3d_h = 0;
+    if (sub3d_cfg_pct != 0) {
+        static const int auto_pcts[4] = {100, 75, 62, 50};
+        int pct = sub3d_cfg_pct < 0 ? auto_pcts[sub3d_tier] : sub3d_cfg_pct;
+
+        if (pct > 0 && pct < 100) {
+            int w = ((vp_w * pct) / 100) & ~1;
+            int h = ((vp_h * pct) / 100) & ~1;
+
+            if (w > 512) w = 512;
+            if (h > 480) h = 480;
+            if (w >= 64 && h >= 48 && (w < vp_w || h < vp_h)) {
+                sub3d_w = w;
+                sub3d_h = h;
+            }
+        }
+    }
+    if (sub3d_dither_off) {
+        glDisable(GL_DITHER);
     }
     screen_depth_test = 0;
     screen_exempt = 0;

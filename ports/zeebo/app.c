@@ -105,6 +105,7 @@ static void sa1z_Iniciar(TSa1Z *me)
 #endif
     syTmrInit();
     pdInitPeripheral(0, 0, 0);
+    zstrip_gfx_init();
     zhud_init();
     if (!zdc_selftest() || !zthreads_selftest()) {
         sa1z_Parar(me);
@@ -449,6 +450,7 @@ static void sa1z_Timer(IApplet *pi)
         sa1_egl_swap(&me->egl);
         swap_dt = GETUPTIMEMS() - t0;
         vprof_swap += swap_dt;
+        zstrip_note_work_ms(step_last + flush_dt);
         if (__builtin_expect(zprof_mode != 0, 0)) {
             unsigned gl_sub = (zp_acc.gpu_opq3d_ms + zp_acc.gpu_opq2d_ms + zp_acc.gpu_trn_ms + zp_acc.gpu_tex_ms) - gl0;
             unsigned cpu_part = step_last + flush_dt > gl_sub ? (step_last + flush_dt - gl_sub) : 0u;
