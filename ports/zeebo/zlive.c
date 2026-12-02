@@ -43,6 +43,10 @@ extern Uint32 _nj_constant_attr_and_;
 extern Uint32 _nj_constant_attr_or_;
 extern NJS_VECTOR sa1_live_light;
 extern const Uint32 *sa1_live_palette __attribute__((weak));
+extern Uint32 port_draws_sent __attribute__((weak));
+extern int frame_step __attribute__((weak));
+extern int frame_later_draws __attribute__((weak));
+extern int port_toggles[3] __attribute__((weak));
 
 /* projeção: o que sa1_live_screen copia */
 static Float scale_x = 1.0F, scale_y = 1.0F;
@@ -50,6 +54,10 @@ static Float scale_x = 1.0F, scale_y = 1.0F;
 void sa1_live_screen(Float aspect_x, void *scratch)
 {
     (void)scratch;
+    if (port_toggles != 0) {
+        port_toggles[1] = zstrip_wide_mode() ? 1 : 0;  /* TOGGLE_WIDE */
+        port_toggles[2] = zstrip_fps60_mode() ? 1 : 0; /* TOGGLE_FAST */
+    }
     scale_x = aspect_x * _nj_screen_.dist;
     scale_y = _nj_scr_aspect_y_ * _nj_screen_.dist;
 }
@@ -790,8 +798,8 @@ struct scache {
     int textured;
     int n;
     int *xyz;
-    unsigned int *uv32;
-    unsigned int *rgba32;
+    uint32_t *uv32;
+    uint32_t *rgba32;
 };
 static struct scache sc_tbl[SC_SLOTS];
 static unsigned char *sc_arena;
@@ -842,8 +850,8 @@ static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJ
         const NJS_COLOR *vc = ms->vertcolor;
         int at = 0, i;
         int *ox = slot ? slot->xyz : 0;
-        unsigned int *ouv = slot ? slot->uv32 : 0;
-        unsigned int *ocol = slot ? slot->rgba32 : 0;
+        uint32_t *ouv = slot ? slot->uv32 : 0;
+        uint32_t *ocol = slot ? slot->rgba32 : 0;
 
         for (i = 0; i < ms->nbMesh; i++) {
             int count, j;
@@ -923,9 +931,9 @@ static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJ
             }
             slot->xyz = (int *)(sc_arena + sc_used);
             sc_used += (unsigned int)total_v * 12u;
-            slot->uv32 = (unsigned int *)(sc_arena + sc_used);
+            slot->uv32 = (uint32_t *)(sc_arena + sc_used);
             sc_used += (unsigned int)total_v * 4u;
-            slot->rgba32 = (unsigned int *)(sc_arena + sc_used);
+            slot->rgba32 = (uint32_t *)(sc_arena + sc_used);
             sc_used += (unsigned int)total_v * 4u;
         } else {
             slot->ms = ms;
@@ -1153,7 +1161,7 @@ int zlive_hierarchy_in_view(const void *obj_v, const void *mot_v, float pad, int
     return 1;
 }
 
-static void draw_basic(const NJS_MODEL *model, int cull)
+static void draw_basic(const NJS_MODEL *model, int cull, int is_land)
 {
     int i;
 
@@ -1163,6 +1171,9 @@ static void draw_basic(const NJS_MODEL *model, int cull)
     if (cull && !(_nj_control_3d_flag_ & NJD_CONTROL_3D_NO_CLIP_CHECK) &&
         !model_in_view(model)) {
         return;
+    }
+    if (&port_draws_sent != 0) {
+        port_draws_sent++;
     }
     {
         struct mcache *c = zlive_gl ? mcache_get(model) : 0;
@@ -1187,7 +1198,7 @@ static void draw_basic(const NJS_MODEL *model, int cull)
             if (__builtin_expect(zstrip_wobble_mode() != 0, 0)) {
                 zmath_apply_gte_wobble(mdl, x, model->center.x, model->center.y,
                                        model->center.z, model->r, scale_y,
-                                       zstrip_wobble_mode(), !cull);
+                                       zstrip_wobble_mode(), is_land);
             }
             zstrip_model_begin(proj, mdl);
             lit = 0;
@@ -1355,6 +1366,9 @@ static int sa_present_live_(sa_engine *engine, const sa_draw_live *draw)
 
     (void)engine;
     if (draw->format == SA_SA1_CHARACTER) {
+        if (&port_draws_sent != 0) {
+            port_draws_sent++;
+        }
         draw_character((const struct sa1_live_character *)draw->state,
                        *(const Uint8 *)draw->geometry);
         return 0;
@@ -1374,7 +1388,7 @@ static int sa_present_live_(sa_engine *engine, const sa_draw_live *draw)
     }
     how = *(const Uint32 *)draw->state;
     /* SA1_LIVE_NESTED 0, SA1_LIVE_MODEL 1, SA1_LIVE_LAND 2 */
-    draw_basic((const NJS_MODEL *)draw->geometry, how == 1);
+    draw_basic((const NJS_MODEL *)draw->geometry, how == 1, how == 2);
     return 0;
 }
 
@@ -1382,7 +1396,7 @@ static int sa_present_live_(sa_engine *engine, const sa_draw_live *draw)
 
 void njEasyDrawModel(NJS_MODEL *model)
 {
-    draw_basic(model, 1);
+    draw_basic(model, 1, 0);
 }
 
 static void easy_walk(NJS_OBJECT *o)
@@ -1407,7 +1421,7 @@ static void easy_walk(NJS_OBJECT *o)
             njScale(NULL, o->scl[0], o->scl[1], o->scl[2]);
         }
         if (!(f & NJD_EVAL_HIDE) && o->model != NULL) {
-            draw_basic(o->model, 1);
+            draw_basic(o->model, 1, 0);
         }
         if (!(f & NJD_EVAL_BREAK)) {
             easy_walk(o->child);
@@ -1425,7 +1439,7 @@ void njEasyDrawObject(NJS_OBJECT *object)
  * que o jogo chama desenham pelo mesmo caminho dos "easy" */
 void njSimpleDrawModel(NJS_MODEL *model)
 {
-    draw_basic(model, 1);
+    draw_basic(model, 1, 0);
 }
 
 void njSimpleDrawObject(NJS_OBJECT *object)
@@ -1457,6 +1471,14 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
 
     if (sprite == NULL || sprite->tanim == NULL || event_skipping) {
         return;
+    }
+    if (&frame_step != 0 &&
+        !(frame_step == 0 || (&frame_later_draws != 0 && frame_later_draws && frame_step == 1))) {
+        return;
+    }
+    (void)present_record(PRESENT_SPRITE, sprite, 0, entry, 0.0F, attr);
+    if (&port_draws_sent != 0) {
+        port_draws_sent++;
     }
     t = &sprite->tanim[entry];
     sx_s = sprite->sx;

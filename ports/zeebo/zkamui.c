@@ -26,7 +26,13 @@ int kmFlipFrameBuffer(void)
     zgame_yield_flip();
     return 0;
 }
-STUB(kmResetPointer)
+
+void zstrip_discard_frame(void);
+int kmResetPointer(void)
+{
+    zstrip_discard_frame();
+    return 0;
+}
 /* kmRenderTexture / kmRenderTextureDirect: em ztexture.c (glCopyTexImage2D) */
 STUB(kmDiscardVertexBuffer)
 STUB(kmSetEndOfVertexCallback)

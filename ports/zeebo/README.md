@@ -84,7 +84,8 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
   - `wide=0|1`: `1` ativa Widescreen `16:9` anamórfico nativo (`port_view_aspect = 0,75`,
     mantendo `4:3` nas demos attract para preservar `rand()` determinístico);
   - `fps=30|60`: `30` (padrão DC) trava em 2 VSyncs (`33,33 ms`); `60` libera 60 FPS reais nos
-    menus e ativa `port_toggles[TOGGLE_FAST]` (`eglSwapIntervalOES = 1`);
+    menus e ativa o split-frame dinâmico de 60 FPS nas fases/campos (`port_toggles[TOGGLE_FAST]`
+    sincronizado em `sa1_live_screen` + `eglSwapIntervalOES = 1`);
   - `dlc=0..8`: seletor de DLCs sazonais de 1999 sobre qualquer cartão VMU (`0` = usar o do
     cartão VMU, `1` = Natal `509`, `2` = Halloween `505`, `3` = Samba GP `511`, `4` = Y2K `510`,
     `5` = US Launch `501`, `6..8` = Missões `504/506/508`, lendo `udata/dlc_<code>.vms` ou `dlc/dlc_<code>.vms`);

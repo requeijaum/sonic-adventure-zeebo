@@ -706,6 +706,11 @@ void zstrip_sprite_3d(int on)
     sprite_3d = on;
 }
 
+int zstrip_is_sprite_3d(void)
+{
+    return sprite_3d;
+}
+
 void zstrip_user_clip(int inside, int x0, int y0, int x1, int y1)
 {
     if (inside) {
@@ -1975,6 +1980,20 @@ void zstrip_flush(void)
 }
 
 int zstrip_stat_opaque, zstrip_stat_trans; /* diagnóstico por tique */
+
+void zstrip_discard_frame(void)
+{
+    o_count = 0;
+    m_count = 0;
+    t_count = 0;
+    t_verts = 0;
+    tm_verts = 0;
+    tm_n = 0;
+    tm_fail = 0;
+    vert_count = 0;
+    gl_dmask(1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
 
 void zstrip_end(void)
 {

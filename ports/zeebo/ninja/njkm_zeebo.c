@@ -205,8 +205,17 @@ void *njStartVertexTexTrans(void)
     return zsq_open();
 }
 
+extern Uint32 port_draws_sent __attribute__((weak));
+extern Uint32 port_sprites_sent __attribute__((weak));
+
 void njEndVertex(Uint32 *vertex)
 {
+    if (&port_draws_sent != 0) {
+        port_draws_sent++;
+    }
+    if (&port_sprites_sent != 0 && zstrip_is_sprite_3d()) {
+        port_sprites_sent++;
+    }
     zsq_flush(vertex);
     zstrip_end();
 }

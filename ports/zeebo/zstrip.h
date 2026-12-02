@@ -34,7 +34,9 @@ void zstrip_frame_drop(void); /* quadro nao apresentado: descarta os translucido
 /* A seleção de personagem mistura preview 3D e roda 2D no mesmo depth buffer. */
 void zstrip_screen_depth(int on);
 void zstrip_screen_depth_exempt(int on); /* quads seguintes nunca testam o Z do cenario */
-void zstrip_sprite_3d(int on); /* billboards/planos 3D: z=1/vz mapeado ao depth 3D com GL_LEQUAL */
+void zstrip_sprite_3d(int on);
+int zstrip_is_sprite_3d(void);
+void zstrip_discard_frame(void); /* billboards/planos 3D: z=1/vz mapeado ao depth 3D com GL_LEQUAL */
 void zstrip_user_clip(int inside, int x0, int y0, int x1, int y1); /* njUserClipping / kmSetUserClipping -> glScissor */
 int zstrip_copy_fb_to_tex(int index, int w, int h); /* kmRenderTexture -> glCopyTexImage2D */
 
