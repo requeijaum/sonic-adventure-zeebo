@@ -78,7 +78,7 @@ FORCE:
 # os fontes que o gen_patch remenda: editar um deles refaz as copias (antes so mudar o proprio
 # gen_patch.py refazia, e uma edicao em src/main.c ficava de fora do build sem aviso)
 PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c src/main.c \
-               src/system/timer.c src/system/present.c sdk/ninja/njDebug.c src/draw/text.c \
+               src/system/timer.c src/system/present.c src/system/sbinit.c sdk/ninja/njDebug.c src/draw/text.c \
                src/save/card.c sdk/include/shinobi.h engine/native/mesh.c \
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
                src/draw/tree.c src/draw/action.c src/draw/action_link.c \
@@ -469,7 +469,8 @@ $(addprefix $(OUT)/obj/,$(REBASE_C:.c=.o)): $(OUT)/obj/%.o: $(RB)/.done
 # som (stubs). zaudio.c toca o mesmo ADX pelo IMedia: as chamadas do stream.c
 # passam por ele antes (zADXT_*)
 $(OUT)/obj/src/sound/stream_z.o: $(OUT)/obj/src/sound/stream.o $(CURDIR)/game.mk
-	@arm-none-eabi-objcopy --redefine-sym ADXT_StartFname=zADXT_StartFname \
+	@arm-none-eabi-objcopy --redefine-sym ADXF_LoadPartition=zADXF_LoadPartition \
+	    --redefine-sym ADXT_StartFname=zADXT_StartFname \
 	    --redefine-sym ADXT_StartAfs=zADXT_StartAfs \
 	    --redefine-sym ADXT_SetOutVol=zADXT_SetOutVol \
 	    --redefine-sym ADXT_Stop=zADXT_Stop \

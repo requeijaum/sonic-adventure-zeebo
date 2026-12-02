@@ -115,9 +115,13 @@ PATCHES = {
          '    image = FILE_IMAGE;\n    if (save_disabled && !zstrip_dlc_mode()) {\n        return -1;\n    }\n')],
     'src/system/sbinit.c': [
         ('static Uint8 pad_recv_buffer[PAD_BUFFER_SIZE + 32];\n'
-         'static Uint8 pad_send_buffer[PAD_BUFFER_SIZE + 32];\n',
-         'static Uint8 pad_recv_buffer[32]; /* zeebo: pdInitPeripheral ignora */\n'
-         'static Uint8 pad_send_buffer[32];\n')],
+         'static Uint8 pad_send_buffer[PAD_BUFFER_SIZE + 32];\n'
+         'static Uint8 gd_work[GDFS_WORK_SIZE(GD_FILES) + 32];\n'
+         'static Uint8 gd_directory[GDFS_DIRREC_SIZE(GD_ENTRIES) + 32];\n',
+         'static Uint8 pad_recv_buffer[32]; /* zeebo: pdInitPeripheral e gdFsInit ignoram */ \n'
+         'static Uint8 pad_send_buffer[32];\n'
+         'static Uint8 gd_work[32];\n'
+         'static Uint8 gd_directory[32];\n')],
     'modules/advertise/dialog.c': [
         ('static char dialog_pixels[(512 * 512 * 2) + 32];\n',
          'extern char zdialog_pixels[(512 * 512 * 2) + 32]; /* compartilhado advertise/summary */\n'

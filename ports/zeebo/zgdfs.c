@@ -413,10 +413,39 @@ GDFS gdFsOpen(const char *fname, GDFS_DIRREC gf_dirrec)
             }
         }
         if (!try_open(buf, h)) {
+            int blen = n;
+            int is_mlt = (blen > 4 && zstreq(buf + blen - 4, ".mlt") == 0);
+            char zsf_probe[NAMEMAX];
+
+            if (is_mlt) {
+                for (i = 0; i < blen - 4; i++) {
+                    zsf_probe[i] = buf[i];
+                }
+                zsf_probe[blen - 4] = '.';
+                zsf_probe[blen - 3] = 'z';
+                zsf_probe[blen - 2] = 's';
+                zsf_probe[blen - 1] = 'f';
+                zsf_probe[blen] = 0;
+            }
             if (zstreq(buf, "movie.bin") == 0 || zstreq(buf, "loader.bin") == 0) {
                 h->file = ZVIRT;
                 h->size = MOVIE_BIN_SIZE;
                 zlog("gdFsOpen", "BIN ausente: arquivo virtual", h->size);
+            } else if (zprs_skip_next) {
+                /* <prog>.prs SH-4 ausente no pacote enxuto: o overlay ARM .ovl ja foi carregado */
+                h->file = ZVIRT;
+                h->size = SECTOR;
+                zlog("gdFsOpen", "PRS SH-4 virtual (overlay ARM ativo)", h->size);
+            } else if (is_mlt && zfile_size(zsf_probe) > 0) {
+                /* .mlt bruto removido em O1: sdMultiUnitDownload le o .zsf correspondente */
+                h->file = ZVIRT;
+                h->size = SECTOR;
+                zlog("gdFsOpen", "MLT virtual (.zsf presente)", h->size);
+            } else if (zstreq(buf, "event_adx.afs") == 0 && zfile_size("event_adx.zva") > 0) {
+                /* event_adx.afs removido em O1: vozes servidas por event_adx.zva */
+                h->file = ZVIRT;
+                h->size = SECTOR;
+                zlog("gdFsOpen", "AFS virtual (.zva presente)", h->size);
             } else {
                 zlog("gdFsOpen MISS", fname, 0);
                 global_err = GDD_ERR_NOTFOUND;

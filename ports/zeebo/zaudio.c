@@ -785,9 +785,29 @@ static void nat_notify(void *user, AEEMediaCmdNotify *c)
             n->fname[i] = n->loopfile[i];
         }
         n->fname[i] = 0;
-        md.clsData = ZMM_FILE_NAME;
-        md.pData = (void *)n->fname;
-        md.dwSize = 0;
+        if (zfile_is_loose(n->fname)) {
+            md.clsData = ZMM_FILE_NAME;
+            md.pData = (void *)n->fname;
+            md.dwSize = 0;
+        } else {
+            int lsz = zfile_size(n->fname);
+
+            if (n->buf != 0) {
+                FREE(n->buf);
+                n->buf = 0;
+            }
+            if (lsz <= 0 || (n->buf = (unsigned char *)MALLOC((uint32)lsz)) == 0 ||
+                zfile_read(n->fname, n->buf, lsz) != lsz) {
+                if (n->buf != 0) {
+                    FREE(n->buf);
+                    n->buf = 0;
+                }
+                return;
+            }
+            md.clsData = ZMM_BUFFER;
+            md.pData = n->buf;
+            md.dwSize = (uint32)lsz;
+        }
         if (IMEDIA_SetMediaData(n->m, &md) == AEE_SUCCESS) {
             IMEDIA_SetMediaParm(n->m, ZMM_PARM_PLAY_REPEAT, 0, 0); /* 0: sem fim */
             IMEDIA_Play(n->m);
@@ -845,9 +865,22 @@ static int nat_start_file(ZNat *n, const char *file, const char *loopname, int g
         n->fname[i] = file[i];
     }
     n->fname[i] = 0;
-    md.clsData = ZMM_FILE_NAME;
-    md.pData = (void *)n->fname; /* o IMedia pode ler depois do retorno */
-    md.dwSize = 0;
+    if (zfile_is_loose(n->fname)) {
+        md.clsData = ZMM_FILE_NAME;
+        md.pData = (void *)n->fname; /* o IMedia pode ler depois do retorno */
+        md.dwSize = 0;
+    } else {
+        int fsz = zfile_size(n->fname);
+
+        if (fsz <= 0 || (n->buf = (unsigned char *)MALLOC((uint32)fsz)) == 0 ||
+            zfile_read(n->fname, n->buf, fsz) != fsz) {
+            nat_free(n);
+            return 0;
+        }
+        md.clsData = ZMM_BUFFER;
+        md.pData = n->buf;
+        md.dwSize = (uint32)fsz;
+    }
     IMEDIA_RegisterNotify(n->m, nat_notify, n);
     if (IMEDIA_SetMediaData(n->m, &md) != AEE_SUCCESS) {
         nat_free(n);
@@ -982,6 +1015,7 @@ typedef struct {
     unsigned char *idx;
     int n;
     unsigned short bank_mask; /* bit (kind_base * 8 + bank) presente neste .zsf */
+    unsigned char v2; /* 1 = ZSF2 (ondas globais deduplicadas em sfx_waves.bin) */
 } ZSfxSet;
 
 static ZSfxSet sfx_sets[SFX_SETS];
@@ -1080,12 +1114,14 @@ static void sfx_register(const char *mlt)
     sfx_sets[0].idx = 0;
     sfx_sets[0].n = 0;
     sfx_sets[0].bank_mask = 0;
+    sfx_sets[0].v2 = 0;
     sfx_sets[0].name[0] = 0;
     h = open_disc_file(zsf, &size);
     if (h == 0) {
         return;
     }
-    if (zfile_handle_read(h, hd, 8) == 8 && hd[0] == 'Z' && hd[1] == 'S' && hd[2] == 'F') {
+    if (zfile_handle_read(h, hd, 8) == 8 && hd[0] == 'Z' && hd[1] == 'S' && hd[2] == 'F' &&
+        (hd[3] == '1' || hd[3] == '2')) {
         n = (int)(hd[4] | (hd[5] << 8) | (hd[6] << 16) | ((unsigned)hd[7] << 24));
         if (n > 0 && n < 4096) {
             sfx_sets[0].idx = (unsigned char *)MALLOC((uint32)(n * 16));
@@ -1093,6 +1129,7 @@ static void sfx_register(const char *mlt)
                 zfile_handle_read(h, sfx_sets[0].idx, n * 16) == n * 16) {
                 sfx_sets[0].n = n;
                 sfx_sets[0].bank_mask = sfx_calc_mask(sfx_sets[0].idx, n);
+                sfx_sets[0].v2 = (unsigned char)(hd[3] == '2');
                 for (i = 0; zsf[i] != 0 && i < 27; i++) {
                     sfx_sets[0].name[i] = zsf[i];
                 }
@@ -1210,7 +1247,7 @@ static void sfx_play(int kind, int bank, int number, int key, int volume)
     }
     n = &sfx_pool[pick];
     nat_free(n);
-    h = open_disc_file(set->name, &size);
+    h = open_disc_file(set->v2 ? "sfx_waves.bin" : set->name, &size);
     if (h == 0) {
         zst.sfx_e_open++;
         return;
@@ -1495,6 +1532,7 @@ void zaudio_play_file(const char *name)
 
 /* o stream.c do jogo chega aqui (game.mk renomeia as chamadas); o ADXT real
  * só existe com o jogo linkado */
+extern Sint32 ADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax) __attribute__((weak));
 extern void ADXT_StartFname(ADXT adxt, char *fname) __attribute__((weak));
 extern void ADXT_StartAfs(ADXT adxt, Sint32 ptid, Sint32 flid) __attribute__((weak));
 extern void ADXT_Stop(ADXT adxt) __attribute__((weak));
@@ -1526,6 +1564,16 @@ static int slot_of(ADXT h)
 }
 
 void zlog(const char *what, const char *name, int value);
+Sint32 zADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
+{
+#ifndef ZAUDIO_OFF
+    if (fname != 0 && zfile_size("event_adx.zva") > 0) {
+        return 0;
+    }
+#endif
+    return ADXF_LoadPartition != 0 ? ADXF_LoadPartition(ptid, fname, ptinfo, nmax) : 0;
+}
+
 void zADXT_StartFname(ADXT adxt, char *fname)
 {
     uint32 t0 = GETUPTIMEMS();

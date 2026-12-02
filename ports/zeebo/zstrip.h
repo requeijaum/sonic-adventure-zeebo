@@ -113,6 +113,7 @@ void zaudio_frame(uint32_t tick);
 /* arquivos pelo BREW IFileMgr (substitui o GDFS) */
 int zfile_open(struct _IShell *shell);
 void zfile_close(void);
+int zfile_is_loose(const char *path);
 int zfile_size(const char *path);
 int zfile_read(const char *path, void *dst, int cap);
 int zfile_write(const char *path, const void *src, int len);

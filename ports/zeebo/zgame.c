@@ -78,18 +78,18 @@ void zprog_reset(char *data, char *data_end, char *bss, char *bss_end)
  * TRAP READ na fase do E-101R (linha 39). Os dois chefes nunca coexistem, e
  * partilham um buffer (maior arquivo: E101R.PB com 308 288 bytes, mais o
  * alinhamento de 32). */
-static unsigned char zbank_mem[0x4b800] __attribute__((aligned(32)));
-unsigned char *eggmanrobo_bss_end = zbank_mem;
-unsigned char *e101_r_bss_end = zbank_mem;
+/* buffer de pixels dos dialogos compartilhado entre advertise, summary e os
+ * bancos de chefe Zero (b_robo) / E-101R (b_e101_r, maior arquivo E101R.PB =
+ * 308 288 B < 512 KB): nunca coexistem em execucao (-814 KB de .bss no total) */
+char zdialog_pixels[(512 * 512 * 2) + 32] __attribute__((aligned(32)));
+unsigned char *eggmanrobo_bss_end = (unsigned char *)zdialog_pixels;
+unsigned char *e101_r_bss_end = (unsigned char *)zdialog_pixels;
 
 /* fim do modulo advertise (card_open so passa para buInit como work, ignorado) */
 char *advertise_module_end = 0;
 
 /* alvo onde main le loader.bin ao sair: zgdfs.c ignora a leitura sobre loader_buffer */
 unsigned char loader_buffer[4];
-
-/* buffer de pixels dos dialogos compartilhado entre advertise e summary (nunca coexistem: -512 KB de .bss) */
-char zdialog_pixels[(512 * 512 * 2) + 32] __attribute__((aligned(32)));
 
 /* cache de RAM do SH-4 (no-op mesmo no console: RTS na primeira instrucao) */
 void cache_ram_init(void) {}
