@@ -37,8 +37,12 @@ static void fnv1a_64(const char *s, uint32 *out_lo, uint32 *out_hi)
         unsigned long long prod;
 
         lo ^= (uint32)(*p++);
+        /* h = (hi << 32) | lo; h *= 0x100000001B3.
+         * (lo * prime) soma (lo << 8) ao hi; (hi << 32) * prime soma hi * 0x1b3
+         * ao hi (o termo hi << 40 sai dos 64 bits). Antes faltava o (lo << 8) e
+         * o hi nunca batia com o hash do gen_ptbr.py: nenhuma traducao casava. */
         prod = (unsigned long long)lo * 0x1b3ULL;
-        hi = hi * 0x1b3u + lo + (uint32)(prod >> 32);
+        hi = hi * 0x1b3u + (lo << 8) + (uint32)(prod >> 32);
         lo = (uint32)prod;
     }
     *out_lo = lo;
@@ -77,7 +81,7 @@ static void zloc_ensure_lang(int lang)
     }
     fname = zloc_file_for_lang(lang);
     sz = zfile_size(fname);
-    if (sz < 20 || sz > 262144) {
+    if (sz < 20 || sz > 524288) {
         return;
     }
     buf = (unsigned char *)MALLOC((uint32)sz + 1u);
@@ -92,7 +96,7 @@ static void zloc_ensure_lang(int lang)
     {
         uint32 n = rd_u32(buf + 4);
 
-        if (n == 0 || n > 8192u || 8u + n * 12u > (uint32)sz) {
+        if (n == 0 || n > 16384u || 8u + n * 12u > (uint32)sz) {
             FREE(buf);
             return;
         }
@@ -109,6 +113,7 @@ const char *zloc_translate(const char *text)
     uint32 h_lo, h_hi;
     int lo, hi;
     int lang = zstrip_lang_mode();
+    static int zloc_hits_logged;
 
     if (text == 0 || text[0] == 0 || lang <= 0) {
         return text;
@@ -141,6 +146,12 @@ const char *zloc_translate(const char *text)
             if (len <= 0 || (int)off + len > zloc_blob_sz) {
                 return text;
             }
+            if (!zloc_hits_logged) {
+                extern void zlog(const char *what, const char *name, int value);
+
+                zloc_hits_logged = 1;
+                zlog("loc", "traduzido", lang);
+            }
             if (ctrl == 0 && zloc_blob[off + (uint32)len] == 0) {
                 return (const char *)(zloc_blob + off);
             }
@@ -151,7 +162,7 @@ const char *zloc_translate(const char *text)
                 char *dst = zloc_ring[zloc_ring_idx++ & 3u];
                 int k, d = 0;
 
-                if (ctrl != 0) {
+                if (ctrl != 0 && zloc_blob[off] != '\t' && zloc_blob[off] != '\a') {
                     dst[d++] = ctrl;
                 }
                 for (k = 0; k < len; k++) {
