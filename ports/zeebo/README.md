@@ -55,30 +55,30 @@ Segurar **`L + R + Baixo` por 3 segundos** no gamepad (ou apertar **`*`** no tec
 resetar a partida (`B`/`Start` grava em `udata/` e fecha; `X` cancela; `L + R + Esquerda` por
 1 s ou `#` alterna o Profiler HUD; `L + R + Cima` por 3 s abre o seletor de fases de debug).
 
-Arquivos opcionais em `mod/<id>/udata/` (gravados pelo menu ou criados manualmente):
+Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave válida antes da primeira execução, o jogo gera automaticamente um `udata/gfx.cfg` no boot com o perfil **`PADRAO DC`**):
 
-- `udata/gfx.cfg`:
-  - `res3d=100|75|50|auto` + `upscale=nearest|linear`: `100` (padrão) mantém o 3D
+- `udata/gfx.cfg` (arquivo unificado com todas as 12 chaves):
+  - `res3d=100|75|62|50|37|25|auto` + `upscale=linear|nearest`: `100` (padrão DC) mantém o 3D
     nativo em `640×480` sem passe de cópia; `25..80` ou `auto` renderizam o 3D em
     sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
-    HUD, legendas e menus em `640×480` nativo;
-  - `bpp=32|16|8|4`: profundidade das texturas (`16` = 565/5551/4444 sem perda;
+    HUD, legendas e menus em `640×480` nativo (quando `dynres=100`);
+  - `dynres=100|75|50`: escala da superfície EGL inteira (`100` padrão DC `640×480`; `50` =
+    `320×240` via `EGL_QUALCOMM_surface_scale`, usado também nos perfis `PS1 + HUD 480P` e `TURBO 240P`);
+  - `drawdist=10..100`: percentual inteiro da distância de desenho (`100` = padrão DC cheio);
+  - `bpp=32|16|8|4`: profundidade das texturas (`32` padrão DC; `16` = 565/5551/4444;
     `8`/`4` = `GL_PALETTE8/4_*_OES` CLUT estilo PS1 via `glCompressedTexImage2D`;
     entra em vigor na próxima carga de texturas de fase/evento);
-  - `filter=nearest|linear`: `nearest` usa `GL_NEAREST` (atualizando também as texturas
+  - `filter=linear|nearest`: `nearest` usa `GL_NEAREST` (atualizando também as texturas
     já carregadas na VRAM) e pula o `alpha_bleed` na CPU;
-  - `fastalpha=1|0`: promove alfa modulado texturizado comum para `GL_ALPHA_TEST` 1-bit;
-  - `dither=0|1`: `0` chama `glDisable(GL_DITHER)`;
+  - `fastalpha=0|1`: promove alfa modulado texturizado comum para `GL_ALPHA_TEST` 1-bit;
+  - `dither=1|0`: `0` chama `glDisable(GL_DITHER)`;
   - `wobble=0|1|2`: quantiza a fração de `mdl[16]` no estilo da GTE do PlayStation 1;
   - `weld=1|0`: `0` desliga a costura de vértices dos membros (`player_update_welds`),
     mantendo os `WELD_MARK` de gameplay e zerando reconversões do Sonic no `mcache`;
-  - `anim=0|1|2`: `0` = interpolação `Q16` + splines, `1` = linear `Q16` sem splines
-    Catmull-Rom, `2` = keyframes secos (`t=0`) estilo PS1.
-- `udata/dynres.cfg`: `50` (`320×240`) ou `75` (`480×360`) na superfície inteira
-  (`EGL_QUALCOMM_surface_scale`).
-- `udata/drawdist.cfg`: percentual inteiro `10..100` da distância de desenho (padrão `50`).
-- `udata/prof.cfg`: `1` (painel completo) ou `2` (barra compacta) do Profiler HUD
-  (acrescentar `L`, ex. `1L`, grava também `udata/tprof.log` para `tools/prof_report.py`).
+  - `anim=0|1|2`: `0` = interpolação `Q16` + splines (padrão DC), `1` = linear `Q16` sem splines
+    Catmull-Rom, `2` = keyframes secos (`t=0`) estilo PS1;
+  - `prof=0|1|2|1L`: modo do Profiler HUD (`0` desligado por padrão; `1L` grava também `udata/tprof.log`).
+- Overrides legados separados (`udata/dynres.cfg`, `udata/drawdist.cfg`, `udata/prof.cfg`) continuam aceitos para scripts de teste, mas salvar pelo menu consolida tudo em `udata/gfx.cfg`.
 
 ## Layout
 
