@@ -28,6 +28,12 @@ void zstrip_model_vertex(const int *xyz, int u, int v,
 void zstrip_model_append_span(const int *xyz, const uint32_t *uv32,
                               const uint32_t *rgba32, int n);
 void zstrip_model_flush(void);
+int zstrip_model_has_pending(void);
+int zstrip_model_is_deferred(void);
+void zstrip_scache_vbo_reset(void);
+void zstrip_scache_vbo_upload(const void *arena_base, unsigned int off, unsigned int bytes, unsigned int cap);
+void zstrip_model_draw_vbo(unsigned int off_xyz, unsigned int off_uv, unsigned int off_rgba,
+                           const int *xyz_ptr, const uint32_t *uv_ptr, const uint32_t *rgba_ptr, int n);
 /* fim do quadro: desenha a lista translúcida ordenada */
 void zstrip_flush(void);
 void zstrip_frame_drop(void); /* quadro nao apresentado: descarta os translucidos sem desenhar */
@@ -54,6 +60,8 @@ void zstrip_no_texture(void);
 int zstrip_tex_new(int w, int h, const void *rgba);
 int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips);
 void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba);
+int zstrip_tex_new_raw16(int w, int h, const unsigned short *pix16, int fmt16, int opq, int has_mips);
+void zstrip_tex_mip_raw16(int index, int level, int w, int h, const unsigned short *pix16);
 void zstrip_tex_select(int index);
 void zstrip_tex_free(int index);
 void zstrip_tex_release_all(void);

@@ -58,15 +58,34 @@ int pvr_scan(const unsigned char *buf, int len, PvrTexture *out, int max)
     return count;
 }
 
-/* bits pares de x para o byte baixo: o inverso do espalhamento de Morton */
-static unsigned int morton_compact(unsigned int x)
+/* Mascaras de aritmetica tesseral (Morton Z-order, ref: Morton-Z-Code-C-library, MIT):
+ * para qualquer textura twiddled potencia de 2 (quadrada w==h OU retangular w!=h),
+ * incrementar X ou Y no espaco espalhado reduz-se a `m = (m - mask) & mask` (2 instrucoes
+ * ALU no ARM11, zero LUT, zero laco de 16 bits e escrita sequencial em linha de cache). */
+static void pvr_tesseral_masks(unsigned int w, unsigned int h,
+                               unsigned int *out_mx, unsigned int *out_my)
 {
-    x &= 0x55555555u;
-    x = (x | (x >> 1)) & 0x33333333u;
-    x = (x | (x >> 2)) & 0x0f0f0f0fu;
-    x = (x | (x >> 4)) & 0x00ff00ffu;
-    x = (x | (x >> 8)) & 0x0000ffffu;
-    return x;
+    unsigned int m = w < h ? w : h;
+    /* m e potencia de 2: (m * m - 1) cobre os pares intercalados (bit 0 = Y, bit 1 = X) */
+    unsigned int sq_mask = (m * m) - 1u;
+    unsigned int my = 0x55555555u & sq_mask;
+
+    if (h > w) {
+        my |= ~sq_mask; /* bits altos contiguos pertencem a Y quando h > w */
+    }
+    *out_my = my;
+    *out_mx = ~my;
+}
+
+/* compactacao escalar de Morton (usada apenas em chamadas pontuais a pvr_untwiddle_index) */
+static unsigned int morton_compact(unsigned int w)
+{
+    w &= 0x55555555u;
+    w = (w ^ (w >> 1)) & 0x33333333u;
+    w = (w ^ (w >> 2)) & 0x0f0f0f0fu;
+    w = (w ^ (w >> 4)) & 0x00ff00ffu;
+    w = (w ^ (w >> 8)) & 0x0000ffffu;
+    return w;
 }
 
 unsigned int pvr_untwiddle_index(unsigned int w, unsigned int h, unsigned int p)
@@ -349,24 +368,28 @@ int pvr_decode_mip_rgba8888(const PvrTexture *t, unsigned int level,
             for (p = 0; p < blocks; p++)
                 if (data[indices_offset + p] >= (unsigned int)entries)
                     return -1;
-            for (p = 0; p < blocks; p++) {
-                unsigned int idx = data[indices_offset + p];
-                const unsigned char *cb = data + idx * 8;
-                unsigned int t0 = (unsigned int)cb[0] | ((unsigned int)cb[1] << 8);
-                unsigned int t1 = (unsigned int)cb[2] | ((unsigned int)cb[3] << 8);
-                unsigned int t2 = (unsigned int)cb[4] | ((unsigned int)cb[5] << 8);
-                unsigned int t3 = (unsigned int)cb[6] | ((unsigned int)cb[7] << 8);
-                unsigned int lin = pvr_untwiddle_index(bw, bh, p);
-                unsigned int base = (lin % bw) * 2 + ((lin / bw) * 2) * w;
-                if (pvr_expand(t->pixel_format, t0, dst + (base * 4)) != 0)
-                    return -1;
-                if (pvr_expand(t->pixel_format, t2, dst + ((base + 1) * 4)) != 0)
-                    return -1;
-                if (pvr_expand(t->pixel_format, t1, dst + ((base + w) * 4)) != 0)
-                    return -1;
-                if (pvr_expand(t->pixel_format, t3,
-                               dst + ((base + w + 1) * 4)) != 0)
-                    return -1;
+            /* Passo tesseral em ordem de varredura (by, bx): escreve 2 linhas contiguas em dst */
+            {
+                unsigned int mask_x, mask_y, step_x = (bh > 1u) ? 2u : 1u, my = 0, by;
+                pvr_tesseral_masks(bw, bh, &mask_x, &mask_y);
+                for (by = 0; by < bh; by++, my = (my - mask_y) & mask_y) {
+                    unsigned int mx = 0, bx;
+                    unsigned char *row0 = dst + (by * 2u) * w * 4u;
+                    unsigned char *row1 = row0 + w * 4u;
+                    for (bx = 0; bx < bw; bx++, mx = ((mx | mask_y) + step_x) & mask_x) {
+                        unsigned int idx = data[indices_offset + (mx | my)];
+                        const unsigned char *cb = data + idx * 8;
+                        unsigned int t0 = (unsigned int)cb[0] | ((unsigned int)cb[1] << 8);
+                        unsigned int t1 = (unsigned int)cb[2] | ((unsigned int)cb[3] << 8);
+                        unsigned int t2 = (unsigned int)cb[4] | ((unsigned int)cb[5] << 8);
+                        unsigned int t3 = (unsigned int)cb[6] | ((unsigned int)cb[7] << 8);
+                        if (pvr_expand(t->pixel_format, t0, row0 + bx * 8u) != 0 ||
+                            pvr_expand(t->pixel_format, t2, row0 + bx * 8u + 4u) != 0 ||
+                            pvr_expand(t->pixel_format, t1, row1 + bx * 8u) != 0 ||
+                            pvr_expand(t->pixel_format, t3, row1 + bx * 8u + 4u) != 0)
+                            return -1;
+                    }
+                }
             }
             return (int)(n * 4);
         }
@@ -378,13 +401,27 @@ int pvr_decode_mip_rgba8888(const PvrTexture *t, unsigned int level,
     if (data_len < mip_base || (int)n * 2 > data_len - mip_base)
         return -1;
 
-    for (p = 0; p < n; p++) {
-        unsigned int byte_offset = (unsigned int)mip_base + p * 2;
-        unsigned int v = (unsigned int)data[byte_offset] |
-                         ((unsigned int)data[byte_offset + 1] << 8);
-        unsigned int lin = rect ? p : pvr_untwiddle_index(w, h, p);
-        if (pvr_expand(t->pixel_format, v, dst + (lin * 4)) != 0)
-            return -1;
+    if (rect) {
+        const unsigned char *src = data + mip_base;
+        for (p = 0; p < n; p++) {
+            unsigned int v = (unsigned int)src[p * 2] | ((unsigned int)src[p * 2 + 1] << 8);
+            if (pvr_expand(t->pixel_format, v, dst + (p * 4)) != 0)
+                return -1;
+        }
+    } else {
+        unsigned int mask_x, mask_y, step_x = (h > 1u) ? 2u : 1u, my = 0, y;
+        const unsigned char *src = data + mip_base;
+        unsigned char *out = dst;
+        pvr_tesseral_masks(w, h, &mask_x, &mask_y);
+        for (y = 0; y < h; y++, my = (my - mask_y) & mask_y) {
+            unsigned int mx = 0, x;
+            for (x = 0; x < w; x++, mx = ((mx | mask_y) + step_x) & mask_x, out += 4) {
+                unsigned int boff = (mx | my) * 2u;
+                unsigned int v = (unsigned int)src[boff] | ((unsigned int)src[boff + 1] << 8);
+                if (pvr_expand(t->pixel_format, v, out) != 0)
+                    return -1;
+            }
+        }
     }
     return (int)(n * 4);
 }
@@ -393,4 +430,187 @@ int pvr_decode_rgba8888(const PvrTexture *t, const unsigned char *data,
                         int data_len, unsigned char *dst, int dst_cap)
 {
     return pvr_decode_mip_rgba8888(t, 0, data, data_len, dst, dst_cap);
+}
+
+static unsigned short pvr_word_to_gles16(unsigned int pf, unsigned int v)
+{
+    if (pf == 1u) { /* RGB565 -> RGB565 identico */
+        return (unsigned short)v;
+    }
+    if (pf == 0u) { /* ARGB1555 -> RGBA5551 */
+        return (unsigned short)(((v & 0x7fffu) << 1) | ((v >> 15) & 1u));
+    }
+    /* ARGB4444 -> RGBA4444 */
+    return (unsigned short)(((v & 0x0fffu) << 4) | ((v >> 12) & 0x0fu));
+}
+
+int pvr_decode_mip_16bpp(const PvrTexture *t, unsigned int level,
+                         const unsigned char *data, int data_len,
+                         unsigned short *dst, int dst_pixels,
+                         int *out_fmt16, int *out_opq)
+{
+    unsigned int bw0, bh0, w, h, n, p, pf, type;
+    int twiddled, rect, vq, has_mips, mip_base = 0;
+    int any_zero = 0, any_mid = 0;
+
+    if (!t || !data || !dst || data_len <= 0 || dst_pixels <= 0)
+        return -1;
+    pf = t->pixel_format;
+    if (pf > 2u)
+        return -1; /* YUV422 usa a via RGBA8888 */
+    bw0 = t->width;
+    bh0 = t->height;
+    if (bw0 == 0 || bw0 > 4096u || bh0 == 0 || bh0 > 4096u)
+        return -1;
+    type = t->data_format;
+    twiddled = (type == 0x01 || type == 0x02 || type == 0x12);
+    rect = (type == 0x09);
+    vq = (type == 0x03 || type == 0x04 || type == 0x10 || type == 0x11);
+    has_mips = (type == 0x02 || type == 0x12 || type == 0x04 || type == 0x11);
+    if ((twiddled || vq) && ((bw0 & (bw0 - 1)) || (bh0 & (bh0 - 1))))
+        return -1;
+    if (vq && (bw0 < 2 || bh0 < 2))
+        return -1;
+    if (has_mips && bw0 != bh0)
+        return -1;
+    if (level > 0 && !has_mips)
+        return -1;
+    if (level >= 16 || (bw0 >> level) == 0)
+        return -1;
+    w = bw0 >> level;
+    h = bh0 >> level;
+    n = w * h;
+    if (n > (unsigned int)dst_pixels)
+        return -1;
+    if ((type == 0x02 || type == 0x12) && pvr_twiddled_mip_offset(type, w, &mip_base) != 0)
+        return -1;
+
+    if (out_fmt16)
+        *out_fmt16 = (pf == 1u) ? 1 : ((pf == 0u) ? 2 : 3);
+
+    if (vq) {
+        int entries = pvr_vq_codebook_entries(type, bw0);
+        int indices_offset, e;
+        unsigned short cb16[256][4];
+
+        if (entries < 0)
+            return -1;
+        indices_offset = entries * 8;
+        if (type == 0x04 || type == 0x11) {
+            int mip_bytes;
+            if (pvr_vq_mip_offset(w, &mip_bytes) != 0)
+                return -1;
+            indices_offset += mip_bytes;
+        }
+        if (data_len < entries * 8)
+            return -1;
+        for (e = 0; e < entries; e++) {
+            const unsigned char *cb = data + e * 8;
+            int k;
+            for (k = 0; k < 4; k++) {
+                unsigned int tk = (unsigned int)cb[k * 2] | ((unsigned int)cb[k * 2 + 1] << 8);
+                cb16[e][k] = pvr_word_to_gles16(pf, tk);
+            }
+        }
+        if (w == 1) {
+            unsigned int idx;
+            unsigned char rgba1[4];
+            if (data_len < indices_offset + 1)
+                return -1;
+            idx = data[indices_offset];
+            if (idx >= (unsigned int)entries)
+                return -1;
+            if (pvr_decode_mip_rgba8888(t, level, data, data_len, rgba1, 4) != 4)
+                return -1;
+            if (pf == 1u) {
+                dst[0] = (unsigned short)(((rgba1[0] >> 3) << 11) | ((rgba1[1] >> 2) << 5) | (rgba1[2] >> 3));
+            } else if (pf == 0u) {
+                dst[0] = (unsigned short)(((rgba1[0] >> 3) << 11) | ((rgba1[1] >> 3) << 6) | ((rgba1[2] >> 3) << 1) | (rgba1[3] >> 7));
+            } else {
+                dst[0] = (unsigned short)(((rgba1[0] >> 4) << 12) | ((rgba1[1] >> 4) << 8) | ((rgba1[2] >> 4) << 4) | (rgba1[3] >> 4));
+            }
+            if (out_opq) *out_opq = 1;
+            return 1;
+        }
+        {
+            unsigned int bw = w >> 1, bh = h >> 1, blocks = bw * bh;
+            unsigned int mask_x, mask_y, step_x = (bh > 1u) ? 2u : 1u, my = 0, by;
+
+            if (data_len < indices_offset || blocks > (unsigned int)(data_len - indices_offset))
+                return -1;
+            for (p = 0; p < blocks; p++) {
+                if (data[indices_offset + p] >= (unsigned int)entries)
+                    return -1;
+            }
+            pvr_tesseral_masks(bw, bh, &mask_x, &mask_y);
+            for (by = 0; by < bh; by++, my = (my - mask_y) & mask_y) {
+                unsigned int mx = 0, bx;
+                unsigned short *row0 = dst + (by * 2u) * w;
+                unsigned short *row1 = row0 + w;
+                for (bx = 0; bx < bw; bx++, mx = ((mx | mask_y) + step_x) & mask_x) {
+                    const unsigned short *cw = cb16[data[indices_offset + (mx | my)]];
+                    row0[bx * 2u] = cw[0];
+                    row0[bx * 2u + 1u] = cw[2];
+                    row1[bx * 2u] = cw[1];
+                    row1[bx * 2u + 1u] = cw[3];
+                    if (pf != 1u && out_opq) {
+                        int k;
+                        for (k = 0; k < 4; k++) {
+                            unsigned int a = (pf == 0u) ? (cw[k] & 1u) : (cw[k] & 0x0fu);
+                            if (a == 0u) any_zero = 1;
+                            else if (pf == 2u && a != 0x0fu) any_mid = 1;
+                        }
+                    }
+                }
+            }
+            if (out_opq) {
+                *out_opq = (pf == 1u || (!any_zero && !any_mid)) ? 1 : (any_mid ? 0 : 2);
+            }
+            return (int)n;
+        }
+    }
+
+    if (!rect && !twiddled)
+        return -1;
+    if (data_len < mip_base || (int)n * 2 > data_len - mip_base)
+        return -1;
+
+    if (rect) {
+        const unsigned char *src = data + mip_base;
+        for (p = 0; p < n; p++) {
+            unsigned int v = (unsigned int)src[p * 2] | ((unsigned int)src[p * 2 + 1] << 8);
+            unsigned short g16 = pvr_word_to_gles16(pf, v);
+            dst[p] = g16;
+            if (pf != 1u && out_opq) {
+                unsigned int a = (pf == 0u) ? (g16 & 1u) : (g16 & 0x0fu);
+                if (a == 0u) any_zero = 1;
+                else if (pf == 2u && a != 0x0fu) any_mid = 1;
+            }
+        }
+    } else {
+        unsigned int mask_x, mask_y, step_x = (h > 1u) ? 2u : 1u, my = 0, y;
+        const unsigned char *src = data + mip_base;
+        unsigned short *out = dst;
+
+        pvr_tesseral_masks(w, h, &mask_x, &mask_y);
+        for (y = 0; y < h; y++, my = (my - mask_y) & mask_y) {
+            unsigned int mx = 0, x;
+            for (x = 0; x < w; x++, mx = ((mx | mask_y) + step_x) & mask_x) {
+                unsigned int boff = (mx | my) * 2u;
+                unsigned int v = (unsigned int)src[boff] | ((unsigned int)src[boff + 1] << 8);
+                unsigned short g16 = pvr_word_to_gles16(pf, v);
+
+                *out++ = g16;
+                if (pf != 1u && out_opq) {
+                    unsigned int a = (pf == 0u) ? (g16 & 1u) : (g16 & 0x0fu);
+                    if (a == 0u) any_zero = 1;
+                    else if (pf == 2u && a != 0x0fu) any_mid = 1;
+                }
+            }
+        }
+    }
+    if (out_opq) {
+        *out_opq = (pf == 1u || (!any_zero && !any_mid)) ? 1 : (any_mid ? 0 : 2);
+    }
+    return (int)n;
 }

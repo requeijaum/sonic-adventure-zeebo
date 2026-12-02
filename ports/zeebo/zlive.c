@@ -797,6 +797,9 @@ struct scache {
     Uint32 diffuse;
     int textured;
     int n;
+    unsigned int off_xyz;
+    unsigned int off_uv;
+    unsigned int off_rgba;
     int *xyz;
     uint32_t *uv32;
     uint32_t *rgba32;
@@ -813,6 +816,7 @@ void zlive_scache_clear(void)
         sc_tbl[i].ms = 0;
     }
     sc_used = 0;
+    zstrip_scache_vbo_reset();
 }
 
 static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJS_MESHSET *ms,
@@ -929,10 +933,13 @@ static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJ
                 zlive_scache_clear();
                 slot = &sc_tbl[h];
             }
+            slot->off_xyz = sc_used;
             slot->xyz = (int *)(sc_arena + sc_used);
             sc_used += (unsigned int)total_v * 12u;
+            slot->off_uv = sc_used;
             slot->uv32 = (uint32_t *)(sc_arena + sc_used);
             sc_used += (unsigned int)total_v * 4u;
+            slot->off_rgba = sc_used;
             slot->rgba32 = (uint32_t *)(sc_arena + sc_used);
             sc_used += (unsigned int)total_v * 4u;
         } else {
@@ -942,6 +949,7 @@ static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJ
             slot->diffuse = diffuse;
             slot->textured = textured;
             slot->n = total_v;
+            zstrip_scache_vbo_upload(sc_arena, slot->off_xyz, (unsigned int)total_v * 20u, SC_ARENA);
         }
     }
     return slot;
@@ -949,7 +957,7 @@ static const struct scache *scache_get_or_build(const NJS_MODEL *model, const NJ
 
 /* os meshes opacos de um modelo pelo GL; devolve 1 se desenhou */
 static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
-                            const struct mcache *c, const int *lo, const int *env_o, int cut)
+                            const struct mcache *c, const int *lo, const int *env_o, int cut, int merge_next)
 {
     const NJS_MATERIAL *mat = &model->mats[ms->type_matId & 0x3fff];
     Uint32 flags = material_flags(mat);
@@ -989,7 +997,12 @@ static void draw_meshset_gl(const NJS_MODEL *model, const NJS_MESHSET *ms,
         const struct scache *sc = scache_get_or_build(model, ms, c, diffuse, textured);
 
         if (sc != 0) {
-            zstrip_model_append_span(sc->xyz, sc->uv32, sc->rgba32, sc->n);
+            if (!merge_next && !zstrip_model_has_pending() && !zstrip_model_is_deferred()) {
+                zstrip_model_draw_vbo(sc->off_xyz, sc->off_uv, sc->off_rgba,
+                                      sc->xyz, sc->uv32, sc->rgba32, sc->n);
+            } else {
+                zstrip_model_append_span(sc->xyz, sc->uv32, sc->rgba32, sc->n);
+            }
             return;
         }
     }
@@ -1247,10 +1260,29 @@ static void draw_basic(const NJS_MODEL *model, int cull, int is_land)
                 }
 
                 if (why == 0) {
+                    int merge_next = 0;
+
                     if (mf & NJD_FLAG_USE_ALPHA) {
                         zstrip_note_alpha(cut ? 7 : 1);
                     }
-                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, cut);
+                    if (i + 1 < model->nbMeshset) {
+                        const NJS_MESHSET *nx = &model->meshsets[i + 1];
+                        const NJS_MATERIAL *m0 = &model->mats[ms->type_matId & 0x3fff];
+                        const NJS_MATERIAL *m1 = &model->mats[nx->type_matId & 0x3fff];
+                        Uint32 nf = material_flags(m1);
+
+                        if (((mf ^ nf) & (NJD_FLAG_USE_TEXTURE | NJD_FLAG_CLAMP_U | NJD_FLAG_CLAMP_V |
+                                          NJD_FLAG_FLIP_U | NJD_FLAG_FLIP_V)) == 0 &&
+                            (!(mf & NJD_FLAG_USE_TEXTURE) || ((m0->attr_texId ^ m1->attr_texId) & 0xffffu) == 0)) {
+                            int ncut = 0;
+                            int nwhy = (nf & NJD_FLAG_USE_ALPHA) ? alpha_opaque(model, nx, nf, &ncut) : 0;
+
+                            if (nwhy == 0 && ncut == cut) {
+                                merge_next = 1;
+                            }
+                        }
+                    }
+                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, cut, merge_next);
                     continue;
                 }
                 zstrip_note_alpha(why);
@@ -1268,7 +1300,7 @@ static void draw_basic(const NJS_MODEL *model, int cull, int is_land)
                     zstrip_cutout(0);
                     zstrip_blend_pvr((mf >> 29) & 7, (mf >> 26) & 7);
                     zstrip_defer(1, key);
-                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, 0);
+                    draw_meshset_gl(model, ms, c, (lit && !(mf & NJD_FLAG_IGNORE_LIGHT)) ? light_o : 0, eo, 0, 1);
                     zstrip_model_flush();
                     zstrip_defer(0, 0.0F);
                     continue;

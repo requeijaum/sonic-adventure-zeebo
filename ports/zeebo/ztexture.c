@@ -138,6 +138,121 @@ static void box_downsample_2x2(unsigned char *rgba, int mw, int mh)
     }
 }
 
+/* P1: alpha_bleed e downsample direto em 16 bpp (RGBA5551 fmt=2 / RGBA4444 fmt=3),
+ * poupando 50% de RAM e eliminando expansao/recompactacao RGBA8888 nos loads. */
+static void alpha_bleed16(unsigned short *p, int w, int h, int fmt16)
+{
+    unsigned char *ok, *nx;
+    int i, x, y, pass, any_t = 0, any_o = 0;
+
+    if (fmt16 < 2 || w <= 0 || h <= 0) {
+        return;
+    }
+    for (i = 0; i < w * h; i++) {
+        unsigned int a = (fmt16 == 2) ? (p[i] & 1u) : ((p[i] & 0x0fu) >= 8u);
+        if (!a) any_t = 1;
+        else any_o = 1;
+    }
+    if (!any_t || !any_o) {
+        return;
+    }
+    ok = (unsigned char *)MALLOC((uint32)(w * h * 2));
+    if (ok == 0) {
+        return;
+    }
+    nx = ok + w * h;
+    for (i = 0; i < w * h; i++) {
+        ok[i] = (unsigned char)((fmt16 == 2) ? (p[i] & 1u) : ((p[i] & 0x0fu) >= 8u));
+    }
+    for (pass = 0; pass < 3; pass++) {
+        for (i = 0; i < w * h; i++) {
+            nx[i] = ok[i];
+        }
+        for (y = 0; y < h; y++) {
+            for (x = 0; x < w; x++) {
+                int dx, dy, n = 0, r = 0, g = 0, b = 0;
+
+                if (ok[y * w + x]) {
+                    continue;
+                }
+                for (dy = -1; dy <= 1; dy++) {
+                    for (dx = -1; dx <= 1; dx++) {
+                        int xx = x + dx, yy = y + dy;
+                        unsigned short v;
+
+                        if (xx < 0 || yy < 0 || xx >= w || yy >= h || !ok[yy * w + xx]) {
+                            continue;
+                        }
+                        v = p[yy * w + xx];
+                        if (fmt16 == 2) {
+                            r += (v >> 11) & 0x1f;
+                            g += (v >> 6) & 0x1f;
+                            b += (v >> 1) & 0x1f;
+                        } else {
+                            r += (v >> 12) & 0x0f;
+                            g += (v >> 8) & 0x0f;
+                            b += (v >> 4) & 0x0f;
+                        }
+                        n++;
+                    }
+                }
+                if (n > 0) {
+                    unsigned short cur = p[y * w + x];
+                    if (fmt16 == 2) {
+                        p[y * w + x] = (unsigned short)((((r / n) & 0x1f) << 11) |
+                                                        (((g / n) & 0x1f) << 6) |
+                                                        (((b / n) & 0x1f) << 1) |
+                                                        (cur & 1u));
+                    } else {
+                        p[y * w + x] = (unsigned short)((((r / n) & 0x0f) << 12) |
+                                                        (((g / n) & 0x0f) << 8) |
+                                                        (((b / n) & 0x0f) << 4) |
+                                                        (cur & 0x0fu));
+                    }
+                    nx[y * w + x] = 1;
+                }
+            }
+        }
+        for (i = 0; i < w * h; i++) {
+            ok[i] = nx[i];
+        }
+    }
+    FREE(ok);
+}
+
+static void box_downsample16_2x2(unsigned short *p, int mw, int mh, int fmt16)
+{
+    int x, y, pw = mw * 2;
+
+    for (y = 0; y < mh; y++) {
+        for (x = 0; x < mw; x++) {
+            unsigned short v0 = p[(y * 2) * pw + (x * 2)];
+            unsigned short v1 = p[(y * 2) * pw + (x * 2) + 1];
+            unsigned short v2 = p[(y * 2 + 1) * pw + (x * 2)];
+            unsigned short v3 = p[(y * 2 + 1) * pw + (x * 2) + 1];
+
+            if (fmt16 == 1) {
+                unsigned r = (((v0 >> 11) & 31u) + ((v1 >> 11) & 31u) + ((v2 >> 11) & 31u) + ((v3 >> 11) & 31u) + 2u) >> 2;
+                unsigned g = (((v0 >> 5) & 63u) + ((v1 >> 5) & 63u) + ((v2 >> 5) & 63u) + ((v3 >> 5) & 63u) + 2u) >> 2;
+                unsigned b = ((v0 & 31u) + (v1 & 31u) + (v2 & 31u) + (v3 & 31u) + 2u) >> 2;
+                p[y * mw + x] = (unsigned short)((r << 11) | (g << 5) | b);
+            } else if (fmt16 == 2) {
+                unsigned r = (((v0 >> 11) & 31u) + ((v1 >> 11) & 31u) + ((v2 >> 11) & 31u) + ((v3 >> 11) & 31u) + 2u) >> 2;
+                unsigned g = (((v0 >> 6) & 31u) + ((v1 >> 6) & 31u) + ((v2 >> 6) & 31u) + ((v3 >> 6) & 31u) + 2u) >> 2;
+                unsigned b = (((v0 >> 1) & 31u) + ((v1 >> 1) & 31u) + ((v2 >> 1) & 31u) + ((v3 >> 1) & 31u) + 2u) >> 2;
+                unsigned a = (((v0 & 1u) + (v1 & 1u) + (v2 & 1u) + (v3 & 1u)) >= 2u) ? 1u : 0u;
+                p[y * mw + x] = (unsigned short)((r << 11) | (g << 6) | (b << 1) | a);
+            } else {
+                unsigned r = (((v0 >> 12) & 15u) + ((v1 >> 12) & 15u) + ((v2 >> 12) & 15u) + ((v3 >> 12) & 15u) + 2u) >> 2;
+                unsigned g = (((v0 >> 8) & 15u) + ((v1 >> 8) & 15u) + ((v2 >> 8) & 15u) + ((v3 >> 8) & 15u) + 2u) >> 2;
+                unsigned b = (((v0 >> 4) & 15u) + ((v1 >> 4) & 15u) + ((v2 >> 4) & 15u) + ((v3 >> 4) & 15u) + 2u) >> 2;
+                unsigned a = (((v0 & 15u) + (v1 & 15u) + (v2 & 15u) + (v3 & 15u) + 2u) >> 2);
+                p[y * mw + x] = (unsigned short)((r << 12) | (g << 8) | (b << 4) | a);
+            }
+        }
+    }
+}
+
 /* decodifica len bytes de pixels e sobe a textura ao GL. quiet: falha sem log
  * (kmLoadTexturePart tenta a cada pedaco e so o ultimo completa) */
 static int surface_upload(struct surface *s, const unsigned char *data,
@@ -162,6 +277,57 @@ static int surface_upload(struct surface *s, const unsigned char *data,
     t.height = s->height;
     t.data_offset = 0;
     t.size = 0;
+
+    /* P1: Via rapida direta em 16 bpp (sem RGBA8888) quando bpp=16 (padrao Zeebo) */
+    if (zstrip_tex_bpp_mode() == 16 && t.pixel_format <= 2u) {
+        int npix = (int)(s->width * s->height);
+        int fmt16 = 0, opq = 1;
+        unsigned short *pix16;
+
+        /* Zero-copy total para retangulos RGB565 (391 dos 441 .PVR do jogo!) */
+        if (t.pixel_format == 1u && t.data_format == 0x09u && len >= npix * 2 &&
+            (((unsigned long)data & 1ul) == 0ul)) {
+            index = zstrip_tex_new_raw16((int)s->width, (int)s->height,
+                                         (const unsigned short *)data, 1, 1, 0);
+            if (index >= 0) {
+                goto upload_done;
+            }
+        }
+        pix16 = (unsigned short *)MALLOC((uint32)npix * 2u);
+        if (pix16 != 0) {
+            if (pvr_decode_mip_16bpp(&t, 0, data, len, pix16, npix, &fmt16, &opq) == npix) {
+                mips = pvr_mip_count(&t);
+                if (opq != 1 && !zstrip_tex_filter_nearest()) {
+                    alpha_bleed16(pix16, (int)s->width, (int)s->height, fmt16);
+                }
+                index = zstrip_tex_new_raw16((int)s->width, (int)s->height, pix16, fmt16, opq, mips > 1);
+                if (index >= 0 && mips > 1) {
+                    int lv;
+                    for (lv = 1; lv < mips; lv++) {
+                        int mw = (int)(s->width >> lv);
+                        int mh = (int)(s->height >> lv);
+                        int mfmt = 0, mopq = 1;
+                        if (pvr_decode_mip_16bpp(&t, (unsigned int)lv, data, len, pix16, npix, &mfmt, &mopq) == mw * mh) {
+                            if (opq != 1 && !zstrip_tex_filter_nearest()) {
+                                alpha_bleed16(pix16, mw, mh, fmt16);
+                            }
+                        } else {
+                            box_downsample16_2x2(pix16, mw, mh, fmt16);
+                        }
+                        zstrip_tex_mip_raw16(index, lv, mw, mh, pix16);
+                    }
+                }
+                FREE(pix16);
+                if (index < 0) {
+                    zinst_tex_upload(0, s->type, (int)s->width, (int)s->height, -1,
+                                     (unsigned)(GETUPTIMEMS() - t_start), reload);
+                    return -1;
+                }
+                goto upload_done;
+            }
+            FREE(pix16);
+        }
+    }
     bytes = (int)(s->width * s->height * 4u);
     rgba = (unsigned char *)MALLOC((uint32)bytes);
     if (rgba == 0) {
@@ -189,7 +355,9 @@ static int surface_upload(struct surface *s, const unsigned char *data,
             int mh = (int)(s->height >> lv);
 
             if (pvr_decode_mip_rgba8888(&t, (unsigned int)lv, data, len, rgba, bytes) > 0) {
-                alpha_bleed(rgba, mw, mh);
+                if (t.pixel_format != 1u && !zstrip_tex_filter_nearest()) {
+                    alpha_bleed(rgba, mw, mh);
+                }
             } else {
                 box_downsample_2x2(rgba, mw, mh);
             }
@@ -202,6 +370,7 @@ static int surface_upload(struct surface *s, const unsigned char *data,
                          (unsigned)(GETUPTIMEMS() - t_start), reload);
         return -1;
     }
+upload_done:
     s->surface = (uint32)index + 1u;
     {
         unsigned total_ms = (unsigned)(GETUPTIMEMS() - t_start);

@@ -177,6 +177,42 @@ int main(void)
         check_flag("pvr VQ mip lv1 verde",
                    pvr_decode_mip_rgba8888(&tv, 1, vq, (int)sizeof vq, rgba, (int)sizeof rgba) == 64 &&
                        rgba[0] == 0 && rgba[1] == 255 && rgba[2] == 0);
+        {
+            unsigned short p16[64];
+            int fmt16 = 0, opq = 0;
+
+            check_flag("pvr VQ 16bpp direto lv0 vermelho + opq=1",
+                       pvr_decode_mip_16bpp(&tv, 0, vq, (int)sizeof vq, p16, 64, &fmt16, &opq) == 64 &&
+                           fmt16 == 1 && opq == 1 && p16[0] == 0xf800u && p16[63] == 0xf800u);
+        }
+        {
+            /* Prova exaustiva da aritmetica tesseral 8x8, 8x4 e 4x8 vs pvr_untwiddle_index */
+            PvrTexture tr0 = {1, 0x01, 8, 8, 0, 0};
+            PvrTexture tr1 = {1, 0x01, 8, 4, 0, 0};
+            PvrTexture tr2 = {1, 0x01, 4, 8, 0, 0};
+            unsigned char src[128];
+            unsigned short d0[64], d1[32], d2[32];
+            int ok0 = 1, ok1 = 1, ok2 = 1, p;
+
+            for (p = 0; p < 64; p++) {
+                src[p * 2] = (unsigned char)p;
+                src[p * 2 + 1] = 0;
+            }
+            if (pvr_decode_mip_16bpp(&tr0, 0, src, 128, d0, 64, 0, 0) != 64 ||
+                pvr_decode_mip_16bpp(&tr1, 0, src, 64, d1, 32, 0, 0) != 32 ||
+                pvr_decode_mip_16bpp(&tr2, 0, src, 64, d2, 32, 0, 0) != 32) {
+                ok0 = ok1 = ok2 = 0;
+            } else {
+                for (p = 0; p < 64; p++) {
+                    if (d0[pvr_untwiddle_index(8, 8, (unsigned)p)] != (unsigned short)p) ok0 = 0;
+                }
+                for (p = 0; p < 32; p++) {
+                    if (d1[pvr_untwiddle_index(8, 4, (unsigned)p)] != (unsigned short)p) ok1 = 0;
+                    if (d2[pvr_untwiddle_index(4, 8, (unsigned)p)] != (unsigned short)p) ok2 = 0;
+                }
+            }
+            check_flag("pvr tesseral 8x8, 8x4 e 4x8 == untwiddle", ok0 && ok1 && ok2);
+        }
         check_flag("pvr VQ mip lv2 azul",
                    pvr_decode_mip_rgba8888(&tv, 2, vq, (int)sizeof vq, rgba, (int)sizeof rgba) == 16 &&
                        rgba[0] == 0 && rgba[1] == 0 && rgba[2] == 255);

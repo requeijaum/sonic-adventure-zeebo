@@ -46,4 +46,13 @@ int pvr_decode_mip_rgba8888(const PvrTexture *t, unsigned int level,
                             const unsigned char *data, int data_len,
                             unsigned char *dst, int dst_cap);
 
+/* P1: decodifica o nivel `level` direto para 16 bpp nativo do GLES1 (fmt16:
+ * 1=RGB565, 2=RGBA5551, 3=RGBA4444) sem intermediario RGBA8888, calculando
+ * tambem opq (1=opaca, 2=recorte binario, 0=translucida) numa unica passada.
+ * Retorna o numero de texels (mw * mh) ou <0 se o formato exigir a via 32 bpp. */
+int pvr_decode_mip_16bpp(const PvrTexture *t, unsigned int level,
+                         const unsigned char *data, int data_len,
+                         unsigned short *dst, int dst_pixels,
+                         int *out_fmt16, int *out_opq);
+
 #endif /* SA1_PVR_H */

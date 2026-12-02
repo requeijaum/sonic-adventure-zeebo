@@ -814,6 +814,26 @@ static int sh_model_ok; /* 1 = a matriz do modelo (l_model) está carregada no G
 static GLfixed l_model[16];
 static const void *sh_av, *sh_at, *sh_ac;
 static int sh_att;
+
+/* --- P2: VBO estático (GL_ARB_vertex_buffer_object via eglGetProcAddress) --- */
+extern void (*eglGetProcAddress(const char *procname))();
+#define ZGL_ARRAY_BUFFER 0x8892u
+#define ZGL_STATIC_DRAW  0x88E4u
+typedef void (*PFN_glGenBuffers)(GLsizei, GLuint *);
+typedef void (*PFN_glDeleteBuffers)(GLsizei, const GLuint *);
+typedef void (*PFN_glBindBuffer)(GLenum, GLuint);
+typedef void (*PFN_glBufferData)(GLenum, int, const void *, GLenum);
+typedef void (*PFN_glBufferSubData)(GLenum, int, int, const void *);
+static int vbo_probed;
+static int vbo_ready;
+static GLuint sc_vbo_id;
+static GLuint sh_vbo_bound;
+static unsigned int sc_vbo_cap;
+static PFN_glGenBuffers pfn_glGenBuffers;
+static PFN_glDeleteBuffers pfn_glDeleteBuffers;
+static PFN_glBindBuffer pfn_glBindBuffer;
+static PFN_glBufferData pfn_glBufferData;
+static PFN_glBufferSubData pfn_glBufferSubData;
 unsigned zs_draws, zs_redundant, zs_tex16;
 /* diagnostico de agrupamento: binds de textura por janela e texturas distintas */
 unsigned zs_texbinds, zs_texdistinct, zs_truns, zs_tverts, zs_tjoined;
@@ -1036,6 +1056,10 @@ static void fog_for_model(void)
 
 static void gl_shadow_reset(void)
 {
+    if (sh_vbo_bound != 0 && vbo_ready && pfn_glBindBuffer != 0) {
+        pfn_glBindBuffer(ZGL_ARRAY_BUFFER, 0);
+    }
+    sh_vbo_bound = 0;
     sh_blend = sh_dmask = sh_tex2d = sh_mm = -1;
     sh_fog = -1;
     fog_sent = 0;
@@ -1131,6 +1155,13 @@ static void gl_mm(GLenum m)
 /* os três ponteiros de vértice; tt = tipo das coordenadas de textura */
 static void gl_arrays(const void *v, const void *t, int tt, const void *c)
 {
+    if (sh_vbo_bound != 0) {
+        if (vbo_ready && pfn_glBindBuffer != 0) {
+            pfn_glBindBuffer(ZGL_ARRAY_BUFFER, 0);
+        }
+        sh_vbo_bound = 0;
+        sh_av = 0;
+    }
     if (Z_STATECACHE && v == sh_av && t == sh_at && tt == sh_att && c == sh_ac) {
         zs_redundant++;
         return;
@@ -1275,6 +1306,156 @@ static void model_flush(void)
             zp_acc.gpu_opq3d_ms += zprof_clock_ms() - t0;
         }
         m_count = 0;
+    }
+}
+
+static void vbo_probe_once(void)
+{
+    if (vbo_probed) {
+        return;
+    }
+    vbo_probed = 1;
+    pfn_glGenBuffers = (PFN_glGenBuffers)eglGetProcAddress("glGenBuffersARB");
+    pfn_glDeleteBuffers = (PFN_glDeleteBuffers)eglGetProcAddress("glDeleteBuffersARB");
+    pfn_glBindBuffer = (PFN_glBindBuffer)eglGetProcAddress("glBindBufferARB");
+    pfn_glBufferData = (PFN_glBufferData)eglGetProcAddress("glBufferDataARB");
+    pfn_glBufferSubData = (PFN_glBufferSubData)eglGetProcAddress("glBufferSubDataARB");
+    if (!pfn_glGenBuffers) {
+        pfn_glGenBuffers = (PFN_glGenBuffers)eglGetProcAddress("glGenBuffersOES");
+        pfn_glDeleteBuffers = (PFN_glDeleteBuffers)eglGetProcAddress("glDeleteBuffersOES");
+        pfn_glBindBuffer = (PFN_glBindBuffer)eglGetProcAddress("glBindBufferOES");
+        pfn_glBufferData = (PFN_glBufferData)eglGetProcAddress("glBufferDataOES");
+        pfn_glBufferSubData = (PFN_glBufferSubData)eglGetProcAddress("glBufferSubDataOES");
+    }
+    vbo_ready = (pfn_glGenBuffers && pfn_glBindBuffer && pfn_glBufferData && pfn_glBufferSubData) ? 1 : 0;
+}
+
+void zstrip_scache_vbo_reset(void)
+{
+    if (vbo_ready && sc_vbo_id != 0 && pfn_glDeleteBuffers != 0) {
+        pfn_glBindBuffer(ZGL_ARRAY_BUFFER, 0);
+        pfn_glDeleteBuffers(1, &sc_vbo_id);
+    }
+    sc_vbo_id = 0;
+    sh_vbo_bound = 0;
+    sc_vbo_cap = 0;
+}
+
+void zstrip_scache_vbo_upload(const void *arena_base, unsigned int off, unsigned int bytes, unsigned int cap)
+{
+    vbo_probe_once();
+    if (!vbo_ready || arena_base == 0 || bytes == 0 || off + bytes > cap) {
+        return;
+    }
+    if (sc_vbo_id == 0 || sc_vbo_cap != cap) {
+        if (sc_vbo_id == 0) {
+            pfn_glGenBuffers(1, &sc_vbo_id);
+        }
+        if (sc_vbo_id == 0) {
+            return;
+        }
+        pfn_glBindBuffer(ZGL_ARRAY_BUFFER, sc_vbo_id);
+        pfn_glBufferData(ZGL_ARRAY_BUFFER, (int)cap, 0, ZGL_STATIC_DRAW);
+        sc_vbo_cap = cap;
+    } else if (sh_vbo_bound != sc_vbo_id) {
+        pfn_glBindBuffer(ZGL_ARRAY_BUFFER, sc_vbo_id);
+    }
+    pfn_glBufferSubData(ZGL_ARRAY_BUFFER, (int)off, (int)bytes, (const unsigned char *)arena_base + off);
+    pfn_glBindBuffer(ZGL_ARRAY_BUFFER, 0);
+    sh_vbo_bound = 0;
+}
+
+int zstrip_model_has_pending(void)
+{
+    return m_count > 0;
+}
+
+int zstrip_model_is_deferred(void)
+{
+    return m_defer != 0;
+}
+
+void zstrip_model_draw_vbo(unsigned int off_xyz, unsigned int off_uv, unsigned int off_rgba,
+                           const int *xyz_ptr, const uint32_t *uv_ptr, const uint32_t *rgba_ptr, int n)
+{
+    int i;
+    unsigned t0;
+
+    if (n < 3) {
+        return;
+    }
+    if (m_defer || m_count > 0) {
+        zstrip_model_append_span(xyz_ptr, uv_ptr, rgba_ptr, n);
+        return;
+    }
+    t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+    sub3d_enter();
+    if (!m_mode) {
+        m_mode = 1;
+        gl_mm(GL_TEXTURE);
+        glLoadIdentity();
+        glScalex(256, 256, 1 << 16);
+    }
+    if (!Z_STATECACHE || !sh_proj_ok || proj_differs()) {
+        gl_mm(GL_PROJECTION);
+        glLoadMatrixx(m_proj);
+        for (i = 0; i < 16; i++) {
+            l_proj[i] = m_proj[i];
+        }
+        sh_proj_ok = 1;
+    } else {
+        zs_redundant++;
+    }
+    gl_mm(GL_MODELVIEW);
+    {
+        int same = sh_model_ok != 0;
+
+        for (i = 0; same && i < 16; i++) {
+            if (l_model[i] != m_model[i]) {
+                same = 0;
+            }
+        }
+        if (!Z_STATECACHE || !same) {
+            if (!Z_STATECACHE) {
+                glLoadIdentity();
+            }
+            glLoadMatrixx(m_model);
+            for (i = 0; i < 16; i++) {
+                l_model[i] = m_model[i];
+            }
+            sh_model_ok = 1;
+        } else {
+            zs_redundant++;
+        }
+    }
+    hash_mix((unsigned)n);
+    for (i = 0; i < 16; i++) {
+        hash_mix((unsigned)m_model[i]);
+    }
+    hash_mix((unsigned)xyz_ptr[0]);
+    hash_mix((unsigned)xyz_ptr[1]);
+    hash_mix((unsigned)xyz_ptr[2]);
+    fog_for_model();
+    if (vbo_ready && sc_vbo_id != 0) {
+        if (sh_vbo_bound != sc_vbo_id) {
+            pfn_glBindBuffer(ZGL_ARRAY_BUFFER, sc_vbo_id);
+            sh_vbo_bound = sc_vbo_id;
+        }
+        glVertexPointer(3, GL_FIXED, 0, (const void *)(unsigned long)off_xyz);
+        glTexCoordPointer(2, GL_SHORT, 0, (const void *)(unsigned long)off_uv);
+        glColorPointer(4, GL_UNSIGNED_BYTE, 0, (const void *)(unsigned long)off_rgba);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, n);
+        sh_av = 0;
+        sh_at = 0;
+        sh_ac = 0;
+    } else {
+        gl_arrays(xyz_ptr, uv_ptr, GL_SHORT, rgba_ptr);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, n);
+    }
+    if (__builtin_expect(zprof_mode != 0, 0)) {
+        zp_acc.draws_3d++;
+        zp_acc.verts_3d += (unsigned)n;
+        zp_acc.gpu_opq3d_ms += zprof_clock_ms() - t0;
     }
 }
 
@@ -2594,6 +2775,80 @@ void zstrip_tex_mip_level(int index, int level, int w, int h, const void *rgba)
     }
 }
 
+int zstrip_tex_new_raw16(int w, int h, const unsigned short *pix16, int fmt16, int opq, int has_mips)
+{
+    opaque_flush();
+    GLuint name = 0;
+    int slot;
+
+    if (w <= 0 || h <= 0 || pix16 == 0 || fmt16 < 1 || fmt16 > 3) {
+        return -1;
+    }
+    for (slot = 0; slot < tex_count && tex_names[slot] != 0; slot++) {
+    }
+    if (slot == ZTEX_MOST) {
+        zlog("tex", "tabela GL cheia", ZTEX_MOST);
+        return -1;
+    }
+    glGenTextures(1, &name);
+    {
+        unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+        GLint mag_f = gfx_tex_nearest ? GL_NEAREST : GL_LINEAR;
+        GLint min_f = has_mips ? (gfx_tex_nearest ? GL_NEAREST_MIPMAP_NEAREST : GL_LINEAR_MIPMAP_NEAREST) : mag_f;
+
+        gl_bind_raw(name);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_f);
+        glTexParameterx(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_f);
+        if (fmt16 == 1) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pix16);
+        } else if (fmt16 == 2) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, pix16);
+        } else {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, pix16);
+        }
+        zs_tex16++;
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+        }
+    }
+    tex_names[slot] = name;
+    tex_fmt16[slot] = (unsigned char)fmt16;
+    tex_mips[slot] = (unsigned char)(has_mips ? 1 : 0);
+    tex_opq[slot] = (unsigned char)opq;
+    if (slot == tex_count) {
+        tex_count++;
+    }
+    return slot;
+}
+
+void zstrip_tex_mip_raw16(int index, int level, int w, int h, const unsigned short *pix16)
+{
+    int fmt16;
+
+    if (index < 0 || index >= tex_count || tex_names[index] == 0 || level <= 0 || w <= 0 || h <= 0 || pix16 == 0) {
+        return;
+    }
+    fmt16 = tex_fmt16[index];
+    if (fmt16 < 1 || fmt16 > 3) {
+        return;
+    }
+    gl_bind_raw(tex_names[index]);
+    {
+        unsigned t0 = __builtin_expect(zprof_mode != 0, 0) ? zprof_clock_ms() : 0u;
+
+        if (fmt16 == 1) {
+            glTexImage2D(GL_TEXTURE_2D, level, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pix16);
+        } else if (fmt16 == 2) {
+            glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, pix16);
+        } else {
+            glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4, pix16);
+        }
+        if (__builtin_expect(zprof_mode != 0, 0)) {
+            zp_acc.gpu_tex_ms += zprof_clock_ms() - t0;
+        }
+    }
+}
+
 /* a textura index nao tem texel com alfa: um material com USE_ALPHA e mistura alfa/1-alfa
  * que a usa sai opaco (o jogo liga USE_ALPHA em quase tudo) */
 int zstrip_tex_opaque(int index)
@@ -2798,6 +3053,10 @@ void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     gl_tex2d(1);
     gl_bind_raw((GLuint)tex);
+    if (sh_vbo_bound != 0 && vbo_ready && pfn_glBindBuffer != 0) {
+        pfn_glBindBuffer(ZGL_ARRAY_BUFFER, 0);
+        sh_vbo_bound = 0;
+    }
     glVertexPointer(2, GL_FIXED, 0, xy_fixed);
     glTexCoordPointer(2, GL_SHORT, 0, uv_s16);
     glColorPointer(4, GL_UNSIGNED_BYTE, 0, rgba);
@@ -2819,6 +3078,7 @@ void zstrip_hud_submit(unsigned tex, const int *xy_fixed, const short *uv_s16,
 void zstrip_tex_release_all(void)
 {
     opaque_flush();
+    zstrip_scache_vbo_reset();
     movie_index = -1;
     if (hud_tex_name != 0) {
         glDeleteTextures(1, &hud_tex_name);
