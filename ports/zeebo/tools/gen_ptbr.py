@@ -1246,6 +1246,172 @@ def _align_balloon_run(bj_list: list[bytes], bw_list: list[bytes]) -> list[tuple
     return [(bj_list[i], padded[i]) for i in range(n)]
 
 
+def _ascii_fold(s: str) -> str:
+    """Reduz o texto ao repertorio do compositor 24x24: ASCII + Latin-1.
+
+    O renderizador so tem glifos para 0x20..0x7E e 0xA0..0xFF. Aspas curvas,
+    travessoes, reticencias e afins viram equivalente ASCII; o que nao tiver
+    equivalente e descartado.
+    """
+    rep = {
+        "\u2014": "-", "\u2013": "-", "\u2012": "-", "\u2015": "-", "\u2212": "-",
+        "\u2018": "'", "\u2019": "'", "\u201a": ",", "\u201b": "'",
+        "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"',
+        "\u2026": "...", "\u2022": "-", "\u00b7": "-", "\u2032": "'", "\u2033": '"',
+        "\u00a0": " ", "\u200b": "", "\u200c": "", "\u200d": "", "\ufeff": "",
+        "\u2192": "->", "\u2190": "<-", "\u21b5": "\n", "\u00ad": "",
+    }
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if ch == "\n" or 0x20 <= o <= 0x7E or 0xA0 <= o <= 0xFF:
+            out.append(ch)
+        elif ch in rep:
+            out.append(rep[ch])
+        else:
+            out.append("")
+    return "".join(out)
+
+
+def _reflow_pt_summary(repo_root: str, gen_root: str, pt_map: dict[int, bytes]) -> int:
+    """Redistribui o PT-BR de cada pagina do SUMMARY nos slots de linha do JP.
+
+    O corpus PT foi traduzido com o paragrafo inteiro na mao: o conteudo de uma
+    pagina esta completo, mas fatiado em tamanhos diferentes dos slots do japones
+    (o alfabeto latino ocupa mais linhas). Sem este passo cada slot recebe o
+    pedaco errado e o resumo aparece deslocado, com frases cortadas no meio.
+    Junta o texto dos slots de uma pagina, refaz o wrap para exatamente n_slots
+    linhas e devolve o marcador \\a quando o original tinha.
+    """
+    sum_c = os.path.join(repo_root, "modules", "summary", "summary.c")
+    inc_p = os.path.join(gen_root, "modules", "summary", "summary", "text.inc")
+    if not (os.path.isfile(sum_c) and os.path.isfile(inc_p)):
+        return 0
+    try:
+        src = open(sum_c, encoding="utf-8").read()
+    except OSError:
+        return 0
+    defs = parse_text_inc(inc_p)
+    pages_fixed = 0
+    for cn in ("sonic", "tails", "knuckles", "amy", "e102", "big", "supersonic"):
+        m_lines = re.search(rf"char \*{cn}_summary_lines\[\d+\] = \{{([^}}]+)\}};", src, re.S)
+        m_pgs = re.search(rf"struct summary_page {cn}_summary_pages\[\d+\] = \{{(.*?)\n\}};", src, re.S)
+        if not (m_lines and m_pgs):
+            continue
+        toks = re.findall(r'(TEXT_\d+|"")', m_lines.group(1))
+        for cnt_s, idx_s in re.findall(r"\{[0-9.]+F,\s*(\d+),\s*&" + cn + r"_summary_lines\[(\d+)\]\}", m_pgs.group(1)):
+            cnt = int(cnt_s)
+            start = int(idx_s)
+            hashes: list[int] = []
+            texts: list[str] = []
+            bell = False
+            for t in toks[start:start + cnt]:
+                raw = defs.get(t)
+                if not raw:
+                    continue
+                if b"\x07" in raw:
+                    bell = True
+                body = raw[1:] if raw[:1] in (9, 7) else raw
+                h = fnv1a_64(body)
+                enc = pt_map.get(h)
+                if not enc:
+                    continue
+                hashes.append(h)
+                texts.append(enc.decode("utf-8").strip().lstrip("\t"))
+            if len(texts) < 2:
+                continue
+            joined = re.sub(r"\s+", " ", " ".join(t for t in texts if t)).strip()
+            if not joined:
+                continue
+            fitted = _fit_summary_lines([joined], cnt)
+            for h, s in zip(hashes, fitted):
+                pt_map[h] = s.encode("utf-8")
+            if bell and hashes:
+                last = hashes[-1]
+                cur = pt_map[last].decode("utf-8")
+                if "\x07" not in cur:
+                    pt_map[last] = (cur.replace("\x07", "") + "\x07").encode("utf-8")
+            pages_fixed += 1
+    return pages_fixed
+
+
+def _wrap_to_slots(text: str, n: int, maxw: int = 44) -> list[str]:
+    """Quebra o texto em no maximo n linhas, sem perder conteudo.
+
+    A caixa de dialogo do SA1 tem largura fixa e o japones ja vem quebrado em
+    linhas curtas. Se a traducao latina nao couber no mesmo numero de slots, o
+    texto sai da caixa: reflui para caber.
+    """
+    t = re.sub(r"\s+", " ", text).strip()
+    if n <= 0 or not t:
+        return []
+    for w in range(20, maxw + 1):
+        wr = textwrap.wrap(t, width=w, break_long_words=False, break_on_hyphens=False)
+        if len(wr) <= n:
+            return wr + [""] * (n - len(wr))
+    wr = textwrap.wrap(t, width=maxw, break_long_words=False, break_on_hyphens=False)
+    return wr[:n - 1] + [" ".join(wr[n - 1:])]
+
+
+def _reflow_by_width(m: dict[int, bytes], maxw: int = 44, hard: int = 48) -> int:
+    """Quebra por largura as entradas que estouram a caixa (sem depender do JP).
+
+    Vale para os bancos de NPC (`*_mes_*.bin`), que nao passam por `text.inc`:
+    o texto latino ocupa mais espaco que o japones e uma linha de 90 chars sai
+    da caixa de dialogo. Cresce o numero de linhas ate caber, com teto de 3.
+    """
+    fixed = 0
+    for h, enc in list(m.items()):
+        cur = enc.decode("utf-8")
+        if cur.startswith("\t"):
+            continue  # summary tem passo proprio
+        ctrl = "\x07" if "\x07" in cur else ""
+        body = cur.replace("\x07", "")
+        trailing_nl = body.endswith("\n")
+        body = body.rstrip("\n")
+        if not body.strip():
+            continue
+        lines = body.split("\n")
+        if all(len(l) <= hard for l in lines):
+            continue
+        need = min(3, max(len(lines), (len(body) + maxw - 1) // maxw))
+        fitted = _wrap_to_slots(body, need, maxw)
+        if not fitted:
+            continue
+        new = "\n".join(fitted) + ("\n" if trailing_nl else "") + ctrl
+        if new != cur:
+            m[h] = new.encode("utf-8")
+            fixed += 1
+    return fixed
+
+
+def _reflow_one(raw_b: bytes, cur: str) -> str:
+    """Reflui UM dialogo para os slots de linha do original japones.
+
+    So mexe quando o JP tem '\\n' (a caixa quebra ali) ou quando a traducao
+    passou da largura segura. Preserva TAB/\\a de controle e quebra final.
+    """
+    if cur.startswith("\t"):
+        return cur  # summary tem passo proprio
+    try:
+        jp = raw_b.decode("cp932")
+    except UnicodeDecodeError:
+        return cur
+    ctrl = "\x07" if "\x07" in cur else ""
+    body = cur.replace("\x07", "")
+    trailing_nl = body.endswith("\n")
+    body = body.rstrip("\n")
+    jp_lines = [x for x in jp.replace("\x07", "").split("\n") if x.strip()]
+    n_slots = len(jp_lines) if len(jp_lines) >= 2 else (2 if len(body) > 52 else 1)
+    lines = [l for l in body.split("\n") if l.strip()]
+    if not (len(lines) < n_slots or any(len(l) > 45 for l in lines)):
+        return cur
+    fitted = _wrap_to_slots(body, n_slots)
+    if not fitted:
+        return cur
+    return "\n".join(fitted) + ("\n" if trailing_nl else "") + ctrl
+
+
 def _fit_summary_lines(src_lines: list[str], n_slots: int) -> list[str]:
     if n_slots <= 0:
         return []
@@ -1635,17 +1801,20 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
         for h_hex, row in extra_db.items():
             h_int = int(h_hex, 16)
             if row.get("pt"):
-                enc_pt = row["pt"].encode("utf-8")
+                enc_pt = _ascii_fold(row["pt"]).encode("utf-8")
                 if 0 < len(enc_pt) < 500:
                     pt_map[h_int] = enc_pt
             if h_int not in en_map and row.get("en"):
-                enc_en = row["en"].encode("utf-8")
+                enc_en = _ascii_fold(row["en"]).encode("utf-8")
                 if 0 < len(enc_en) < 500:
                     en_map[h_int] = enc_en
             if h_int not in es_map and row.get("es"):
-                enc_es = row["es"].encode("utf-8")
+                enc_es = _ascii_fold(row["es"]).encode("utf-8")
                 if 0 < len(enc_es) < 500:
                     es_map[h_int] = enc_es
+
+    # 0c. Reflui o resumo: o PT vem do paragrafo inteiro, precisa caber nos slots do JP
+    _reflow_pt_summary(repo_root, gen_root, pt_map)
 
     def register_raw_sjis(target: dict[int, bytes], sjis_bytes: bytes, text_utf8: str):
         if not sjis_bytes:
@@ -1720,6 +1889,46 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
                         txt = txt + "\n"
                     txt = txt.replace("\n\t", "\n")
                     register_raw_sjis(dst_m, body_b, txt)
+
+    # 4. Garantia final: reflui dialogos PT para os slots do JP e forca Latin-1.
+    #    (o corporate do CURATED_TRILINGUAL nao passa por _ascii_fold na entrada)
+    for p in sorted(glob.glob(os.path.join(gen_root, "**", "text.inc"), recursive=True)):
+        rel = os.path.relpath(p, gen_root).replace("\\", "/")
+        if any(rel.startswith(sd) for sd in skip_dirs) or "textures" in rel:
+            continue
+        for _, raw_b in parse_text_inc(p).items():
+            if not any(b >= 0x80 for b in raw_b):
+                continue
+            body_b = raw_b[1:] if raw_b[0] in (9, 7) else raw_b
+            h_raw = fnv1a_64(body_b)
+            enc = pt_map.get(h_raw)
+            if not enc:
+                continue
+            cur = _ascii_fold(enc.decode("utf-8"))
+            new = _reflow_one(raw_b, cur)
+            if new != enc.decode("utf-8"):
+                pt_map[h_raw] = new.encode("utf-8")
+    for m in (pt_map, en_map, es_map):
+        for h, enc in list(m.items()):
+            folded = _ascii_fold(enc.decode("utf-8"))
+            if folded != enc.decode("utf-8"):
+                m[h] = folded.encode("utf-8")
+    for m in (pt_map, en_map, es_map):
+        _reflow_by_width(m)
+
+    # 5. Resumo traduzido por pagina (summary_pt.json, gerado por sa1_summary_pt.py).
+    #    Manda neste texto: o corpus geral traduzia linha a linha e repetia/deslocava
+    #    o paragrafo; aqui cada pagina foi traduzida inteira para os mesmos slots.
+    sum_pt = os.path.join(repo_root, "ports", "zeebo", "tools", "summary_pt.json")
+    if os.path.isfile(sum_pt):
+        try:
+            page_db = json.loads(open(sum_pt, encoding="utf-8").read())
+        except ValueError:
+            page_db = {}
+        for h_hex, txt in page_db.items():
+            enc = _ascii_fold(txt).encode("utf-8")
+            if 0 < len(enc) < 500:
+                pt_map[int(h_hex, 16)] = enc
 
     return pt_map, en_map, es_map
 
