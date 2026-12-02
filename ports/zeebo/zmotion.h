@@ -92,7 +92,7 @@ static inline float zmot_calc_t_float(float frame, int k0, int span)
 
 static inline int zmot_lerp_i32(int a0, int a1, int t_q16)
 {
-    return a0 + (int)(((long long)(a1 - a0) * t_q16) >> 16);
+    return a0 + (int)((((long long)a1 - (long long)a0) * t_q16) >> 16);
 }
 
 #endif /* SA1Z_ZMOTION_H */

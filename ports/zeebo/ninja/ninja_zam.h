@@ -216,8 +216,12 @@ ALWAYS_INLINE Float zam_njUnitVector(NJS_VECTOR *v)
 {
     shz_vec3_t unscaled = zam_load_vec3(v);
     Float squared = zam_squared_length(unscaled);
-    Float scale = _builtin_fsrra(squared);
+    Float scale;
 
+    if (squared == 0.0F) {
+        return 0.0F;
+    }
+    scale = _builtin_fsrra(squared);
     zam_store_vec3(v, shz_vec3_scale(unscaled, scale));
     return squared * scale;
 }

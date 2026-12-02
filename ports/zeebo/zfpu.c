@@ -123,6 +123,12 @@ int32_t njPushMatrix(float (*m)[16])
         for (i = 0; i < 16; i++) {
             xm[i] = (*m)[i];
         }
+    } else {
+        /* Contrato do sdk/ninja/njPushMatrix.c: quando m == NULL, XMTRX tambem
+         * e gravado no novo slot (*_nj_current_matrix_ptr_). */
+        for (i = 0; i < 16; i++) {
+            (*(top + 1))[i] = xm[i];
+        }
     }
     return 1;
 }
@@ -248,8 +254,12 @@ float njUnitVector(zp3_t *v)
 {
     float vx = v->x, vy = v->y, vz = v->z;
     float sq = vx * vx + vy * vy + vz * vz;
-    float inv = zmath_rsqrtf_fast(sq);
+    float inv;
 
+    if (sq == 0.0f) {
+        return 0.0f;
+    }
+    inv = zmath_rsqrtf_fast(sq);
     v->x = vx * inv;
     v->y = vy * inv;
     v->z = vz * inv;

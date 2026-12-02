@@ -256,15 +256,27 @@ int main(void)
                     via_load.z);
     }
 
-    /* sqrtf e sa_fsrra (~24 bits) */
+    /* sqrtf e sa_fsrra (~24 bits) + contrato njPushMatrix(NULL) */
     {
         float s4 = sqrtf(4.0f), s2 = sqrtf(2.0f), s9 = sqrtf(9.0f);
         float r4 = sa_fsrra(4.0f), r9 = sa_fsrra(9.0f);
+        NJS_VECTOR zv = {0.0f, 0.0f, 0.0f};
+        float zl = njUnitVector(&zv);
 
         check_flag("sqrtf(4,2,9) exata",
                    s4 == 2.0f && s9 == 3.0f && CLOSE(s2, 1.41421356f));
         check_flag("sa_fsrra(4,9) ~24b",
                    CLOSE(r4, 0.5f) && CLOSE(r9, 0.33333334f));
+        check_flag("njUnitVector(0) sem NaN",
+                   zl == 0.0f && zv.x == 0.0f && zv.y == 0.0f && zv.z == 0.0f);
+        njUnitMatrix(NULL);
+        njTranslate(NULL, 7.0f, -3.0f, 11.0f);
+        njPushMatrix(NULL);
+        check_flag("njPushMatrix(NULL) grava novo slot",
+                   (*_nj_current_matrix_ptr_)[12] == 7.0f &&
+                   (*_nj_current_matrix_ptr_)[13] == -3.0f &&
+                   (*_nj_current_matrix_ptr_)[14] == 11.0f);
+        njPopMatrix(1);
     }
 
     printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "PASSED", failures,
