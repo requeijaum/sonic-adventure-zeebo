@@ -11,8 +11,8 @@ Nenhum arquivo do disco original (`.GDROM`, `.BIN`, `.PRS`, `.PVM`, `.ADX`, `.SF
 O jogo inteiro compila para código nativo ARMv6 soft-float (`sa1g.mod` / `sa1n.mod` + **249 overlays dinâmicos `.ovl`**), com **`752 de 752` objetos**, **`0` símbolos indefinidos**, **`0` duplicatas** e **`0` instruções de ponto flutuante de hardware VFP** (verificado a cada build por `ports/zeebo/tools/novfp.sh`):
 
 - **Campanha 100% jogável de ponta a ponta:** todas as 6 histórias (Sonic, Tails, Knuckles, Amy, Big, E-102 Gamma) + Super Sonic, 10 estágios de ação, 6 Adventure Fields (Station Square, Mystic Ruins, Egg Carrier e Past), todos os chefes, minigames (Sky Chase, Twinkle Circuit, Sand Hill, Hedgehog Hammer), Chao Gardens / Chao Race e as **204 cutscenes de história** + **10 FMVs Sofdec**.
-- **Distribuição enxuta para a eNAND de 1 GB (`ZPAK` v1):** `ports/zeebo/tools/pack_enand.py` reduz os `1.524,4 MiB` (`2.677` arquivos soltos do GD-ROM) para **`419,02 MiB` em `77` arquivos** (`-72,5%` em tamanho e `-97,1%` em entradas do sistema de arquivos EFS2), mantendo folga superior a **5,9 MiB livres** dentro do heap de **32 MB** por aplicativo do Zeebo (`sa1n.mod` = `23,00 MiB`).
-- **Localização multi-idioma ao vivo (`ZLOC` v1):** textos de diálogos, cutscenes, resumos de história, esferas da Tikal, NPCs de campo e menus de sistema em **Português Brasileiro** (`ptbr.ztx`, `3.030` entradas), **Inglês** (`en.ztx`, `3.021`), **Espanhol** (`es.ztx`, `3.020`) e **Japonês original**, trocados instantaneamente em RAM sem reiniciar a partida, com compositor tipográfico `24×24` em tempo real para acentuação latina e pontuação invertida (`¡`, `¿`).
+- **Distribuição enxuta para a eNAND de 1 GB (`ZPAK` v1):** `ports/zeebo/tools/pack_enand.py` reduz os `1.524,4 MiB` (`2.677` arquivos soltos do GD-ROM) para **`419,04 MiB` em `76` arquivos** no pacote base (`-72,5%` em tamanho e `-97,2%` em entradas EFS2) — ou **`467,04 MiB` em `79` arquivos** incluindo também as vozes e texturas ocidentais em inglês (`T22`) —, mantendo folga superior a **5,9 MiB livres** dentro do heap de **32 MB** por aplicativo do Zeebo (`sa1n.mod` = `24.130.764 B` / `23,01 MiB`).
+- **Localização multi-idioma ao vivo (`ZLOC` v1 + `T22`/`T23`):** textos de diálogos, cutscenes, resumos de história, esferas da Tikal, NPCs de campo e menus de sistema em **Português Brasileiro** (`ptbr.ztx`, `3.030` entradas), **Inglês** (`en.ztx`, `3.021`), **Espanhol** (`es.ztx`, `3.020`) e **Japonês original**, trocados instantaneamente em RAM sem reiniciar a partida, com compositor tipográfico `24×24` em tempo real (`¡`, `¿`, acentos latinos) + opção ao vivo **`voice=jp|en`** para alternar entre dublagem/menus japoneses e dublagem em inglês (`event_adx_en.zva` + `sa1_sfx_en.pak`) com texturas ocidentais de menu/HUD (`sa1_tex_en.pak`).
 
 ---
 
@@ -23,8 +23,8 @@ O jogo inteiro compila para código nativo ARMv6 soft-float (`sa1g.mod` / `sa1n.
 | **SoC / CPU** | Qualcomm `MSM7201A` — **ARM1136EJ-S** @ 528 MHz (`ARMv6` + multiplicador DSP `SMULL`/`SMLAL`/`SMMUL`/`CLZ`), **sem coprocessador VFP/NEON** (`-mfloat-abi=soft`, `0` instruções VFP) |
 | **GPU** | **Adreno 130** (ATI Imageon 3D) — **OpenGL ES 1.0 Common-Lite/Common** (`GL_FIXED` 16.16 T&L em hardware, `GL_PALETTE8/4_*_OES`, `GL_IBM_texture_mirrored_repeat`, VBO estático via `eglGetProcAddress`; `AEEIID_GLES11 = NULL` no console físico) |
 | **Sistema / SDK** | Qualcomm **BREW 4.0.2**, Zeebo SDK 1.2.4, sincronização de I-cache/D-cache de overlays via `IMemCache1` (`0x0106e415`) |
-| **Memória RAM** | Heap de **32 MB** por módulo BREW (`sa1n.mod` = `24.113.100 B` / `23,00 MiB` + `~3,03 MiB` dinâmicos -> **`> 5,9 MiB` livres**) |
-| **Armazenamento** | eNAND flash compartilhada de **1 GB** (`419,02 MiB` no pacote `ZPAK` v1; saves `sa1vmu*.bin` e `gfx.cfg` em `udata/`) |
+| **Memória RAM** | Heap de **32 MB** por módulo BREW (`sa1n.mod` = `24.130.764 B` / `23,01 MiB` + `~3,03 MiB` dinâmicos -> **`> 5,9 MiB` livres**) |
+| **Armazenamento** | eNAND flash compartilhada de **1 GB** (`419,04 MiB` base JP ou `467,04 MiB` dual-audio JP+EN no pacote `ZPAK` v1; saves `sa1vmu*.bin` e `gfx.cfg` em `udata/`) |
 | **Áudio e Vídeo** | `IMedia` sobre DSP **QDSP-5** (BGM em MP3 joint-stereo com loop exato, vozes em IMA ADPCM `16 kHz` `.zva` com lip-sync, `113` bancos SFX deduplicados em `ZSF2` `14 kHz`) + FMVs MPEG-1 `320×240` `30 fps` (`pl_mpeg`, `0` quadros perdidos) |
 | **Controles** | Gamepad **Z-Pad**, sensor de movimento **Boomerang** (`IHID` VID/PID `0x15a2:0x0003`), controles USB HID (até **2 controles simultâneos** com hot-plug) e teclado no emulador |
 
@@ -38,12 +38,12 @@ O jogo inteiro compila para código nativo ARMv6 soft-float (`sa1g.mod` / `sa1n.
 - **Iluminação *Lantern Engine* do Dreamcast:** cálculo 100% inteiro das paletas especulares e difusas originais (`PL_*.bin` / `SL_*.bin`), selecionável ao vivo.
 - **Modos de Escala e *PS1 Mode*:** suporte simultâneo a `dynres` (`EGL_QUALCOMM_surface_scale` `320×240`), sub-resolução 3D `res3d` mantendo HUD e textos nítidos em `640×480`, `GL_NEAREST`, *Fast-Alpha* 1-bit e *GTE Vertex Wobble* estilo PlayStation 1 sem distorcer o terreno.
 
-### 2. Matemática ARM11 sem VFP e Overlays Seguros (`zfpu.c`, `softfloat.c`, `zmotion.h`, `zgdfs.c`)
-- **`sqrtf` IEEE-754 bit-exata e `rsqrtf` inteira** (`UMULL` + LUT `Q16` + Newton-Raphson, zero divisão em ponto flutuante), interpolação esquelética em ponto fixo `Q16` com LUT `1/span` e descarte precoce de esqueletos fora do frustum.
+### 2. Matemática ARM1136EJ-S sem VFP, Colisão Nativa e Overlays Seguros (`zarm11_asm.h`, `zfpu.c`, `softfloat.c`, `zmotion.h`, `zgdfs.c`)
+- **`89 de 94` pontos de entrada de `asm.o` convertidos para C/ASM ARMv6/DSP nativo** (`UXTB16`, `SMULBB`/`SMULTT`, `SMULL`/`SMLAL`, `CLZ`), incluindo `polygon_find_floor`/`polygon_find_heights`, pré-rejeito escalar em `polygon_sweep` (`-31,0%` instruções totais de CPU em Emerald Coast mantendo `hash_ref: IGUAL`), `sqrtf` IEEE-754 bit-exata e `rsqrtf` inteira (`UMULL` + LUT `Q16` + Newton-Raphson) e interpolação esquelética em ponto fixo `Q16`.
 - **Sistema de 249 Overlays `.ovl` (`OVL3`/`OVL4`):** relocação compacta em tempo de carga com verificação de carimbo SHA-256 (`zovl_build_stamp`) entre `sa1n.mod` e `.ovl`, deduplicação automática de símbolos (`gen_dups.py`) e relocação estrutural segura de tabelas de diálogo `field_messages` (`zfield_mes.h`).
 
-### 3. Melhorias de Qualidade de Vida (QoL)
-- **Menu de Configuração ao Vivo (`zmenu`):** `20` parâmetros persistidos em `udata/gfx.cfg` e aplicados instantaneamente sobre a cena 3D sem reiniciar a fase, incluindo predefinições rápidas (`PADRAO DC`, `MODO PS1 + HUD 480P`, `TURBO 240P`).
+### 3. Melhorias de Qualidade de Vida (QoL) e Escalonamento de CPU
+- **Menu de Configuração ao Vivo de 2 Páginas (`zmenu`):** `29` parâmetros persistidos em `udata/gfx.cfg` e aplicados instantaneamente sem reiniciar a partida (`L`/`R` alterna entre a Página 1/2 de Gráficos/Áudio/QoL e a Página 2/2 **`EFEITOS DE FASE & CPU`**, com controle granular de `footprints`, `partner_ai` LOD da IA do Tails, `flora_fauna`, `weather`, `crowds`, `mirrors_water`, `shadows` e `fx_glare`, além de `PADRAO DC`, `MODO PS1 + HUD 480P` e `TURBO 240P`).
 - **Super Sonic nas Fases de Ação (`supersonic=0|1|2`):** transformação ao apertar Ação (`B`/`X`) no ar com `50+` anéis (ou sempre ativo), com física acelerada, aura dourada pulsante e música tema.
 - **8 DLCs Oficiais de 1999 Embutidos (`dlc=0..8`):** eventos sazonais do Dreamcast (Natal `509`, Halloween `505`, Samba GP `511`, Y2K `510`, US Launch `501` e missões `504`/`506`/`508`) ativáveis sobre qualquer save sem precisar de arquivos externos na VMU.
 - **Tela LCD da VMU em Picture-in-Picture (`vmu=0..3`):** exibe os ícones animados `48×32`, Chao e minigames da VMU ao vivo no canto da tela (clássico, backlit verde ou 3×).
@@ -91,10 +91,13 @@ AUDIO=1 LC_ALL=C ports/zeebo/tools/build.sh DEBUG_TITLE=0
 ports/zeebo/tools/hash_ref.sh check
 env -u DEBUG_TITLE AUDIO=1 LC_ALL=C ports/zeebo/tools/build.sh
 
-# 3. Instalar na pasta de ROMs do zeebx (árvore solta de desenvolvimento)
+# 3. Opcional: extrair vozes em inglês e texturas ocidentais de menu do disco USA Rev A local
+python3 ports/zeebo/tools/extract_en_assets.py --jobs 8
+
+# 4. Instalar na pasta de ROMs do zeebx (árvore solta de desenvolvimento)
 ports/zeebo/tools/release.sh
 
-# 4. Gerar o pacote enxuto de 419 MiB para a eNAND de 1 GB (containers ZPAK v1 + ZSF2 + FMVs 240p)
+# 5. Gerar o pacote enxuto (~419 MiB JP ou ~467 MiB JP+EN) para a eNAND de 1 GB (containers ZPAK v1 + ZSF2 + FMVs 240p)
 python3 ports/zeebo/tools/pack_enand.py \
   "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo Port)/mod/199258115" \
   "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo eNAND)"

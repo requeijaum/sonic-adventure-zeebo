@@ -45,10 +45,13 @@ git) ou `ports/zeebo/tools/env.sh.example`:
     ports/zeebo/check.sh
     CHECK_GAME=1 ports/zeebo/check.sh
 
+    # Opcional: extrair vozes EN (event_adx_en.zva + sa1_sfx_en.pak) e texturas de menu EN (sa1_tex_en.pak) do disco USA Rev A
+    python3 ports/zeebo/tools/extract_en_assets.py --jobs 8
+
     # Instalar na biblioteca do zeebx (.mod + todos os 249 .ovl correspondentes)
     ports/zeebo/tools/release.sh
 
-    # Gerar ou sincronizar a distribuicao enxuta para eNAND de 1 GB (~418 MiB / 76 arquivos)
+    # Gerar ou sincronizar a distribuicao enxuta para eNAND de 1 GB (~419 MiB base JP / ~467 MiB JP+EN)
     python3 ports/zeebo/tools/pack_enand.py \
       "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo Port)/mod/199258115" \
       "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo eNAND)"
@@ -66,7 +69,7 @@ resetar a partida (`B`/`Start` grava em `udata/` e fecha; `X` cancela; `L + R + 
 
 Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave válida antes da primeira execução, o jogo gera automaticamente um `udata/gfx.cfg` no boot com o perfil **`PADRAO DC`**):
 
-- `udata/gfx.cfg` (arquivo unificado com todas as 20 chaves):
+- `udata/gfx.cfg` (arquivo unificado com todas as 29 chaves, distribuídas em 2 páginas `L`/`R` no `zmenu`):
   - `res3d=100|75|62|50|37|25|auto` + `upscale=linear|nearest`: `100` (padrão DC) mantém o 3D
     nativo em `640×480` sem passe de cópia; `25..80` ou `auto` renderizam o 3D em
     sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
@@ -104,11 +107,19 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
     sistema (`pt` padrão QoL = Português Brasileiro via `ptbr.ztx`; `en` = Inglês via `en.ztx`;
     `es` = Espanhol via `es.ztx` com `¡`/`¿` invertidos e `ñ`/`ü`; `jp` = Japonês original,
     trocando o arquivo `.ztx` em RAM na hora sem resetar a partida);
+  - `voice=jp|en`: idioma das vozes (`event_adx.zva` / `event_adx_en.zva` + bancos de gameplay
+    `sa1_sfx_en.pak`) e texturas ocidentais de menu/HUD/tutoriais (`sa1_tex_en.pak`, gerados
+    localmente por `tools/extract_en_assets.py`);
   - `vmu=0|1|2|3`: Picture-in-Picture da tela LCD `48×32` da VMU do Dreamcast no canto
     inferior direito (`0` = desligado por padrão, `1` = LCD clássico 2×, `2` = backlit verde 2×,
     `3` = LCD grande 3×);
   - `freecam=1|2|0`: câmera livre analógica 360° no analógico direito `RX/RY` com proteção de
     colisão de paredes (`1` = normal por padrão, `2` = eixos invertidos, `0` = desligada);
+  - Página 2/2 (`EFEITOS DE FASE & CPU`, `0` = `PADRAO DC`, `1` = `LEVE`, `2` = `OFF`, sempre
+    forçados em `0` durante `demo_playing` ou `event_in_control()`):
+    `footprints=0|1|2`, `partner_ai=0|1|2` (LOD da IA do Tails em `npc.c`),
+    `flora_fauna=0|1|2`, `weather=0|1|2`, `crowds=0|1|2`, `mirrors_water=0|1|2`,
+    `shadows=0|1|2` e `fx_glare=0|1|2`;
   - `prof=0|1|2|1L`: modo do Profiler HUD (`0` desligado por padrão; `1L` grava também `udata/tprof.log`).
 - Co-op 2 Jogadores com Tails: conectar um 2º controle USB/HID (`Z-Pad`/`Boomerang`/USB) ativa automaticamente a porta `B0` do Shinobi em tempo real (sem reset) para o Jogador 2 controlar o Tails nas fases do Sonic.
 - Overrides legados separados (`udata/dynres.cfg`, `udata/drawdist.cfg`, `udata/prof.cfg`) continuam aceitos para scripts de teste, mas salvar pelo menu consolida tudo em `udata/gfx.cfg`.

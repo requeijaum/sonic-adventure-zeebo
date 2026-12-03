@@ -7,7 +7,7 @@ detalhado de execução vive em `roadmap-ate-o-titulo.md`, o estado operacional 
 `handoff-2026-12-02.md`, as fichas de débito técnico em `relatorio-debito-tecnico-2026-11-26.md`
 e as otimizações ranqueadas em `otimizacoes-propostas.md` e
 `submenu-features-fases-zmenu-2026-12-02.md`.
-Última revisão completa: **2026-12-02 (noite)**.
+Última revisão completa: **2026-12-03 (`T19–T26` concluídos e auditados)**.
 
 ---
 
@@ -33,9 +33,9 @@ de textos/ativos do disco **USA Rev A** sem bytes de ROM no git.
 | GPU | Adreno 130 (Imageon 3D): **GLES 1.0 core** + extensões Qualcomm/OES (`AEEIID_GLES11 = NULL` no console real, confirmado nos dumps 2–4; VBO via `eglGetProcAddress`, paletas `GL_PALETTE8/4_*_OES`, `MIRRORED_REPEAT`, `0` bits de stencil) |
 | OS / API | BREW 4.0.2, Zeebo SDK 1.2.4, `IMemCache1` (`0x0106e415`) para flush D-cache + invalidate I-cache em overlays ARM |
 | Tela | `640×480` nativa (com suporte ao vivo a `dynres` via `EGL_QUALCOMM_surface_scale`, `res3d` com HUD 480p nítido e Widescreen `16:9` anamórfico) |
-| Memória | Console: heap de **32 MB** por app (carrega o `.mod` + alocações dinâmicas), eNAND compartilhada de **1 GB**, cota recomendada de `64 KB` em `udata/`. `sa1n.mod` atual = **`24.111.052 B` (`22,99 MiB`)** + `~3,03 MiB` dinâmicos medidos (`> 5,9 MiB` de folga no heap de 32 MB) |
-| Distribuição | Árvore solta de desenvolvimento (`2.689` arqs fora de `udata/`, `1.524,8 MiB`) e **Pacote enxuto eNAND** (`76` arqs de pacote fora de `udata/`, **`419,02 MiB`**, `-72,5%` em bytes e `-97,2%` em arquivos via `ZPAK` v1 alinhado a `2.048 B`) |
-| Validação | `zeebx` standalone + modo de paridade `ZEEBX_CONSOLE_GL=1` (`ZeebxTeam/zeebx-emu#139`), `host-selftest` no CI, `CHECK_GAME=1` (`2.591` quadros) e `hash_ref` determinístico |
+| Memória | Console: heap de **32 MB** por app (carrega o `.mod` + alocações dinâmicas), eNAND compartilhada de **1 GB**, cota recomendada de `64 KB` em `udata/`. `sa1n.mod` atual = **`24.130.764 B` (`23,01 MiB`, sha256 `0f6923b3202e55b1…`)** + `~3,03 MiB` dinâmicos medidos (`> 5,9 MiB` de folga no heap de 32 MB) |
+| Distribuição | Árvore solta de desenvolvimento (`2.692` arqs fora de `udata/`) e **Pacote enxuto eNAND** (`76` arqs base JP = **`419,04 MiB`**, ou `79` arqs dual-audio JP+EN = **`467,04 MiB`** com `sa1_tex_en.pak` `1,87 MiB` + `sa1_sfx_en.pak` `9,82 MiB` + `event_adx_en.zva` `36,30 MiB`) |
+| Validação | `zeebx` standalone + modo de paridade `ZEEBX_CONSOLE_GL=1` (`ZeebxTeam/zeebx-emu#139`), `host-selftest` no CI (`55` asserções OK), `CHECK_GAME=1` (`2.612` quadros, `0` armadilhas), `hash_ref: IGUAL` hermético (`XDG_CONFIG_HOME` isolado) e **Maratona eNAND de `952 s` (`34.691` quadros, `+31,0%` sobre o baseline, `0` faults)** |
 
 ---
 
@@ -78,45 +78,43 @@ Jogo + 249 Overlays ARM (src/, modules/, events/ do decomp, 752/752 objs, 0 inde
 
 ---
 
-## 5. Backlog Ativo / Débito Técnico Mapeado (`T19–T26`, 02/12/2026)
+## 5. Ciclo `T19–T26` Concluído (03/12/2026) e Validação Externa Remanescente
 
 1. **`T19` (FEITO — `a2bd0f8`):** corrigido o crash ao falar com NPCs/Tikal em Mystic Ruins
    (`adv02`) e Past (`adv03`) em `ports/zeebo/zfield_mes.h` + `zgdfs.c`, inferindo a base DC real
    de `table_ptr` (`0x0cb48000` vs `0x0cb4a000`) e relocando apenas a árvore estrutural sem tocar
    na piscina Shift-JIS (validado nos `20` `*_mes_*.bin`, `host-selftest` e Past Act 1).
 2. **`T21` (FEITO — `a2bd0f8`, `8be2b13`):** o atalho `L+R+Cima` (3 s) em partida ativa, FMVs ou
-   `ADVERTISE`/`SCREEN_CARD` agora aciona o caminho nativo de saída limpa do jogo (`pad_quit_pressed`,
+   `ADVERTISE`/`SCREEN_CARD` aciona o caminho nativo de saída limpa do jogo (`pad_quit_pressed`,
    `ADVERTISE->end(NULL)` e retorno `-2` em `zmovie.c`), com limpeza de `contexts[0..31]`/`zaudio`
    em `zthreads.c` e guarda `kind < placement_list->count` em `src/object/placement.c` para a linha
    `0` (`stg00.ovl`).
-3. **`T20` (Alta — Performance global de colisão):** em `Sonic Adventure 1 (Zeebo eNAND).log`
-   (`689,3 s`), `Emerald Coast 1-1` teve `867` quedas para 20 FPS (`Step = 14,7 ms`) porque:
-   (a) `16` funções de colisão/vetores (`polygon_find_floor`, `polygon_find_heights`,
-   `matrix_calc_point`, `vector_*`, `point_distance*`, `angle_arc_tan2`) ainda caem na emulação
-   SH-4 de `asm.o` (`f__*`), e (b) `polygon_sweep` (`src/collision/polygon.c:3593-3861`) chama
-   `acosf` + `atan2f` + `njRotateX/Y` + `4× njCalcPoint` em cada triângulo candidato antes de
-   testar a distância escalar ao plano.
-4. **`T24` (Alta — Emulação SH-4 → ASM ARM1136EJ-S):** `45` dos `94` wrappers `W` de `asm.o` em
-   `sa1g.elf` (`0x0004f8dc..0x00052fbc`) ainda saltam para `f__*`. Ranquear por ciclos e migrar
-   os núcleos críticos (incluindo `sa_ftrv`/`njCalcPoint`/`matrix_calc_point`/`vector_inner_product*`/
-   `polygon_find_*`) para ASM ARMv6/DSP (`SMULL`/`SMLAL`, `SMMUL`/`SMMLA`, `CLZ`, `0` VFP).
-5. **`T25` (Alta — LOD lógico de IAs secundárias):** a IA acompanhante do Tails (`src/player/npc.c`
-   + `tails_step` = `54.098 ms` self, `1,735 ms/call` > `sonic_step` `1,664 ms/call`) duplica
-   `world_collect_near_players` e `footprints_run` mesmo fora da tela ou em `NPC_WAIT`/`NPC_HIDDEN`.
-   Auditar e decimar junto `race.c`, `rival*.c`, `amy_bird.c`, `fish.c`, `animal.c` (`1,086 ms/call`)
-   e badniks distantes (`amenbo.c` `2,300 ms/call`), sempre sob `!demo_playing`.
-6. **`T26` (Média/Alta — Sub-Menu `EFEITOS DE FASE & CPU` no `zmenu` `L+R+Baixo`):** auditoria
-   completa dos `41` diretórios de `modules/` documentada em
-   `docs/submenu-features-fases-zmenu-2026-12-02.md`, especificando `menu_page = 1` em `zhud.c`
-   com `8` toggles persistidos em `udata/gfx.cfg` (`footprints`, `partner_ai`, `flora_fauna`,
-   `weather`, `crowds`, `mirrors_water`, `shadows`, `fx_glare`) e todas as guardas de gameplay.
-7. **`T22` e `T23` (Opcionais de localização):** `T22` = vozes em inglês (`voice=jp|en`, `~42,5 MiB`)
-   + texturas ocidentais de menu (`sa1_tex_en.pak`, `~8 MiB`, já que os menus principais são PVR/PVM
-   e seguem em JP); `T23` = realinhar o resumo de E-102 em `en.ztx`/`es.ztx` (deslocado 1 slot no
-   próprio disco USA) e tratar `1` slot em branco (`0x66224e9ed05692b9`) em `en.ztx`.
-8. **Validação em hardware físico Zeebo (`M10` externo):** pendente de execução na placa real
-   (orçamento efetivo de heap BREW com outros serviços residentes, `IMemCache1` Harvard, EFS2 real
-   com containers `.pak`, watchdog cooperativo em loads longos e `MIRRORED_REPEAT`).
+3. **`T20` + `T24` (FEITO — `a976af9`):** `89 de 94` wrappers `f__*` de `asm.o` substituídos por
+   implementações nativas C/ASM ARM1136EJ-S sem VFP (`ports/zeebo/zarm11_asm.h`, `zfpu.c` e
+   `polygon_find_floor`/`polygon_find_heights` nativos em `mesh.c`, restando apenas `5` funções
+   frias de setup para paridade bit-exata), mais pré-rejeito escalar em `polygon_sweep` antes de
+   `acosf`/`atan2f`/`njRotate`. Reduziu as instruções ARM em Emerald Coast (`35 s`, `PADRAO DC`) de
+   `7.109 M` para **`4.908 M` (`-31,0%`)** mantendo `hash_ref: IGUAL`, e elevou a maratona eNAND de
+   `952 s` para **`34.691` quadros** (`Work`/`Step`: Hot Shelter `18,7 -> 16,6 ms` / `11,7 -> 9,6 ms`,
+   Ice Cap `20,9 -> 19,3 ms` / `14,0 -> 12,4 ms`, Red Mountain `20,4 -> 18,6 ms`, Emerald Coast
+   `23,7 -> 22,1 ms`, Windy Valley `37,1 -> 35,9 ms`, `camera_task_step` `10.666 -> 7.648 ms`).
+4. **`T25` + `T26` (FEITO — `17b428d`):** LOD lógico de `tails_step` (`src/player/npc.c` +
+   `src/collision/world.c`), `animal_step` e badniks distantes sob `!demo_playing`, mais Sub-Menu
+   Página 2/2 **`EFEITOS DE FASE & CPU`** (`L`/`R` no `zmenu`, `zhud.c`) com `8` toggles ao vivo
+   persistidos em `udata/gfx.cfg` (`footprints`, `partner_ai`, `flora_fauna`, `weather`, `crowds`,
+   `mirrors_water`, `shadows`, `fx_glare`, cortando mais `-252 M` instruções em `stg01` mesmo em
+   `640×480` `32 bpp`).
+5. **`T22` + `T23` (FEITO — `17b428d`, `6c7ecc5`, `f3e2730`):** em `T23`, corrigidos `_ascii_fold`
+   (preservando `\t` e `\x07`), descarte de cabeçalhos repetidos de E-102 e wrap balanceado em
+   `gen_ptbr.py` (`0` entradas em branco e `0` `\n` em resumos de `ptbr.ztx` `157.068 B`, `en.ztx`
+   `153.535 B` e `es.ztx` `162.462 B`). Em `T22`, implementados `voice=jp|en` em `zfile.c`/`zaudio.c`
+   e o extrator offline `ports/zeebo/tools/extract_en_assets.py` (`0` bytes de ROM no git), gerando
+   `sa1_tex_en.pak` (`33` PVMs, `1,87 MiB`), `sa1_sfx_en.pak` (`17` bancos `ZSF1` `14 kHz`, `9,82 MiB`)
+   e `event_adx_en.zva` (`1.844/2.088` falas EN alinhadas por MD5+monotonia entre `EVENT_ADX.AFS` JP
+   `2.088` e USA `2.044`, `36,30 MiB`).
+6. **Validação em hardware físico Zeebo (`M10` externo):** única etapa externa pendente (execução na
+   placa física: orçamento efetivo de heap BREW com serviços residentes, `IMemCache1` Harvard, EFS2
+   real com containers `.pak`, watchdog cooperativo e `MIRRORED_REPEAT`).
 
 ---
 
