@@ -31,7 +31,7 @@ No topo do sub-menu entra um seletor rápido de perfil de features (`< TUDO DC |
 | 2 | `partner_ai=` | `IA PARCEIRO (TAILS)` | `COMPLETA (DC)` / `LEVE FORA TELA` / `OFF SOLO` | **Altíssimo (CPU):** `tails_step` custa `54.098 ms` self (`1,735 ms/call` > `sonic_step` `1,664 ms/call`, ~34% das tasks!). Reativa se porta B apertar Start ou em evento. |
 | 3 | `flora_fauna=` | `FAUNA E VEGETACAO` | `ON (DC)` / `ESTATICO` / `OFF` | **Médio/Alto (CPU + Tasks):** corta `beach_bkusa_step` (`110.388` calls / `7.697 ms` incl), borboletas, gaivotas, cardumes de aquário, morcegos, moscas, águas-vivas, pássaro da Amy. |
 | 4 | `weather=` | `CLIMA E PARTICULAS` | `ON (DC)` / `METADE` / `OFF` | **Médio (CPU + Fillrate):** chuva (`b_chaos0`), nevasca (`stg08`/`b_chaos6`), folhas ao vento (`stg02`/`adv02`), gotas/spray (`stg09`), fumaça contínua (`stg05`/`stg10`/`stg12`/`adv03`), confete (`al_race`). |
-| 5 | `crowds=` | `MULTIDAO E TRAFEGO HUB` | `ON (DC)` / `METADE` / `OFF` | **Médio (CPU + Skinning nos Hubs):** pedestres genéricos `crowd.c` (`adv00`/`adv02`/`adv03`) e carros decorativos de `adv00/traffic.c` (mantendo 100% dos NPCs falantes `people.c`). |
+| 5 | `crowds=` | `MULTIDAO E TRAFEGO HUB` | `ON (DC)` / `METADE` / `OFF` | **Médio (CPU + Skinning nos Hubs):** suprime/reduz **apenas** os pedestres de rota (`crowd_route_create`/`walker_step` dentro de `adv00`/`adv02`/`adv03/crowd.c`, preservando `*_messages_load` + cidadãos fixos de dica `crowd_person_init` + cameos `people.c`) e o tráfego de `adv00/traffic.c`. |
 | 6 | `mirrors_water=` | `ESPELHOS E ONDAS CPU` | `ON (DC)` / `SIMPLES` / `OFF` | **Alto em picos locais:** espelhos de `stg03/mirror.c` (redesenham player + anéis 2x em Twinkle Park Act 2) e malhas de água deformadas por vértice na CPU (`stg01/sea.c`, `b_chaos4/swamp.c`). |
 | 7 | `shadows=` | `SOMBRAS PROJETADAS` | `ON (DC)` / `SO PLAYER` / `OFF` | **Médio (CPU raycast + Draw):** sombras de anéis (`ring.c:267`), animais (`animal.c`), pedestres (`adv*/shadow.c`) e inimigos (`shadow_draw_placed`). |
 | 8 | `fx_glare=` | `FLARES, POEIRA E FAISCAS` | `ON (DC)` / `LEVE` / `OFF` | **Baixo/Médio (Projeção 2D + Blend):** lens flares multi-ghost (`lens.c`/`flare.c`/`glare.c`), 34 lâmpadas pulsantes (`adv0130/hall_lights.c`), poeira/faíscas decorativas (`dust.c`/`spark.c`). |
@@ -123,11 +123,11 @@ No topo do sub-menu entra um seletor rápido de perfil de features (`< TUDO DC |
 
 - **`adv00` — Station Square (`111` arquivos):**
   - **Desligável:**
-    - `crowd.c` (`1.726 L`, `crowd_step` + `route_step`: pedestres genéricos `O PEOPLE` parados e andando em rotas) -> `crowds`
-    - `traffic.c` (`1.182 L`, `traffic_init`: carros andando nas ruas dos atos Office e Station) -> `crowds`
+    - `crowd.c` (`1.726 L` — **apenas os pedestres de rota** `crowd_route_create` / `route_fill` / `walker_step` com `start.row = spec->row + field_messages.people`!) -> `crowds`
+    - `traffic.c` (`1.182 L`, `traffic_init`: carros nas ruas dos atos Office e Station; preservar `FLAG_TRAFFIC` se suprimidos em `OFF`) -> `crowds`
     - `shadow.c` (sombras sob NPCs e pedestres) -> `shadows`
     - `casino_ornament.c` (`495 L`, texturas/luzes noturnas do cassino), `land_anim.c`, `kart_sign.c`, `twinkle_sign.c` -> `fx_glare` / `mirrors_water`
-  - **NÃO desligar:** **`people.c` (`person_init` — NPCs da história e dicas com quem o player conversa!)**, `barricade.c`, `office_barricade.c`, `ice_stone.c`, `employee_card.c`, `kart_pass.c`, `eggs.c`, `key_block.c`, `parked_car.c` (`O ROTYU` carro que o Big levanta para abrir o esgoto!), `train.c`, `boat.c`, todas as portas/elevadores/`scene_change.c`.
+  - **NÃO desligar:** **em `crowd.c`, manter obrigatoriamente `station_square_messages_load()` (`loader_read_file(..., &field_messages)` + `script_set_lines_table` — alimenta também as esferas da Tikal!) e `crowd_person_init()` (`work->row < field_messages.people` — cidadãos fixos que dão dicas de história!)**, além de `people.c` (cameos dos protagonistas), `barricade.c`, `office_barricade.c`, `ice_stone.c`, `employee_card.c`, `kart_pass.c`, `eggs.c`, `key_block.c`, `parked_car.c` (`O ROTYU` carro que o Big levanta para abrir o esgoto!), `train.c`, `boat.c`, todas as portas/elevadores/`scene_change.c`.
 
 - **`adv0100` / `adv0130` / `adv01obj` — Egg Carrier Externo e Interno (`98` arquivos):**
   - **Desligável:**
@@ -137,15 +137,15 @@ No topo do sub-menu entra um seletor rápido de perfil de features (`< TUDO DC |
 
 - **`adv02` — Mystic Ruins (`91` arquivos):**
   - **Desligável:**
-    - `crowd.c` (`1.363 L`, pedestres genéricos `O PEOPLE`) -> `crowds`
+    - `crowd.c` (`1.363 L` — **apenas os caminhantes de rota** `crowd_route_create`/`walker_step`, mantendo `mystic_ruins_messages_load` e os cidadãos fixos `crowd_person_init` com `work->row < field_messages.people`!) -> `crowds`
     - `butterfly.c` (`375 L`, `O BUTTERFLY` 4 tipos voando; `NO-COL`) e `grass.c` (`O GRASS` / `O BIG GRASS` arbustos que mexem; `NO-COL`) -> `flora_fauna`
     - `windy.c` (**somente** `windy_leaf_2_step` e `windy_debris_step` folhas/detritos do redemoinho; mantendo `O CHG WINDY` / `O CHG CAVE` que transportam Sonic para Windy Valley/Ice Cap!) -> `weather`
     - `shadow.c` -> `shadows`
-  - **NÃO desligar:** `people.c`, `handy_key.c`, `lock.c`, `dig_place_*.c`, `monkey_cage.c`, `sand_switch.c`/`sand_entry.c`, `train.c`, `raft.c`, `truck.c`, `island_land.c`.
+  - **NÃO desligar:** `people.c` + cidadãos fixos/tabela de `crowd.c`, `handy_key.c`, `lock.c`, `dig_place_*.c`, `monkey_cage.c`, `sand_switch.c`/`sand_entry.c`, `train.c`, `raft.c`, `truck.c`, `island_land.c`.
 
 - **`adv03` — Past (`47` arquivos):**
   - **Desligável:**
-    - `crowd.c` (`1.650 L`, equidnas genéricos andando/parados) -> `crowds`
+    - `crowd.c` (`1.650 L` — **apenas os equidnas de rota** `route_step`/`walker_step`, mantendo `past_messages_load` e os equidnas fixos `work->row < field_messages.people`!) -> `crowds`
     - `plants.c` (`O SHIDA` / `O SOTETSU` samambaias oscilando), `shadow.c` -> `flora_fauna` / `shadows`
     - `fire_smoke.c` (`O FIRESMOKE`), `burning.c` (`O BURNING`), `fire.c` (`O FIRE`), panlight de `knuckles_lamp.c` (no ato do incêndio, modo `METADE` reduz a taxa de puffs sem apagar a cena do incêndio!) -> `weather` / `fx_glare`
   - **NÃO desligar:** `people.c` (Tikal, Pachacamac, Chao), `scene_change.c`.
@@ -174,7 +174,7 @@ No topo do sub-menu entra um seletor rápido de perfil de features (`< TUDO DC |
    - Em `stg03/tp_ring.c`: desligar **somente** o redesenho refletido no espelho, **nunca** o anel coletável.
    - Em `stg07/mirror.c` (Lost World): **nunca** ligar ao toggle `mirrors_water` (é puzzle de luz obrigatório, não espelho cosmético).
    - Em `stg01/fish.c` vs `stg01/school.c`: desligar apenas `school.c` (`O SAKANA8K` cardume decorativo), **nunca** `fish.c` (pesca do Big).
-   - Em `adv*/crowd.c` vs `adv*/people.c`: desligar apenas `crowd.c` (`O PEOPLE` figurantes), **nunca** `people.c` (NPCs falantes e eventos).
-   - Em `adv00/traffic.c` vs `stg04/traffic.c`: desligar apenas `adv00/traffic.c` (tráfego do hub Station Square), mantendo `stg04/traffic.c` (obstáculos de Speed Highway Act 2).
+   - Em `adv00`/`adv02`/`adv03/crowd.c`: **`crowd.c` é quem carrega `field_messages` (`*_mes_*.bin`) e chama `script_set_lines_table(field_messages.table)` (usado também pelas esferas da Tikal!) além de instanciar os cidadãos fixos de dica (`crowd_person_init`, `work->row < field_messages.people`)** — enquanto `people.c` cuida dos cameos dos protagonistas. Logo, `crowds=METADE|OFF` deve desligar/reduzir **somente os caminhantes de rota** (`crowd_route_create` / `route_fill` / `walker_step`, `start.row = spec->row + field_messages.people`), mantendo `*_messages_load`, `crowd_person_init` e `people.c` 100% ativos.
+   - Em `adv00/traffic.c` vs `stg04/traffic.c`: desligar apenas os carros de rua do hub Station Square (`adv00/traffic.c`, preservando `FLAG_TRAFFIC`), nunca `stg04/traffic.c` (obstáculos reais de Speed Highway Act 2) nem `adv00/parked_car.c` (`O ROTYU` do esgoto).
 3. **Preservação de `hash_ref` e saves:**
    - Todos os hooks consultam um único helper inline `zfeat_active()` que força o modo Dreamcast padrão enquanto `demo_playing != 0`.
