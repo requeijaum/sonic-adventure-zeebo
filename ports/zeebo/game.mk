@@ -83,7 +83,7 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
                src/draw/tree.c src/draw/action.c src/draw/action_link.c \
                src/player/player.c src/player/sonic.c src/player/weld.c src/camera/camera.c \
-               src/object/common.c src/system/util.c modules/advertise/dialog.c \
+               src/object/common.c src/object/placement.c src/system/util.c modules/advertise/dialog.c \
                modules/adv00/street_light.c modules/adv02/grass.c \
                modules/stg01/plants.c modules/stg01/palms.c modules/stg01/parasol.c \
                modules/stg02/tree.c modules/stg02/grass.c modules/stg02/dandelion.c modules/stg02/rotors.c \
@@ -176,6 +176,9 @@ $(OUT)/obj/src/camera/camera.o: $(PT)/.done
 $(OUT)/obj/src/object/common.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/object/common.c 2>$(@:.o=.err) || { echo "FALHOU common.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
+$(OUT)/obj/src/object/placement.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/object/placement.c 2>$(@:.o=.err) || { echo "FALHOU placement.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 $(OUT)/obj/src/system/frame.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/frame.c 2>$(@:.o=.err) || { echo "FALHOU frame.c"; rm -f $@; exit 1; }

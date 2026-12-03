@@ -375,6 +375,15 @@ PATCHES = {
          '            break;\n'
          '        }\n'
          '        result = title_step();\n'),
+        ('        result = ADVERTISE->step(&menu_entrance);\n',
+         '        if (__builtin_expect(zdebug_menu_pending != 0, 0)) {\n'
+         '            ADVERTISE->end(NULL);\n'
+         '            RESET_RENDERER_AND_TEXTURES();\n'
+         '            game_mode = GAME_MODE_TITLE;\n'
+         '            title_setup();\n'
+         '            break;\n'
+         '        }\n'
+         '        result = ADVERTISE->step(&menu_entrance);\n'),
         ('    fade_draw_cover();\n    play_time_count();\n',
          '    if (__builtin_expect(zdebug_menu_pending != 0, 0)) {\n'
          '        if (result == SELECT_STEP_RESET) {\n'
@@ -393,10 +402,21 @@ PATCHES = {
          'Bool pad_quit_pressed(int unused)\n{\n'
          '    extern int zdebug_menu_pending;\n'
          '    extern int game_mode;\n'
-         '    if (__builtin_expect(zdebug_menu_pending != 0, 0) && game_mode >= 3) {\n'
+         '    if (__builtin_expect(zdebug_menu_pending != 0, 0) &&\n'
+         '        game_mode >= 3 && game_mode != 10 && game_mode != 11) {\n'
          '        return 1;\n'
          '    }\n'
          '    return quit_pressed;\n}\n')],
+    'src/object/placement.c': [
+        ('        entry = placement->entry;\n'
+         '        kind = &placement_list->kinds[entry->id & SET_KIND];\n',
+         '        entry = placement->entry;\n'
+         '        if (__builtin_expect(placement_list == NULL ||\n'
+         '                             (entry->id & SET_KIND) >= placement_list->count, 0)) {\n'
+         '            placement->flags &= ~PLACEMENT_ACTIVE;\n'
+         '            continue;\n'
+         '        }\n'
+         '        kind = &placement_list->kinds[entry->id & SET_KIND];\n')],
     'sdk/ninja/njSystem.c': [
         ('    while (blanks == _nj_blank_count_) {\n    }\n',
          '    while (blanks == _nj_blank_count_) {\n        native_vsync();\n    }\n'),
