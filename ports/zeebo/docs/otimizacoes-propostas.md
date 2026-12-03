@@ -197,6 +197,22 @@ Adreno 130 (driver + binning). Medem-se pela **contagem de chamadas**, que e det
   vista (`unseen > N`) ou em voo sem controle humano na porta B (`mode != NPC_PAD`); decimar
   `ground_below` por distancia a camera em `animal_step` e badniks distantes.
 
+### B8. Sub-menu `EFEITOS DE FASE & CPU` no `zmenu` (`L+R+Baixo`) para toggles ao vivo (`T26`)
+
+- **Auditoria completa dos 41 modulos:** `ports/zeebo/docs/submenu-features-fases-zmenu-2026-12-02.md`.
+- **Evidencia:** alem de `footprints_run` (`13.797 ms` self em `stg01`) e `beach_bkusa_step`
+  (`7.697 ms` incl em `stg01`), cada fase e hub traz tasks puramente cosmeticas que custam CPU/draw:
+  neve e rastro em `stg08` (`snow_trail.c`, `snowfall.c`), folhas em `stg02`/`adv02`, espelhos
+  duplicando player+aneis em `stg03/mirror.c`, ondas por vertice em `stg01/sea.c` e `b_chaos4/swamp.c`,
+  chuva com raycast em `b_chaos0/rain.c`, multidoes `crowd.c` (`adv00`/`adv02`/`adv03`) + trafego
+  de `adv00/traffic.c`, enxames/fauna (`stg09/flies.c`, `stg12/jellyfish.c`, `stg01/school.c`,
+  `stg05/bat.c`+`spider.c`, `amy_bird.c`), sombras de aneis/entidades e lens flares.
+- **Design de UI e persistencia:** como a Pagina 0 do `zmenu` (`zhud.c:2149`) ja usa `374/413 px`
+  (`22` linhas), adicionar 1 linha `EFEITOS DE FASE / CPU -> SUB-MENU` (ou aba `L/R`) abrindo
+  `menu_page = 1` com 8 chaves persistidas em `udata/gfx.cfg` (`footprints`, `partner_ai`,
+  `flora_fauna`, `weather`, `crowds`, `mirrors_water`, `shadows`, `fx_glare`), ignoradas quando
+  `demo_playing != 0` para manter `hash_ref: IGUAL`.
+
 ## C. Textura e banda (so no console)
 
 ### C1. ATITC
