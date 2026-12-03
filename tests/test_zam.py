@@ -93,9 +93,13 @@ HOLDERS = (
 )
 
 
+ZEEBO_IFDEF = re.compile(r'#ifdef ZEEBO_PORT\n.*?(?=#else\n|#endif\n)', re.S)
+
+
 def calls(path, text):
     """Each call of an SH4ZAM entry in path's text, outside comments and literals, as (path:line, entry)."""
     code = csource.blanked(text)
+    code = ZEEBO_IFDEF.sub(lambda m: '\n' * m[0].count('\n'), code)
     entries = [(call.start(1), call[1]) for call in CALL.finditer(code)]
     for alias in ALIAS.finditer(code):
         entry = alias[2]
@@ -161,7 +165,7 @@ def unchecked(assembly, functions):
 def tracked(*patterns):
     """The files git tracks that match patterns."""
     listed = subprocess.run(['git', 'ls-files', '-z', '--', *patterns], stdout=subprocess.PIPE, check=True).stdout
-    return [path for path in listed.decode().split('\0') if path]
+    return [path for path in listed.decode().split('\0') if path and not path.startswith('ports/')]
 
 
 class Exact(unittest.TestCase):

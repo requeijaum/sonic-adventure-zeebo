@@ -159,6 +159,14 @@ Este port é construído sobre a descompilação completa byte-a-byte de *Sonic 
 Most of the assembly was handwritten in the original, not compiled from C. Compiler analysis and original symbol names already provide [evidence](TAGS.md#assembly) of handwritten origins for 62.4% of its instructions and data.
 <!-- /progress -->
 
+### 16:9
+
+No port Zeebo (`wide=1` no `zmenu` / `udata/gfx.cfg`) e nos backends Dreamcast/PC ([16:9](ENGINE.md#169)), o modo `16:9` alarga o frustum em um terço mantendo a superfície em `640×480` (com demos attract preservadas em `4:3`).
+
+### The readout
+
+No port Zeebo, o **Profiler HUD** (`L + R + Esquerda` por 1 s ou `#`) exibe FPS, tempos de CPU/3D, VSyncs e top tasks; nos backends Dreamcast/PC ([The readout](ENGINE.md#the-readout)), o mostrador exibe quadros por segundo, tempos por passo e contadores de cache.
+
 </details>
 
 ---
