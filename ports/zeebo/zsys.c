@@ -195,6 +195,7 @@ static void zdebug_menu_watch(Uint32 now)
 {
     static int holding;
     static Uint32 since;
+    extern int game_mode __attribute__((weak));
     void zgame_reset(void) __attribute__((weak));
 
     if ((now & ZDEBUG_COMBO) != ZDEBUG_COMBO) {
@@ -206,12 +207,17 @@ static void zdebug_menu_watch(Uint32 now)
         since = syTmrGetCount();
         return;
     }
-    /* syTmrGetCount: 781,25 contas por ms */
-    if (syTmrGetCount() - since >= ZDEBUG_HOLD_MS * 781u && zgame_reset != 0) {
-        holding = 0;
+    /* syTmrGetCount: 781,25 contas por ms.
+     * Em qualquer modo ativo (game_mode != 0), seta apenas zdebug_menu_pending = 1
+     * para o proprio laco do jogo executar stage_stop/stage_unload/OVERLAY_RESET na
+     * corrotina principal sem vazar land->users/heap/tasks nem corromper pilhas. */
+    if (holding == 1 && syTmrGetCount() - since >= ZDEBUG_HOLD_MS * 781u) {
+        holding = 2; /* aguarda soltar o combo para nao disparar duas vezes */
         zdebug_menu_pending = 1;
-        zlog("debug", "menu de debug: L+R+Cima por 3 s", 1);
-        zgame_reset();
+        zlog("debug", "menu de debug: L+R+Cima por 3 s", &game_mode != 0 ? game_mode : -1);
+        if ((&game_mode == 0 || game_mode == 0) && zgame_reset != 0) {
+            zgame_reset();
+        }
     }
 }
 

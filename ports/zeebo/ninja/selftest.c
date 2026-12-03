@@ -20,6 +20,7 @@
 #include "../zblend.h"
 #include "../zmath3d.h"
 #include "../zstr.h"
+#include "../zfield_mes.h"
 
 static NJS_MATRIX g_stack[16];
 
@@ -376,6 +377,55 @@ int main(void)
             check_flag("wobble: objeto a 5000u cancela CamPos (< 0.3u de erro, nao 78u!)",
                        vy_after > zmath_fix16(vy_true - 0.35f) &&
                        vy_after < zmath_fix16(vy_true + 0.35f));
+        }
+
+        /* T19: relocacao estrutural de field_messages (0x0cb48000 vs 0x0cb4a000) sem tocar Shift-JIS */
+        {
+            /* Monta um mr_mes sintetico (base 0x0cb4a000) com 2 linhas:
+             *   0x00: people = 1, table_ptr = 0x0cb4a020
+             *   0x08: script0 = [-7, 12, -2, -1] (2 ramos -> 8 B, 0x08..0x10)
+             *   0x10: runs0 = [str0, 0, str1, 0] (16 B, 0x10..0x20)
+             *   0x20: table[0] = {0x0cb4a008, 0x0cb4a010}, table[1] = {0, 0x0cb4a018} (16 B, 0x20..0x30)
+             *   0x30: str0 contendo palavra Shift-JIS armadilha 0x0c968e0a, e str1 */
+            unsigned char mr_buf[96];
+            unsigned int arm_t = 0x00f9adb4u;
+            int mv1, mv2;
+
+            memset(mr_buf, 0, sizeof(mr_buf));
+            zfm_write_u32(mr_buf, 0x00u, 1u);          /* people = 1 */
+            zfm_write_u32(mr_buf, 0x04u, 0x0cb4a020u); /* table_ptr em 0x0cb4a000 + 0x20 */
+            /* script0: SCRIPT_FLAGS(-7), 12, SCRIPT_BRANCH(-2), SCRIPT_END(-1) */
+            mr_buf[0x08] = 0xf9; mr_buf[0x09] = 0xff;
+            mr_buf[0x0a] = 0x0c; mr_buf[0x0b] = 0x00;
+            mr_buf[0x0c] = 0xfe; mr_buf[0x0d] = 0xff;
+            mr_buf[0x0e] = 0xff; mr_buf[0x0f] = 0xff;
+            /* runs0 (2 ramos): [0x0cb4a030, 0] e [0x0cb4a038, 0] */
+            zfm_write_u32(mr_buf, 0x10u, 0x0cb4a030u);
+            zfm_write_u32(mr_buf, 0x14u, 0u);
+            zfm_write_u32(mr_buf, 0x18u, 0x0cb4a038u);
+            zfm_write_u32(mr_buf, 0x1cu, 0u);
+            /* table[0..1] */
+            zfm_write_u32(mr_buf, 0x20u, 0x0cb4a008u);
+            zfm_write_u32(mr_buf, 0x24u, 0x0cb4a010u);
+            zfm_write_u32(mr_buf, 0x28u, 0u);
+            zfm_write_u32(mr_buf, 0x2cu, 0x0cb4a018u);
+            /* str0 @ 0x30 com sequencia Shift-JIS 0x0c968e0a que zgdfs antigo corrompia! */
+            zfm_write_u32(mr_buf, 0x30u, 0x0c968e0au);
+            mr_buf[0x34] = 0;
+            mr_buf[0x38] = 'O'; mr_buf[0x39] = 'K'; mr_buf[0x3a] = 0;
+
+            mv1 = zfield_mes_relocate(mr_buf, (int)sizeof(mr_buf), arm_t);
+            mv2 = zfield_mes_relocate(mr_buf, (int)sizeof(mr_buf), arm_t); /* idempotencia */
+            check_flag("T19: mr_mes (0x0cb4a000) reloca table+rows+runs para arm_t",
+                       mv1 == 6 && mv2 == 0 &&
+                       zfm_read_u32(mr_buf, 0x04u) == arm_t + 0x20u &&
+                       zfm_read_u32(mr_buf, 0x20u) == arm_t + 0x08u &&
+                       zfm_read_u32(mr_buf, 0x24u) == arm_t + 0x10u &&
+                       zfm_read_u32(mr_buf, 0x2cu) == arm_t + 0x18u &&
+                       zfm_read_u32(mr_buf, 0x10u) == arm_t + 0x30u &&
+                       zfm_read_u32(mr_buf, 0x18u) == arm_t + 0x38u);
+            check_flag("T19: Shift-JIS 0x0c968e0a permanece 100% intacto",
+                       zfm_read_u32(mr_buf, 0x30u) == 0x0c968e0au);
         }
     }
 

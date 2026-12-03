@@ -441,10 +441,23 @@ int zgame_step(void)
     }
     if (reset_wanted) {
         extern void zchain_reset(void) __attribute__((weak));
+        extern void zau_reset_all(void) __attribute__((weak));
         void zstrip_tex_release_all(void);
+        int ci;
 
         reset_wanted = 0;
         zlog("main", "reset do jogo (programa ausente)", frames);
+        if (zau_reset_all != 0) {
+            zau_reset_all();
+        }
+        for (ci = 0; ci < CONTEXTS; ci++) {
+            contexts[ci].thread = 0;
+            contexts[ci].entry = 0;
+            contexts[ci].arg = 0;
+            contexts[ci].sp = 0;
+            contexts[ci].ever = 0;
+        }
+        thread_current = 0;
         if (zchain_reset != 0) {
             zchain_reset(); /* o boot registra os tratadores de novo */
         }

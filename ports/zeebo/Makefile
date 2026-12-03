@@ -330,7 +330,7 @@ $(BUILD)/game/gen/sine.h: $(UPSTREAM)/engine/numeric/sine.c $(UPSTREAM)/engine/n
 	@mkdir -p $(@D)
 	@$(HOSTCC) -std=c17 -O2 -I$(UPSTREAM)/engine/numeric -o $@.bin $^ -lm && $@.bin > $@ && rm -f $@.bin
 host-selftest: $(BUILD)/game/gen/sine.h | $(BUILD)
-	@$(HOSTCC) -O2 -DDREAMCAST -DNONMATCHING -DNDEBUG -I$(SRC)/ninja \
+	@$(HOSTCC) -O2 -DDREAMCAST -DNONMATCHING -DNDEBUG -I$(SRC)/ninja -I$(SRC) \
 	    -I$(SHZAM)/include -idirafter $(UPSTREAM)/sdk/include \
 	    -idirafter $(UPSTREAM)/engine/dc -idirafter $(UPSTREAM)/engine/sa1 \
 	    -idirafter $(UPSTREAM)/engine/include -idirafter $(UPSTREAM)/src \

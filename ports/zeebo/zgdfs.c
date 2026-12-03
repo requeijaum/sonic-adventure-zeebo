@@ -512,34 +512,24 @@ extern int movie_entry(int list) __attribute__((weak));
 extern void loader_entry(void) __attribute__((weak));
 extern unsigned char loader_buffer[] __attribute__((weak));
 
-/* arquivos com ponteiros do DC lidos para dentro da arena (hoje só as falas
- * do campo, field_messages em zrebase.c): cada palavra alinhada que aponta
- * para a arena (0x0c900000..0x0cffffff, ou 0x8c...) vira o endereço ARM */
+#include "zfield_mes.h"
+
+/* arquivos com ponteiros do DC lidos para field_messages (*_mes_*.bin em adv00,
+ * adv02 e adv03): relocacao estrutural pela base real do arquivo (0x0cb48000 em
+ * Station Square vs 0x0cb4a000 em Mystic Ruins e Past), sem tocar nas strings
+ * Shift-JIS. */
 extern unsigned char field_messages[] __attribute__((weak));
 #define FIELD_MESSAGES_MAX 0x8000
 static void zgdfs_relocate(void *buf, int bytes)
 {
-    unsigned long *w = (unsigned long *)buf;
-    int n = bytes / 4;
-    int i;
-    int moved = 0;
+    int moved;
 
     if (field_messages == 0 || (unsigned char *)buf < field_messages ||
         (unsigned char *)buf >= field_messages + FIELD_MESSAGES_MAX ||
         ((unsigned long)buf & 3u) != 0) {
         return;
     }
-    for (i = 0; i < n; i++) {
-        unsigned long a = w[i] & 0x1fffffffu;
-
-        if ((w[i] >> 29) != 0 && (w[i] >> 29) != 4) {
-            continue; /* só P0/P1 (0x0c... e 0x8c...) */
-        }
-        if (a >= 0x0c900000u && a < 0x0d000000u) {
-            w[i] = ZDC(a);
-            moved++;
-        }
-    }
+    moved = zfield_mes_relocate(buf, bytes, (unsigned int)(unsigned long)buf);
     zlog("gdFs", "ponteiros do DC relocados", moved);
 }
 

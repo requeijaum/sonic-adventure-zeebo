@@ -1482,6 +1482,14 @@ static void nat_stop_all(void)
     nat_free(&nat_voice);
 }
 
+void zau_reset_all(void)
+{
+#ifndef ZAUDIO_OFF
+    zmix_stream_stop(0);
+#endif
+    nat_stop_all();
+}
+
 void zaudio_play_file(const char *name)
 {
 #ifdef ZAUDIO_OFF

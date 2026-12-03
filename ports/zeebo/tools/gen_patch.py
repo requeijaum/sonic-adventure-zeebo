@@ -357,7 +357,46 @@ PATCHES = {
         ('        loader_read_prs("summary.prs", SUMMARY);\n',
          '        loader_read_prs("summary.prs", SUMMARY);\n'
          '        *SUMMARY = summary_entries;\n'
-         '        ZPROG_RESET(summary);\n')],
+         '        ZPROG_RESET(summary);\n'),
+        # T21: L+R+Cima por 3 s sai de qualquer modo ativo pelo caminho limpo de
+        # reset do proprio jogo (stage_stop/stage_unload/RESET_RENDERER_AND_TEXTURES)
+        ('        result = logo_step();\n',
+         '        result = logo_step();\n'
+         '        if (__builtin_expect(zdebug_menu_pending != 0, 0)) {\n'
+         '            RESET_RENDERER_AND_TEXTURES();\n'
+         '            game_mode = GAME_MODE_TITLE;\n'
+         '            title_setup();\n'
+         '            break;\n'
+         '        }\n'),
+        ('        result = title_step();\n',
+         '        if (__builtin_expect(zdebug_menu_pending != 0, 0)) {\n'
+         '            RESET_RENDERER_AND_TEXTURES();\n'
+         '            title_setup();\n'
+         '            break;\n'
+         '        }\n'
+         '        result = title_step();\n'),
+        ('    fade_draw_cover();\n    play_time_count();\n',
+         '    if (__builtin_expect(zdebug_menu_pending != 0, 0)) {\n'
+         '        if (result == SELECT_STEP_RESET) {\n'
+         '            RESET_RENDERER_AND_TEXTURES();\n'
+         '            result = 0;\n'
+         '            game_mode = GAME_MODE_TITLE;\n'
+         '            title_setup();\n'
+         '        } else if (game_mode == GAME_MODE_MENU) {\n'
+         '            game_mode = GAME_MODE_TITLE;\n'
+         '            title_setup();\n'
+         '        }\n'
+         '    }\n'
+         '    fade_draw_cover();\n    play_time_count();\n')],
+    'src/system/pad.c': [
+        ('Bool pad_quit_pressed(int unused)\n{\n    return quit_pressed;\n}\n',
+         'Bool pad_quit_pressed(int unused)\n{\n'
+         '    extern int zdebug_menu_pending;\n'
+         '    extern int game_mode;\n'
+         '    if (__builtin_expect(zdebug_menu_pending != 0, 0) && game_mode >= 3) {\n'
+         '        return 1;\n'
+         '    }\n'
+         '    return quit_pressed;\n}\n')],
     'sdk/ninja/njSystem.c': [
         ('    while (blanks == _nj_blank_count_) {\n    }\n',
          '    while (blanks == _nj_blank_count_) {\n        native_vsync();\n    }\n'),

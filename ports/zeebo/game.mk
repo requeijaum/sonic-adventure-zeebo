@@ -77,7 +77,7 @@ FORCE:
 # fontes remendadas por tools/gen_patch.py (polygon.c, card.c, mesh.c, shinobi.h)
 # os fontes que o gen_patch remenda: editar um deles refaz as copias (antes so mudar o proprio
 # gen_patch.py refazia, e uma edicao em src/main.c ficava de fora do build sem aviso)
-PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c src/main.c \
+PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c src/main.c src/system/pad.c \
                src/system/timer.c src/system/present.c src/system/sbinit.c sdk/ninja/njDebug.c src/draw/text.c \
                src/save/card.c sdk/include/shinobi.h engine/native/mesh.c \
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
@@ -131,6 +131,9 @@ $(OUT)/obj/zxmtrx.o: $(CURDIR)/ninja/zxmtrx.c
 $(OUT)/obj/src/main.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/main.c 2>$(@:.o=.err) || { echo "FALHOU main.c"; rm -f $@; exit 1; }
+$(OUT)/obj/src/system/pad.o: $(PT)/.done
+	@mkdir -p $(@D)
+	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/pad.c 2>$(@:.o=.err) || { echo "FALHOU pad.c"; rm -f $@; exit 1; }
 $(OUT)/obj/sdk/ninja/njSystem.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/sdk/ninja/njSystem.c 2>$(@:.o=.err) || { echo "FALHOU njSystem.c"; rm -f $@; exit 1; }

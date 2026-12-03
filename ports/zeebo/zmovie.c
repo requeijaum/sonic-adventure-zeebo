@@ -211,14 +211,18 @@ static int movie_run(const char *name)
         if (ended) {
             break;
         }
-        if (per_info[0] != 0 && (per_info[0]->press & (PDD_DGT_ST | PDD_DGT_TA))) {
-            zplm_close(z);
-            zfile_handle_close(file);
-            zaudio_stop();
-            zstrip_movie_free();
-            free(frame565);
-            zlog("movie", "pulado", shown);
-            return 0; /* pulado: a lista para */
+        {
+            extern int zdebug_menu_pending __attribute__((weak));
+            int dbg = (&zdebug_menu_pending != 0 && zdebug_menu_pending != 0);
+            if (dbg || (per_info[0] != 0 && (per_info[0]->press & (PDD_DGT_ST | PDD_DGT_TA)))) {
+                zplm_close(z);
+                zfile_handle_close(file);
+                zaudio_stop();
+                zstrip_movie_free();
+                free(frame565);
+                zlog("movie", "pulado", shown);
+                return dbg ? -2 : 0; /* -2 (OVERLAY_RESET) vai ao menu/debug; 0 para a lista */
+            }
         }
     }
     zplm_close(z);
