@@ -112,14 +112,40 @@ Adreno 130 (driver + binning). Medem-se pela **contagem de chamadas**, que e det
 - **Risco:** baixo se cada atalho for provado no host (como foi o `zam_turn`).
 
 ### B3. Colisao (`polygon_find_heights`, `mesh_edge_side`, `world_list_near`,
-`polygon_sweep` = ~10%)
+`polygon_sweep` = ~10% em Chaos 0; **~68%+ do Step em fases abertas como Emerald Coast**)
 
-- **Evidencia:** ja documentado no roadmap: um laco de soft-float por entrada, sem laco
-  redundante; o custo esta no numero de chamadas por quadro.
-- **Acao:** grade espacial por area (ou cache do ultimo poligono por consulta, que
-  aproveita a coerencia do movimento do Sonic).
-- **Risco:** medio (mexer em colisao muda o comportamento do jogo; precisa A/B com a
-  mesma sequencia de teclas e comparar posicoes/estado, nao so imagem).
+- **Evidencia original (Chaos 0, 24/11):** ja documentado no roadmap: um laco de soft-float por
+  entrada, sem laco redundante; o custo esta no numero de chamadas por quadro.
+- **Evidencia nova medida em jogo real (02/12/2026 — `Sonic Adventure 1 (Zeebo eNAND).log`,
+  `689,3 s`, `20.592` quadros + `slot-4.zbxstate` em `Emerald Coast 1-1` + `sa1g.elf`):**
+  - Em `Emerald Coast 1-1` (`26` malhas vivas, `2.770` poligonos no pool, `near_count = 40`), o
+    FPS cai para `28,0` com **`867` quedas para 20 FPS (3 VSyncs)** e `Step = 14,7 ms` (`sonic_step`
+    `54.993 ms` self + `tails_step` `54.098 ms` self + `camera_restore` `15.350 ms` +
+    `stg01:footprints_run` `13.797 ms` self).
+  - **Achado 1 (`asm.o` SH-4 ainda ativo na colisao):** 16 rotinas de colisao/vetores em
+    `sa1g.elf` (`0x0004f8dc..0x000500ac`) ainda caem nos wrappers `W` do `asm2c.py` com banco de
+    registradores SH-4 simulado em RAM: `polygon_find_floor` (`f__polygon_find_floor`, `1.768 B`),
+    `polygon_find_heights` (`f__polygon_find_heights`, `1.932 B` — embora `engine/dc/mesh.c:423-508`
+    ja tenha a versao C limpa!), `matrix_calc_point`, `mesh_point_distance2_across`,
+    `point_distance*`, `vector_unit*`, `vector_magnitude*`, `vector_inner_product*`,
+    `vector_dot_from` e `angle_arc_tan2`.
+  - **Achado 2 (`polygon_sweep` em `src/collision/polygon.c:3593-3861`):** para cada triangulo
+    candidato em `mesh->near`, calcula `UNIT_NORMAL` com `njScalor` + `njUnitVector` (duas raizes),
+    chama `acosf` e `atan2f` da `libm` em soft-float (`~600–1.000` instrucoes ARM), faz
+    `njPushMatrix` + `njRotateX` + `njRotateY` + `4x njCalcPoint` e **so na linha `3750`** testa
+    `njAbs(at.y) <= ball->radius`.
+- **Acao em 3 camadas:**
+  1. Promover em `zfpu.c`/`mesh.c` as 16 rotinas `W` restantes de colisao/vetores para C nativo
+     ARM (usando `zmath_rsqrtf_fast` e `atan2` inteiro/LUT onde seguro, validando contra `asm.o`
+     no `host-selftest`).
+  2. Em `polygon_sweep`, rejeitar triangulos pelo produto escalar `|dot(pos - v0, n_unit)| >
+     ball->radius + length` **antes** de `acosf`/`atan2f`/`njRotate` (descarta ~85–95% dos
+     triangulos em ~10 operacoes float) e unificar `UNIT_NORMAL` numa unica `rsqrt`.
+  3. Em fases com IA acompanhante (`stg01`), reduzir frequencia de sondagem de `footprints_run` /
+     colisao secundaria da IA do Tails quando fora de vista ou distante, preservando `demo_playing`
+     e `hash_ref: IGUAL`.
+- **Risco:** medio (mexer em colisao pode alterar fisica/demos; exige `hash_ref: IGUAL` nas demos
+  attract + teste de paridade contra `f__polygon_find_*` no host).
 
 ### B4. `sqrtf` 3,8%
 
