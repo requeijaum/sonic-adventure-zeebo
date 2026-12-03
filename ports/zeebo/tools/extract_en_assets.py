@@ -30,7 +30,7 @@ import tempfile
 
 ALIGN = 2048
 ZPAK_MAGIC = 0x4B41505A  # 'ZPAK' LE
-ZVA_MAGIC = b"ZVA\x01"
+ZVA_MAGIC = b"ZVA1"
 
 
 def default_usa_track3() -> str:
