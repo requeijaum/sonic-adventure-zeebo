@@ -379,12 +379,12 @@ $(OUT)/gen/zprogs.c: game.mk
 $(OUT)/obj/zprogs.o: $(OUT)/gen/zprogs.c
 	@$(CC) $(CFLAGS) -c -o $@ $<
 
-$(OUT)/obj/asm.o: $(UPSTREAM)/build/engine/native/asm.c
+$(OUT)/obj/asm.o: $(UPSTREAM)/build/engine/native/asm.c $(CURDIR)/game.mk
 	@mkdir -p $(@D)
 	@$(CC) $(filter-out -std=gnu89 -nostdinc,$(CFLAGS)) -std=gnu99 -D_GNU_SOURCE -DNATIVE_DOMAIN=0 -O2 \
 	    -include engine/native/prelude.h -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU asm.c"; rm -f $@; exit 1; }
 	@# o desenho do asm (PVR) cede ao njDraw.c do sabor Dreamcast (DC_SET)
-	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,njDrawPolygon njDrawTexture njDrawTextureMemList njPushMatrix njPopMatrix njGetTranslation njTranslate njTranslateV njScale njScaleV njSin njCos njSqrt njInvertSqrt njInnerProduct njScalor njScalor2 njUnitVector njDetMatrix njInvertMatrix) --redefine-sym njCalcPoint=njCalcPoint_asm --redefine-sym njCalcVector=njCalcVector_asm $@
+	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,njDrawPolygon njDrawTexture njDrawTextureMemList njPushMatrix njPopMatrix njGetTranslation njTranslate njTranslateV njScale njScaleV njSin njCos njTan njFraction njRoundOff njSqrt njInvertSqrt njInnerProduct njScalor njScalor2 njUnitVector njDetMatrix njInvertMatrix njInitMatrix njProjectScreen njClipZ njInitView njSetPerspective njRotateViewXAbsolute njRotateViewXRelative njRotateViewYRelative njRotateViewZAbsolute njRotateViewZRelative njTranslateViewAbsolute njTranslateViewRelative njSetCameraAngle njRollCameraInterest njMirror njSetLightAngle njSetLightRange vector_inner_product vector_inner_product_across vector_magnitude vector_magnitude_across vector_unit vector_unit_across point_distance point_distance_across point_distance_squared point_distance_squared_across angle_arc_tan2 angle_arc_sin point_project_centered color_to_argb color_from_argb color_multiply color_to_argb_unit color_from_argb_unit vector_dot_from vector_length_squared mesh_point_distance2_across polygon_find_floor polygon_find_heights matrix_calc_point squared_length matrix_load_parent palette_get palette_mix weighted_sum weighted_sum_angles) --redefine-sym njCalcPoint=njCalcPoint_asm --redefine-sym njCalcVector=njCalcVector_asm $@
 
 # os shims do host usam libc: headers do newlib (o SDK do jogo fica por último)
 SHIM_CFLAGS := $(filter-out -std=gnu89 -nostdinc -isystem%,$(CFLAGS)) -std=gnu99 -D_GNU_SOURCE \
@@ -404,7 +404,7 @@ $(OUT)/obj/engine/numeric/math.o: $(UPSTREAM)/engine/numeric/fast.c $(OUT)/gen/s
 	@$(CC) $(SHIM_CFLAGS) -O2 -Dmemcpy=__builtin_memcpy -I$(UPSTREAM)/engine/numeric -I$(OUT)/gen -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU fast.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 	@arm-none-eabi-objcopy --redefine-sym sa_ftrv=exact_ftrv --redefine-sym sa_fipr=exact_fipr --redefine-sym sa_fmac=exact_fmac --redefine-sym sa_fcmp_gt=exact_fcmp_gt --redefine-sym sa_fcmp_eq=exact_fcmp_eq --redefine-sym sa_fsca=exact_fsca --redefine-sym sa_fsqrt=exact_fsqrt --redefine-sym sa_fsrra=exact_fsrra $@
 
-$(OUT)/obj/zfpu.o: $(CURDIR)/zfpu.c
+$(OUT)/obj/zfpu.o: $(CURDIR)/zfpu.c $(CURDIR)/zarm11_asm.h
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -O2 -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU zfpu.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 

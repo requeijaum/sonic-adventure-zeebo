@@ -21,6 +21,7 @@
 #include "../zmath3d.h"
 #include "../zstr.h"
 #include "../zfield_mes.h"
+#include "../zarm11_asm.h"
 
 static NJS_MATRIX g_stack[16];
 
@@ -426,6 +427,61 @@ int main(void)
                        zfm_read_u32(mr_buf, 0x18u) == arm_t + 0x38u);
             check_flag("T19: Shift-JIS 0x0c968e0a permanece 100% intacto",
                        zfm_read_u32(mr_buf, 0x30u) == 0x0c968e0au);
+        }
+
+        /* T24: Kernels ARM1136EJ-S (zarm11_asm.h) — paridade bit-exata */
+        {
+            float m_src[16], m_dst[16];
+            int mi, ca, cb, cdiff = 0;
+            uint32_t pal_a[512], pal_b[512], pal_out[512];
+            int32_t ang_a[3] = {1000, -4000, 16384};
+            int32_t ang_b[3] = {2000, -2000, 8192};
+            int32_t ang_c[3] = {3000,  2000, 0};
+            int32_t ang_d[3] = {4000,  4000, -8192};
+            int32_t ang_out[3];
+            union { uint32_t u; float f; } k255;
+            k255.u = 0x3b808080u;
+
+            for (mi = 0; mi < 16; mi++) {
+                m_src[mi] = (float)(mi * 3 - 11) * 0.25f;
+                m_dst[mi] = 0.0f;
+            }
+            zarm11_copy_mat16(m_dst, m_src);
+            check_flag("T24: zarm11_copy_mat16 copia 64 B exatos",
+                       memcmp(m_dst, m_src, sizeof(m_src)) == 0);
+
+            for (ca = 0; ca < 256; ca++) {
+                float fa = (float)ca * k255.f;
+                for (cb = 0; cb < 256; cb++) {
+                    float p = fa * ((float)cb * k255.f);
+                    uint32_t ref, got;
+                    if (!(1.0f > p)) p = 1.0f;
+                    ref = (uint32_t)(int32_t)(p * 255.0f + 0.5f);
+                    got = zarm11_color_mul_u32((uint32_t)ca, (uint32_t)cb) & 0xffu;
+                    if (got != ref) cdiff++;
+                }
+            }
+            check_flag("T24: zarm11_color_mul_u32 bit-exato nos 65.536 pares", cdiff == 0);
+
+            for (mi = 0; mi < 256; mi++) {
+                pal_a[mi * 2] = 0xff000000u | ((uint32_t)mi << 16) | ((uint32_t)(255 - mi) << 8) | (uint32_t)(mi >> 1);
+                pal_b[mi * 2] = 0xff000000u | ((uint32_t)(255 - mi) << 16) | ((uint32_t)mi << 8) | 0x80u;
+                pal_out[mi * 2] = 0xdeadbeefu;
+                pal_out[mi * 2 + 1] = 0x12345678u;
+            }
+            zarm11_palette_mix_256(pal_out, pal_a, pal_b, 64);
+            check_flag("T24: zarm11_palette_mix_256 mistura RGB e preserva +4 B",
+                       (pal_out[0] >> 24) == 0 && pal_out[1] == 0x12345678u &&
+                       pal_out[200] == (((((100u * 64u + 155u * 192u) >> 8) << 16) |
+                                         (((155u * 64u + 100u * 192u) >> 8) << 8) |
+                                         ((50u * 64u + 128u * 192u) >> 8))));
+
+            zarm11_wsum_angles3_q16(ang_a, ang_b, ang_c, ang_d,
+                                    zarm11_f2q16(0.25f), zarm11_f2q16(0.25f),
+                                    zarm11_f2q16(0.25f), zarm11_f2q16(0.25f),
+                                    ang_out);
+            check_flag("T24: zarm11_wsum_angles3_q16 media exata de 4 keyframes",
+                       ang_out[0] == 2500 && ang_out[1] == 0 && ang_out[2] == 4096);
         }
     }
 
