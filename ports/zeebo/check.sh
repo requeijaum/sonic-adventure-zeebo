@@ -62,7 +62,7 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     # o título e entra no menu (game_mode 11, MENU_RUN; texturas do menu)
     # o hash de referencia e do build que vai direto a fase (DEBUG_TITLE=0); o teste de menu
     # abaixo precisa do titulo normal, entao o .mod e refeito depois
-    make -f game.mk mod DEBUG_TITLE=0 >/dev/null 2>&1 || fail "game.mk mod DEBUG_TITLE=0"
+    ZREBASE_OK=1 tools/build.sh DEBUG_TITLE=0 >/dev/null 2>&1 || fail "build.sh DEBUG_TITLE=0"
     tools/novfp.sh ../../build/zeebo/sa1g.elf >/dev/null || fail "novfp: instrucao VFP no sa1g.elf"
     echo "ok: novfp (0 instrucoes VFP)"
     # gate de desenho: o hash do que o jogo manda ao GL tem de bater com o de referencia
@@ -70,11 +70,12 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     # regenere com `tools/hash_ref.sh` e explique no commit.
     tools/hash_ref.sh check >/dev/null || fail "estado hash diferente de tools/estado_hash.ref"
     echo "ok: estado hash igual ao de referencia"
-    make -f game.mk mod >/dev/null 2>&1 || fail "game.mk mod"
+    env -u DEBUG_TITLE ZREBASE_OK=1 tools/build.sh >/dev/null 2>&1 || fail "build.sh normal"
     # A tela de titulo so avanca com START (`start`), nao com o botao 1 (`b1`):
     # com b1 o jogo fica no attract e nunca abre ava_vmssel/ava_filesel.
-    glog=$(timeout 300 "$ZEEBX" run ../../build/zeebo/sa1g.mod --seconds=90 \
+    glog=$(XDG_CONFIG_HOME="$TMPD/xdg" timeout 300 "$ZEEBX" run ../../build/zeebo/sa1g.mod --seconds=90 \
         --keys=20000:start,24000:start,28000:b1,32000:b1,36000:b1,40000:b1,46000:b1,52000:b1 2>&1)
+    rm -rf "$TMPD/xdg"
     gswaps=$(echo "$glog" | grep -o '[0-9]*x IEGL11::SwapBuffers' | grep -o '^[0-9]*')
     echo "$glog" | grep -q "game_mode 0x00000001" || fail "jogo: nao chegou ao LOGO (game_mode 1)"
     echo "$glog" | grep -q "game_mode 0x0000000b" || fail "jogo: nao chegou aos menus (game_mode 11)"

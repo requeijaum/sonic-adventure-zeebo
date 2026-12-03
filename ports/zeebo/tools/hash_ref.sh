@@ -27,7 +27,7 @@ guard() {
 cur() {
     local d out
     d=$(mktemp -d)
-    out=$(cd "$d" && timeout 300 "$Z" run "$R/build/zeebo/sa1g.mod" --seconds=100 --keys="$K" 2>&1 |
+    out=$(cd "$d" && XDG_CONFIG_HOME="$d" timeout 300 "$Z" run "$R/build/zeebo/sa1g.mod" --seconds=100 --keys="$K" 2>&1 |
         grep -aE 'estado hash|frames presented' | sed 's/^ *//') || true
     rm -rf "$d"
     printf '%s\n' "$out"

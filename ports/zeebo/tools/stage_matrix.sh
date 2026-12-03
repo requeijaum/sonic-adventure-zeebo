@@ -12,8 +12,7 @@ mkdir -p "$OUTD"
 ROWS=("$@")
 [ ${#ROWS[@]} -eq 0 ] && ROWS=(3 6 9 12 15 18 21 24 28 32 35 36 37 38 39 40 46 52 58 62 65 66 67 68 69 70 71 72 0)
 for r in "${ROWS[@]}"; do
-    rm -f "$ROOT/build/zeebo/game/obj/src/progress/title.o" "$ROOT/build/zeebo/game/obj/src/main.o"
-    b=$(make -f game.mk mod DEBUG_TITLE=$r 2>&1 | grep -E 'objetos')
+    b=$(ZREBASE_OK=1 tools/build.sh DEBUG_TITLE=$r 2>&1 | grep -E 'objetos')
     SECONDS_RUN=${SECONDS_RUN:-75} KEYS=${KEYS:-14000:b1,17000:b1} \
         LOGPAT='TRAP|trap |programa ausente|vbind|HOT|fim do jogo|modo' LOGN=80 \
         KEEP="$OUTD/row$r.png" tools/frame_hash.sh > "$OUTD/row$r.log" 2>&1
