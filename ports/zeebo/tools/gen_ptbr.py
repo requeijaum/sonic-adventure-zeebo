@@ -1264,7 +1264,7 @@ def _ascii_fold(s: str) -> str:
     out = []
     for ch in s:
         o = ord(ch)
-        if ch == "\n" or 0x20 <= o <= 0x7E or 0xA0 <= o <= 0xFF:
+        if ch in ("\n", "\t", "\x07") or 0x20 <= o <= 0x7E or 0xA0 <= o <= 0xFF:
             out.append(ch)
         elif ch in rep:
             out.append(rep[ch])
@@ -1417,22 +1417,40 @@ def _fit_summary_lines(src_lines: list[str], n_slots: int) -> list[str]:
         return []
     clean = [ln.strip() for ln in src_lines if ln.strip()]
     if not clean:
-        return ["\t "] * n_slots
-    if len(clean) == n_slots and all(len(x) <= 44 for x in clean):
+        return ["\t..."] * n_slots
+    if len(clean) == n_slots and all(len(x) <= 46 for x in clean):
         return ["\t" + ln for ln in clean]
-    text = " ".join(clean)
+    text = re.sub(r"\s+", " ", " ".join(clean)).strip()
+    words = text.split(" ")
+    if n_slots == 1:
+        return ["\t" + text[:52].rstrip()]
     best = None
-    for width in range(28, 48):
+    for width in range(16, 50):
         wrapped = textwrap.wrap(text, width=width, break_long_words=False, break_on_hyphens=False)
-        if len(wrapped) <= n_slots:
+        if len(wrapped) == n_slots and all(len(x) <= 48 for x in wrapped):
             best = wrapped
             break
     if best is None:
-        wrapped = textwrap.wrap(text, width=44, break_long_words=False, break_on_hyphens=False)
-        best = wrapped[:n_slots - 1] + [" ".join(wrapped[n_slots - 1:])]
-    while len(best) < n_slots:
-        best.append(" ")
-    return ["\t" + ln for ln in best]
+        for width in range(24, 52):
+            wrapped = textwrap.wrap(text, width=width, break_long_words=False, break_on_hyphens=False)
+            if len(wrapped) <= n_slots:
+                best = wrapped
+                break
+    if best is None:
+        wrapped = textwrap.wrap(text, width=46, break_long_words=False, break_on_hyphens=False)
+        lines_out = wrapped[:n_slots - 1] + [" ".join(wrapped[n_slots - 1:])]
+    else:
+        lines_out = list(best)
+    # Se sobrou menos linhas que slots, divide a maior linha ao meio para nao deixar slot em branco
+    while len(lines_out) < n_slots:
+        li = max(range(len(lines_out)), key=lambda idx: len(lines_out[idx].split()))
+        ws = lines_out[li].split()
+        if len(ws) >= 2:
+            mid = len(ws) // 2
+            lines_out = lines_out[:li] + [" ".join(ws[:mid]), " ".join(ws[mid:])] + lines_out[li + 1:]
+        else:
+            lines_out.append("...")
+    return ["\t" + ln for ln in lines_out]
 
 
 def extract_usa_disc_en_es(
@@ -1770,9 +1788,24 @@ def extract_usa_disc_en_es(
                                 for lang_map, pp in ((en_by_hash, p_en), (es_by_hash, p_es)):
                                     clean_w = [x.strip() for x in rd_sum_pg(pp) if x.strip()]
                                     if has_hdr and len(clean_w) > 1:
+                                        hdr_Count = sum(1 for t in toks[:idx0] if t in SUMMARY_REUSED_HEADERS)
+                                        hdr_kws = (
+                                            "calls me", "llaman", "call me", "llamarme",
+                                            "Code name", "clave", "said my name", "name, the man",
+                                            "Dr. Robotnik", "Dr. Eggman", "created by", "creado por",
+                                            "my master", "mi amo", "orders are absolute", "indiscutibles",
+                                            "go to the cell", "ir a la celda", "coger el pájaro",
+                                            "siguiente misión", "That is my next mission",
+                                            "I am E-102", "Soy E-102", "erased", "borré",
+                                            "registry", "registro", "discretion", "volition", "voluntad",
+                                            "rescue the animals", "rescatar a los animales",
+                                            "energetic", "energía", "cute and cheerful", "alegre",
+                                            "Sonic the Hedgehog", "Miles Prower", "guardian", "guardián",
+                                        )
                                         skip = 1
-                                        if len(clean_w) > 2 and any(k in clean_w[1] for k in ("calls me", "llaman", "call me", "llamarme", "Robotnik", "Eggman", "energetic", "energía")):
-                                            skip = 2
+                                        max_skip = min(len(clean_w) - 1, max(hdr_Count + 1, 4))
+                                        while skip < max_skip and any(k in clean_w[skip] for k in hdr_kws):
+                                            skip += 1
                                         clean_w = clean_w[skip:]
                                     for t, fl in zip(body_toks, _fit_summary_lines(clean_w, len(body_toks))):
                                         if t in sum_inc:
