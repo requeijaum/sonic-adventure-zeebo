@@ -160,6 +160,43 @@ Adreno 130 (driver + binning). Medem-se pela **contagem de chamadas**, que e det
 - **Risco:** cachear por tique derruba a resolucao do timer do engine (que roda a 60 Hz);
   pode mudar o ritmo do jogo. **Investigar o uso antes**, nao e ganho livre.
 
+### B6. Substituicao dos 45 wrappers SH-4 (`asm.o` `f__*`) + ASM ARM1136EJ-S super-otimizado (`T24`)
+
+- **Evidencia medida em `sa1g.elf` (02/12/2026):** dos `94` wrappers `W` de `asm.o`
+  (`0x00037000..0x00053000`), `zfpu.c` sobrescreveu `49` e **`45` continuam caindo em emulacao de
+  banco de registradores SH-4 (`f__*`)**: `3` de malha/colisao (`polygon_find_floor`,
+  `polygon_find_heights`, `mesh_point_distance2_across`), `17` de vetores/matrizes/interpolacao
+  (`vector_inner_product*`, `vector_magnitude*`, `vector_unit*`, `vector_dot_from`,
+  `point_distance*`, `angle_arc_tan2`, `matrix_calc_point`, `matrix_load_parent`,
+  `point_project_centered`, `weighted_sum`, `weighted_sum_angles`) e `25` de Ninja/view/luz/cor
+  (`njProjectScreen`, `njClipZ`, `njRotateView*`, `njTranslateView*`, `create_light`, `color_*`,
+  `palette_mix` etc.).
+- **Acao:** ranquear chamadas/instrucoes das `45` `f__*` e reescrever os nucleos quentes (incluindo
+  `sa_ftrv` / `njCalcPoint` / `matrix_calc_point` / `vector_inner_product*` / `polygon_find_*`) em
+  **ASM ARM1136EJ-S (ARMv6 + multiplicador DSP de 1 ciclo: `SMULL`/`SMLAL` 64-bit, `SMMUL`/`SMMLA`,
+  `CLZ`, barrel shifter)** evitando o trafego de soft-float `libgcc` (`__aeabi_fmul`/`__aeabi_fadd`).
+- **Validacao:** `tools/novfp.sh` (`0` instrucoes VFP) + paridade contra `f__*` no `host-selftest`
+  + reducao medida em `tools/instr.sh` + `hash_ref: IGUAL`.
+
+### B7. Escalonamento / LOD logico das IAs secundarias que roubam CPU (`T25`)
+
+- **Evidencia medida (`Sonic Adventure 1 (Zeebo eNAND).log`, `689,3 s`):** quando se joga com Sonic,
+  `src/player/npc.c` instancia o Tails completo em `player_work[1]`. `tails_step` consumiu
+  **`54.098 ms` self** (`31.186` chamadas, **`1,735 ms/call` — mais caro que o proprio `sonic_step`
+  com `1,664 ms/call`!**), alem de dobrar `world_collect_near_players` e `stg01:footprints_run`
+  (`13.797 ms` self), mesmo quando o Tails esta fora de camera (`unseen > 0`), voando alto ou em
+  `NPC_WAIT`/`NPC_HIDDEN` (`y = 1.000.000`).
+- **Escopo da auditoria:** `src/player/npc.c` (Tails acompanhante), `src/player/race.c`
+  (Sonic/Eggman IA nas corridas do Tails), `src/player/rival*.c` (batalhas de rival),
+  `modules/b_robo/` (Zero), `src/player/amy_bird.c`, `src/player/fish.c`, `src/object/animal.c`
+  (`3.708 ms` self / `1,086 ms/call`) e badniks ambientais (`src/enemy/amenbo.c` `2,300 ms/call`,
+  `saru`, `kani`, `unidus`, `spinna`).
+- **Acao:** sempre sob `!demo_playing` (preservando `hash_ref: IGUAL` nas demos attract): suspender
+  `tails_step` e a coleta de mundo de `player_work[1]` em `NPC_WAIT`/`NPC_HIDDEN`/`NPC_GONE`;
+  decimar colisao de malha pesada e desligar `footprints_run` quando o acompanhante estiver fora de
+  vista (`unseen > N`) ou em voo sem controle humano na porta B (`mode != NPC_PAD`); decimar
+  `ground_below` por distancia a camera em `animal_step` e badniks distantes.
+
 ## C. Textura e banda (so no console)
 
 ### C1. ATITC
