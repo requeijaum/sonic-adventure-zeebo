@@ -53,7 +53,9 @@ static Float scale_x = 1.0F, scale_y = 1.0F;
 
 void sa1_live_screen(Float aspect_x, void *scratch)
 {
+    extern unsigned int zfeat_frame_seq;
     (void)scratch;
+    zfeat_frame_seq++;
     if (port_toggles != 0) {
         port_toggles[1] = zstrip_wide_mode() ? 1 : 0;  /* TOGGLE_WIDE */
         port_toggles[2] = zstrip_fps60_mode() ? 1 : 0; /* TOGGLE_FAST */
@@ -1651,4 +1653,77 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
     zstrip_sprite_3d(0);
     zstrip_blend_pvr(4, 5);
     zstrip_blend(0);
+}
+
+/* ============================================================================
+ * T25 + T26: Consulta segura de features de fase/CPU e LOD logico do Tails
+ * ============================================================================ */
+#include "system/task.h"
+#include "zfeat.h"
+
+extern int demo_playing;
+extern int event_in_control(void);
+extern struct task *npc_task;
+extern struct task_work *player_work[];
+unsigned int zfeat_frame_seq;
+
+int zfeat_mode(int id)
+{
+    if (__builtin_expect(demo_playing != 0 || event_in_control() != 0, 0)) {
+        return 0;
+    }
+    return zstrip_feat_raw(id);
+}
+
+int znpc_skip_world_p2(void)
+{
+    struct task_work *p2;
+    int mode;
+
+    if (__builtin_expect(demo_playing != 0 || event_in_control() != 0, 0)) {
+        return 0;
+    }
+    p2 = player_work[1];
+    if (p2 == 0) {
+        return 0;
+    }
+    /* Em NPC_WAIT / NPC_HIDDEN / NPC_GONE o Tails fica estacionado em y = +1.000.000:
+     * evita dobrar a varredura de world_collect_near_players sem nenhum efeito em jogo! */
+    if (p2->pos.y > 100000.0F) {
+        return 1;
+    }
+    mode = zstrip_feat_raw(ZFEAT_PARTNER_AI);
+    if (mode >= 2 && npc_task != 0 && npc_task->work != 0 && npc_task->work->mode != 5) {
+        return 1;
+    }
+    if (mode == 1 && npc_task != 0 && npc_task->work != 0 &&
+        npc_task->work->mode != 5 && *(Uint16 *)&npc_task->work->vars > 10u) {
+        return 1;
+    }
+    return 0;
+}
+
+int znpc_skip_tails_step(void)
+{
+    struct task_work *p2;
+    int mode;
+
+    if (__builtin_expect(demo_playing != 0 || event_in_control() != 0, 0)) {
+        return 0;
+    }
+    if (npc_task == 0 || npc_task->work == 0) {
+        return 0; /* Campanha do proprio Tails (player 0): nunca pula! */
+    }
+    p2 = player_work[1];
+    if (p2 == 0) {
+        return 0;
+    }
+    if (p2->pos.y > 100000.0F) {
+        return 1; /* Estacionado em NPC_WAIT/NPC_HIDDEN/NPC_GONE */
+    }
+    mode = zstrip_feat_raw(ZFEAT_PARTNER_AI);
+    if (mode == 1 && npc_task->work->mode != 5 && *(Uint16 *)&npc_task->work->vars > 10u) {
+        return (zfeat_frame_seq & 3u) != 0u; /* Fora de tela: roda fisica 1 a cada 4 quadros (-75% CPU) */
+    }
+    return 0;
 }

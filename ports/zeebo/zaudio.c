@@ -917,42 +917,36 @@ int zaudio_play_movie(const char *name)
 #endif
 }
 
-/* a voz: entrada flid do contêiner event_adx.zva (IMA ADPCM .wav) */
-static int nat_start_voice(int flid)
+/* a voz: entrada flid do contêiner event_adx_en.zva (quando voice=en) ou event_adx.zva */
+static int nat_start_voice_from(const char *zva_name, int flid)
 {
     unsigned char hd[8], ent[8];
     int size, n, off, len;
-    void *h = open_disc_file("event_adx.zva", &size);
+    void *h = open_disc_file(zva_name, &size);
     AEEMediaData md;
 
-    nat_free(&nat_voice);
     if (h == 0) {
-        zst.voz_e_open++;
         return 0;
     }
     if (zfile_handle_read(h, hd, 8) != 8 || hd[0] != 'Z' || hd[1] != 'V' || hd[2] != 'A') {
         zfile_handle_close(h);
-        zst.voz_e_open++;
         return 0;
     }
     n = (int)(hd[4] | (hd[5] << 8) | (hd[6] << 16) | ((unsigned)hd[7] << 24));
     if (flid < 0 || flid >= n || zfile_handle_seek(h, 8 + flid * 8) != 0 ||
         zfile_handle_read(h, ent, 8) != 8) {
         zfile_handle_close(h);
-        zst.voz_e_open++;
         return 0;
     }
     off = (int)(ent[0] | (ent[1] << 8) | (ent[2] << 16) | ((unsigned)ent[3] << 24));
     len = (int)(ent[4] | (ent[5] << 8) | (ent[6] << 16) | ((unsigned)ent[7] << 24));
     if (len <= 44 || len > (1 << 20) || zfile_handle_seek(h, off) != 0) {
         zfile_handle_close(h);
-        zst.voz_e_open++;
         return 0;
     }
     nat_voice.buf = (unsigned char *)MALLOC((uint32)len);
     if (nat_voice.buf == 0 || zfile_handle_read(h, nat_voice.buf, len) != len) {
         zfile_handle_close(h);
-        zst.voz_e_open++;
         nat_free(&nat_voice);
         return 0;
     }
@@ -975,6 +969,24 @@ static int nat_start_voice(int flid)
     if (IMEDIA_SetMediaData(nat_voice.m, &md) != AEE_SUCCESS) {
         zst.voz_e_inst++;
         nat_free(&nat_voice);
+        return 0;
+    }
+    return 1;
+}
+
+static int nat_start_voice(int flid)
+{
+    int ok = 0;
+
+    nat_free(&nat_voice);
+    if (zstrip_voice_mode()) {
+        ok = nat_start_voice_from("event_adx_en.zva", flid);
+    }
+    if (!ok) {
+        ok = nat_start_voice_from("event_adx.zva", flid);
+    }
+    if (!ok) {
+        zst.voz_e_open++;
         return 0;
     }
     nat_volume(&nat_voice);
@@ -1140,6 +1152,24 @@ static void sfx_register(const char *mlt)
         }
     }
     zfile_handle_close(h);
+}
+
+/* Troca ao vivo entre vozes JP e EN (T22): despeja os conjuntos .zsf em RAM para
+ * que o proximo carregamento pegue os bancos de voz do idioma escolhido. */
+void zaudio_set_voice_mode(int mode)
+{
+    int i;
+    (void)mode;
+#ifndef ZAUDIO_OFF
+    for (i = 0; i < SFX_POOL; i++) {
+        nat_free(&sfx_pool[i]);
+    }
+    for (i = 0; i < SFX_SETS; i++) {
+        sfx_set_free(&sfx_sets[i]);
+    }
+#else
+    (void)i;
+#endif
 }
 
 /* o clipe (tipo, banco, número) do conjunto mais recente que o tem; 0 se não há */

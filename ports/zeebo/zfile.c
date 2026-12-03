@@ -24,7 +24,7 @@ static unsigned mc_syncs;
  * Cabecalho: 'ZPAK' (0x4b41505a LE), uint32 count, seguido de count entradas
  * ordenadas lexicograficamente de 40 B: { char name[32]; uint32 off; uint32 sz; }.
  * Mantem apenas 1 IFile* aberto por .pak e resolve buscas em O(log N) na RAM. */
-#define ZPAK_MAX_ARCHIVES 8
+#define ZPAK_MAX_ARCHIVES 10
 #define ZPAK_MAX_HANDLES  16
 
 struct zpak_entry {
@@ -37,6 +37,7 @@ struct zpak_arc {
     IFile *f;
     struct zpak_entry *entries;
     int count;
+    int en_only;
     uint32 cur_off;
 };
 
@@ -53,6 +54,7 @@ static int zpak_count;
 static struct zpak_h zpak_handles[ZPAK_MAX_HANDLES];
 
 static const char *const zpak_names[ZPAK_MAX_ARCHIVES] = {
+    "sa1_tex_en.pak", "sa1_sfx_en.pak",
     "sa1_ovl.pak", "sa1_prs.pak", "sa1_tex.pak", "sa1_bin.pak",
     "sa1_sfx.pak", "sa1_bgm.pak", "sa1_video.pak", "sa1_voice.pak"
 };
@@ -139,6 +141,7 @@ static void zpak_mount_all(void)
                         zpaks[zpak_count].f = f;
                         zpaks[zpak_count].entries = tab;
                         zpaks[zpak_count].count = (int)cnt;
+                        zpaks[zpak_count].en_only = (i < 2) ? 1 : 0;
                         zpaks[zpak_count].cur_off = 8u + cnt * 40u;
                         zpak_count++;
                         continue;
@@ -183,6 +186,10 @@ static int zpak_find(const char *path, int *out_arc, const struct zpak_entry **o
     for (a = 0; a < zpak_count; a++) {
         const struct zpak_entry *tab = zpaks[a].entries;
         int lo = 0, hi = zpaks[a].count - 1;
+
+        if (zpaks[a].en_only && !zstrip_voice_mode()) {
+            continue;
+        }
 
         while (lo <= hi) {
             int mid = (lo + hi) >> 1;

@@ -225,12 +225,16 @@ struct zgfx_cfg {
     int fps60;     /* 0 = 30 FPS padrao DC, 1 = 60 FPS dinamico (split-frame TOGGLE_FAST) */
     int dlc;       /* 0 = cartao VMU, 1..8 = DLCs Bucanero 1999 (509/505/511/510/501/504/506/508) */
     int supersonic;/* 0 = desligado, 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo */
-    int lang;      /* 1 = Portugues BR (padrao QoL), 0 = Japones original */
+    int lang;      /* 1 = Portugues BR (padrao QoL), 0 = Japones original, 2 = EN, 3 = ES */
+    int voice;     /* 0 = Japones original, 1 = Vozes EN + Texturas Menu US (T22) */
     int vmu;       /* 0 = off, 1 = LCD classico 2x, 2 = backlit verde 2x, 3 = grande 3x */
     int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */
+    int feat[8];   /* T26: footprints, partner_ai, flora_fauna, weather, crowds, mirrors_water, shadows, fx_glare */
 };
 
+int zstrip_voice_mode(void);
+int zstrip_feat_raw(int id);
 void zstrip_gfx_get(struct zgfx_cfg *out);
 void zstrip_gfx_apply(const struct zgfx_cfg *cfg);
 void zhud_set_prof_cfg(int mode);

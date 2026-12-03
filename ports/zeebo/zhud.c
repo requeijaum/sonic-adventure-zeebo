@@ -1519,6 +1519,8 @@ void zhud_draw(unsigned now_ms, unsigned free_kb, unsigned min_free_kb, unsigned
 #define ZM_DGT_KL (1u << 6)
 #define ZM_DGT_KR (1u << 7)
 #define ZM_DGT_TX (1u << 10)
+#define ZM_DGT_TR (1u << 16)
+#define ZM_DGT_TL (1u << 17)
 
 enum {
     ZM_ROW_PRESET = 0,
@@ -1539,16 +1541,35 @@ enum {
     ZM_ROW_DLC,
     ZM_ROW_SUPER,
     ZM_ROW_LANG,
+    ZM_ROW_VOICE,
     ZM_ROW_VMU,
     ZM_ROW_FREECAM,
     ZM_ROW_PROF,
+    ZM_ROW_SUBMENU,
     ZM_ROW_SAVE,
     ZM_ROWS
 };
 
+enum {
+    ZF_ROW_PRESET = 0,
+    ZF_ROW_FOOTPRINTS,
+    ZF_ROW_PARTNER_AI,
+    ZF_ROW_FLORA_FAUNA,
+    ZF_ROW_WEATHER,
+    ZF_ROW_CROWDS,
+    ZF_ROW_MIRRORS_WATER,
+    ZF_ROW_SHADOWS,
+    ZF_ROW_FX_GLARE,
+    ZF_ROW_BACK,
+    ZF_ROW_SAVE,
+    ZF_ROWS
+};
+
 static int menu_open;
+static int menu_page; /* 0 = Graficos & QoL, 1 = Efeitos de Fase & CPU (T26) */
 static int menu_row;
-static int menu_preset; /* 0=custom, 1=padrao DC, 2=PS1+HUD480p, 3=turbo 240p, 4=qualidade 16bpp */
+static int menu_preset;      /* 0=custom, 1=padrao DC, 2=PS1+HUD480p, 3=turbo 240p, 4=qualidade 16bpp */
+static int menu_feat_preset; /* 0=custom, 1=tudo DC, 2=recomendado Zeebo, 3=max FPS */
 static int menu_wait_rel;
 static int menu_rep_dir;
 static unsigned menu_rep_ticks;
@@ -1654,14 +1675,42 @@ static void apply_preset_idx(int p, struct zgfx_cfg *c)
     }
 }
 
+static int detect_feat_preset(const struct zgfx_cfg *c)
+{
+    int i, all0 = 1, all1 = 1, all2 = 1;
+
+    for (i = 0; i < 8; i++) {
+        if (c->feat[i] != 0) all0 = 0;
+        if (c->feat[i] != 1) all1 = 0;
+        if (c->feat[i] != 2) all2 = 0;
+    }
+    if (all0) return 1; /* TUDO PADRAO DC */
+    if (all1) return 2; /* RECOMENDADO ZEEBO */
+    if (all2) return 3; /* MAXIMO FPS */
+    return 0;
+}
+
+static void apply_feat_preset_idx(int p, struct zgfx_cfg *c)
+{
+    int i, v;
+
+    if (p == 1) v = 0;
+    else if (p == 2) v = 1;
+    else if (p == 3) v = 2;
+    else return;
+    for (i = 0; i < 8; i++) {
+        c->feat[i] = v;
+    }
+}
+
 static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
 {
-    char buf[384];
+    char buf[768];
     char *p, *e = buf + sizeof(buf) - 1;
 
     (void)zfile_mkdir("udata");
 
-    /* udata/gfx.cfg unificado (~130 B, todas as 12 chaves do port) */
+    /* udata/gfx.cfg unificado (~220 B, todas as 29 chaves do port) */
     p = ps(buf, e, "res3d=");
     if (c->res3d < 0) {
         p = ps(p, e, "auto\n");
@@ -1704,10 +1753,28 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     else if (c->lang == 2) p = ps(p, e, "en\n");
     else if (c->lang == 3) p = ps(p, e, "es\n");
     else p = ps(p, e, "pt\n");
+    p = ps(p, e, "voice=");
+    p = ps(p, e, c->voice ? "en\n" : "jp\n");
     p = ps(p, e, "vmu=");
     p = pu(p, e, (unsigned)c->vmu);
     p = ps(p, e, "\nfreecam=");
     p = pu(p, e, (unsigned)c->freecam);
+    p = ps(p, e, "\nfootprints=");
+    p = pu(p, e, (unsigned)c->feat[0]);
+    p = ps(p, e, "\npartner_ai=");
+    p = pu(p, e, (unsigned)c->feat[1]);
+    p = ps(p, e, "\nflora_fauna=");
+    p = pu(p, e, (unsigned)c->feat[2]);
+    p = ps(p, e, "\nweather=");
+    p = pu(p, e, (unsigned)c->feat[3]);
+    p = ps(p, e, "\ncrowds=");
+    p = pu(p, e, (unsigned)c->feat[4]);
+    p = ps(p, e, "\nmirrors_water=");
+    p = pu(p, e, (unsigned)c->feat[5]);
+    p = ps(p, e, "\nshadows=");
+    p = pu(p, e, (unsigned)c->feat[6]);
+    p = ps(p, e, "\nfx_glare=");
+    p = pu(p, e, (unsigned)c->feat[7]);
     p = ps(p, e, "\nprof=");
     if (c->prof == 3) {
         p = ps(p, e, "1L\n");
@@ -1747,6 +1814,8 @@ void zmenu_toggle(void)
         zstrip_gfx_get(&menu_cfg);
         menu_backup = menu_cfg;
         menu_preset = detect_preset(&menu_cfg);
+        menu_feat_preset = detect_feat_preset(&menu_cfg);
+        menu_page = 0;
         menu_row = 0;
         menu_wait_rel = 1;
         menu_rep_dir = 0;
@@ -1760,10 +1829,37 @@ void zmenu_toggle(void)
     }
 }
 
+static void zmenu_step_feat_row(int row, int delta)
+{
+    if (row == ZF_ROW_PRESET) {
+        menu_feat_preset = (menu_feat_preset + delta + 4) % 4;
+        if (menu_feat_preset > 0) {
+            apply_feat_preset_idx(menu_feat_preset, &menu_cfg);
+            zstrip_gfx_apply(&menu_cfg);
+        }
+        return;
+    }
+    if (row >= ZF_ROW_FOOTPRINTS && row <= ZF_ROW_FX_GLARE) {
+        int id = row - ZF_ROW_FOOTPRINTS;
+        menu_cfg.feat[id] = (menu_cfg.feat[id] + delta + 3) % 3;
+        zstrip_gfx_apply(&menu_cfg);
+        menu_feat_preset = detect_feat_preset(&menu_cfg);
+        return;
+    }
+    if (row == ZF_ROW_BACK) {
+        menu_page = 0;
+        menu_row = ZM_ROW_SUBMENU;
+    }
+}
+
 static void zmenu_step_row(int row, int delta)
 {
     int idx, n;
 
+    if (menu_page == 1) {
+        zmenu_step_feat_row(row, delta);
+        return;
+    }
     if (row == ZM_ROW_PRESET) {
         menu_preset = (menu_preset + delta + 5) % 5;
         if (menu_preset > 0) {
@@ -1832,6 +1928,9 @@ static void zmenu_step_row(int row, int delta)
     case ZM_ROW_LANG:
         menu_cfg.lang = (menu_cfg.lang + delta + 4) % 4;
         break;
+    case ZM_ROW_VOICE:
+        menu_cfg.voice ^= 1;
+        break;
     case ZM_ROW_VMU:
         menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
         break;
@@ -1841,6 +1940,10 @@ static void zmenu_step_row(int row, int delta)
     case ZM_ROW_PROF:
         menu_cfg.prof = (menu_cfg.prof + delta + 4) % 4;
         break;
+    case ZM_ROW_SUBMENU:
+        menu_page = 1;
+        menu_row = 0;
+        return;
     default:
         return;
     }
@@ -1851,16 +1954,26 @@ static void zmenu_step_row(int row, int delta)
 void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly)
 {
     int vdir = 0, hdir = 0;
+    int nrows = (menu_page == 1) ? ZF_ROWS : ZM_ROWS;
+    int save_row = (menu_page == 1) ? ZF_ROW_SAVE : ZM_ROW_SAVE;
 
     if (!menu_open) {
         return;
     }
     if (menu_wait_rel) {
         if ((raw_on & (ZM_DGT_KU | ZM_DGT_KD | ZM_DGT_KL | ZM_DGT_KR |
-                       ZM_DGT_TA | ZM_DGT_TB | ZM_DGT_ST | ZM_DGT_TX)) == 0 &&
+                       ZM_DGT_TA | ZM_DGT_TB | ZM_DGT_ST | ZM_DGT_TX |
+                       ZM_DGT_TL | ZM_DGT_TR)) == 0 &&
             lx > -48 && lx < 48 && ly > -48 && ly < 48) {
             menu_wait_rel = 0;
         }
+        return;
+    }
+
+    /* Gatilhos L ou R alternam entre Pagina 1/2 e Pagina 2/2 (Efeitos de Fase & CPU) */
+    if (raw_press & (ZM_DGT_TL | ZM_DGT_TR)) {
+        menu_page ^= 1;
+        menu_row = (menu_page == 0) ? ZM_ROW_SUBMENU : 0;
         return;
     }
 
@@ -1871,11 +1984,11 @@ void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly)
 
     if (vdir != 0) {
         if ((raw_press & (ZM_DGT_KU | ZM_DGT_KD)) || menu_rep_dir != vdir) {
-            menu_row = (menu_row + vdir + ZM_ROWS) % ZM_ROWS;
+            menu_row = (menu_row + vdir + nrows) % nrows;
             menu_rep_dir = vdir;
             menu_rep_ticks = 0;
         } else if (++menu_rep_ticks >= 10u && (menu_rep_ticks % 4u) == 0u) {
-            menu_row = (menu_row + vdir + ZM_ROWS) % ZM_ROWS;
+            menu_row = (menu_row + vdir + nrows) % nrows;
         }
     } else {
         menu_rep_dir = 0;
@@ -1887,13 +2000,18 @@ void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly)
     else if (lx < -72 && menu_rep_ticks == 0) { hdir = -1; menu_rep_ticks = 1; }
     else if (lx > 72 && menu_rep_ticks == 0)  { hdir = 1;  menu_rep_ticks = 1; }
 
-    if (hdir != 0 && menu_row < ZM_ROW_SAVE) {
+    if (hdir != 0 && menu_row < save_row) {
         zmenu_step_row(menu_row, hdir);
         return;
     }
 
-    /* Botao X: cancela e restaura o estado anterior sem gravar em disco */
+    /* Botao X: na Pagina 2 volta para a Pagina 1; na Pagina 1 cancela e reverte */
     if (raw_press & ZM_DGT_TX) {
+        if (menu_page == 1) {
+            menu_page = 0;
+            menu_row = ZM_ROW_SUBMENU;
+            return;
+        }
         menu_cfg = menu_backup;
         zstrip_gfx_apply(&menu_cfg);
         menu_open = 0;
@@ -1913,7 +2031,7 @@ void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly)
 
     /* Botao A: na linha SALVAR grava e fecha; nas demais avanca o valor (+1) */
     if (raw_press & ZM_DGT_TA) {
-        if (menu_row == ZM_ROW_SAVE) {
+        if (menu_row == save_row) {
             zmenu_save_files(&menu_cfg);
             menu_open = 0;
             menu_toast_kind = 1;
@@ -2031,6 +2149,9 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else if (c->lang == 1) p = ps(p, end, "< PORTUGUES BR >");
         else p = ps(p, end, "< JAPONES ORIG. >");
         break;
+    case ZM_ROW_VOICE:
+        p = ps(p, end, c->voice ? "< INGLES + MENU US >" : "< JAPONES ORIG. >");
+        break;
     case ZM_ROW_VMU:
         if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
         else if (c->vmu == 2) p = ps(p, end, "< BACKLIT VERDE 2X >");
@@ -2047,6 +2168,72 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else if (c->prof == 2) p = ps(p, end, "< BARRA TOPO (2) >");
         else if (c->prof == 1) p = ps(p, end, "< PAINEL (1) >");
         else p = ps(p, end, "< OFF >");
+        break;
+    case ZM_ROW_SUBMENU:
+        p = ps(p, end, "[ ABRIR PAGINA 2/2 (A/L/R) > ]");
+        break;
+    default:
+        p = ps(p, end, "[ GRAVAR UDATA/GFX.CFG E VOLTAR ]");
+        break;
+    }
+    *p = 0;
+}
+
+static void format_feat_row_value(int row, const struct zgfx_cfg *c, char *out, char *end)
+{
+    char *p = out;
+
+    switch (row) {
+    case ZF_ROW_PRESET:
+        switch (menu_feat_preset) {
+        case 1: p = ps(p, end, "< TUDO PADRAO DC >"); break;
+        case 2: p = ps(p, end, "< RECOMENDADO ZEEBO >"); break;
+        case 3: p = ps(p, end, "< MAXIMO FPS (OFF) >"); break;
+        default: p = ps(p, end, "< PERSONALIZADO >"); break;
+        }
+        break;
+    case ZF_ROW_FOOTPRINTS:
+        if (c->feat[0] == 2) p = ps(p, end, "< OFF >");
+        else if (c->feat[0] == 1) p = ps(p, end, "< SO PLAYER 1 >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_PARTNER_AI:
+        if (c->feat[1] == 2) p = ps(p, end, "< OFF SOLO (2P OK) >");
+        else if (c->feat[1] == 1) p = ps(p, end, "< LEVE FORA TELA >");
+        else p = ps(p, end, "< COMPLETA (DC) >");
+        break;
+    case ZF_ROW_FLORA_FAUNA:
+        if (c->feat[2] == 2) p = ps(p, end, "< OFF >");
+        else if (c->feat[2] == 1) p = ps(p, end, "< ESTATICO (SEM CPU) >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_WEATHER:
+        if (c->feat[3] == 2) p = ps(p, end, "< OFF >");
+        else if (c->feat[3] == 1) p = ps(p, end, "< METADE (50%) >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_CROWDS:
+        if (c->feat[4] == 2) p = ps(p, end, "< OFF (DICAS OK) >");
+        else if (c->feat[4] == 1) p = ps(p, end, "< METADE (50%) >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_MIRRORS_WATER:
+        if (c->feat[5] == 2) p = ps(p, end, "< OFF >");
+        else if (c->feat[5] == 1) p = ps(p, end, "< SIMPLES (PLANO) >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_SHADOWS:
+        if (c->feat[6] == 2) p = ps(p, end, "< OFF >");
+        else if (c->feat[6] == 1) p = ps(p, end, "< SO PLAYER >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_FX_GLARE:
+        if (c->feat[7] == 2) p = ps(p, end, "< OFF >");
+        else if (c->feat[7] == 1) p = ps(p, end, "< LEVE (50%) >");
+        else p = ps(p, end, "< ON (PADRAO DC) >");
+        break;
+    case ZF_ROW_BACK:
+        p = ps(p, end, "[ < VOLTAR PARA GRAFICOS & QOL ]");
         break;
     default:
         p = ps(p, end, "[ GRAVAR UDATA/GFX.CFG E VOLTAR ]");
@@ -2140,13 +2327,28 @@ void zmenu_draw(unsigned now_ms)
         "DLC SAZONAL 1999",
         "SUPER SONIC (FASES)",
         "IDIOMA LEGENDAS",
+        "VOZES & MENUS PVR",
         "TELA VMU (PIP)",
         "CAMERA DIR. 360",
         "PROFILER HUD",
+        "EFEITOS FASE & CPU",
+        "SALVAR E FECHAR",
+    };
+    static const char *const feat_labels[ZF_ROWS] = {
+        "PERFIL DE FASE / CPU",
+        "PEGADAS E TRILHAS",
+        "IA PARCEIRO (TAILS)",
+        "FAUNA E VEGETACAO",
+        "CLIMA E PARTICULAS",
+        "MULTIDAO E TRAFEGO",
+        "ESPELHOS E ONDAS CPU",
+        "SOMBRAS PROJETADAS",
+        "FLARES, POEIRA/BRILHO",
+        "PAGINA PRINCIPAL",
         "SALVAR E FECHAR",
     };
     unsigned tex = ensure_atlas();
-    int x0 = 68, y0 = 6, w = 504, h = 468;
+    int x0 = 68, y0 = 4, w = 504, h = 472;
     int r, ry;
     char val[48];
 
@@ -2175,41 +2377,76 @@ void zmenu_draw(unsigned now_ms)
     /* Painel escuro translucido: permite ver a cena 3D mudando ao vivo atras! */
     fill_rect(x0 - 2, y0 - 2, w + 4, h + 4, 0xCC26C6DAu);
     fill_rect(x0, y0, w, h, 0xDF0A101Au);
-    fill_rect(x0, y0, w, 22, 0xF0122238u);
-    draw_str(x0 + 12, y0 + 7, "SA1 ZEEBO PORT - CONFIGURACAO AO VIVO (SEM RESET)", 0xFF80DEEAu);
+    fill_rect(x0, y0, w, 21, 0xF0122238u);
+    draw_str(x0 + 12, y0 + 6,
+             menu_page == 1 ? "SA1 ZEEBO - EFEITOS DE FASE & CPU [PAG 2/2 | L/R]"
+                            : "SA1 ZEEBO - CONFIGURACAO AO VIVO [PAG 1/2 | L/R]",
+             0xFF80DEEAu);
 
-    ry = y0 + 23;
-    for (r = 0; r < ZM_ROWS; r++, ry += 17) {
-        int sel = (r == menu_row);
-        unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
-        unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;
+    if (menu_page == 1) {
+        ry = y0 + 30;
+        for (r = 0; r < ZF_ROWS; r++, ry += 28) {
+            int sel = (r == menu_row);
+            unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
+            unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;
 
-        if (r == ZM_ROW_SAVE) {
-            ry += 2;
-        }
-        if (sel) {
-            fill_rect(x0 + 8, ry - 2, w - 16, 16, 0xE81B3654u);
-            fill_rect(x0 + 8, ry - 2, 4, 16, 0xFF00E5FFu);
-        }
-        format_row_value(r, &menu_cfg, val, val + sizeof(val) - 1);
-        if (r == ZM_ROW_SAVE) {
-            draw_str(x0 + 18, ry + 2, labels[r], sel ? 0xFF69F0AEu : 0xFF81C784u);
-            draw_str(x0 + 196, ry + 2, val, sel ? 0xFFFFFFFFu : 0xFFA5D6A7u);
-        } else {
-            if (r == ZM_ROW_BPP && menu_cfg.bpp != zstrip_loaded_bpp()) {
-                val_col = 0xFFFFD54Fu;
+            if (r == ZF_ROW_BACK) {
+                ry += 8;
             }
-            draw_str(x0 + 18, ry + 2, labels[r], lbl_col);
-            draw_str(x0 + 216, ry + 2, val, val_col);
+            if (sel) {
+                fill_rect(x0 + 8, ry - 3, w - 16, 18, 0xE81B3654u);
+                fill_rect(x0 + 8, ry - 3, 4, 18, 0xFF00E5FFu);
+            }
+            format_feat_row_value(r, &menu_cfg, val, val + sizeof(val) - 1);
+            if (r == ZF_ROW_SAVE) {
+                draw_str(x0 + 18, ry + 2, feat_labels[r], sel ? 0xFF69F0AEu : 0xFF81C784u);
+                draw_str(x0 + 196, ry + 2, val, sel ? 0xFFFFFFFFu : 0xFFA5D6A7u);
+            } else if (r == ZF_ROW_BACK) {
+                draw_str(x0 + 18, ry + 2, feat_labels[r], sel ? 0xFFFFD54Fu : 0xFFFFE082u);
+                draw_str(x0 + 196, ry + 2, val, sel ? 0xFFFFFFFFu : 0xFFFFECB3u);
+            } else {
+                draw_str(x0 + 18, ry + 2, feat_labels[r], lbl_col);
+                draw_str(x0 + 216, ry + 2, val, val_col);
+            }
+        }
+    } else {
+        ry = y0 + 23;
+        for (r = 0; r < ZM_ROWS; r++, ry += 16) {
+            int sel = (r == menu_row);
+            unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
+            unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;
+
+            if (r == ZM_ROW_SAVE) {
+                ry += 2;
+            }
+            if (sel) {
+                fill_rect(x0 + 8, ry - 2, w - 16, 15, 0xE81B3654u);
+                fill_rect(x0 + 8, ry - 2, 4, 15, 0xFF00E5FFu);
+            }
+            format_row_value(r, &menu_cfg, val, val + sizeof(val) - 1);
+            if (r == ZM_ROW_SAVE) {
+                draw_str(x0 + 18, ry + 2, labels[r], sel ? 0xFF69F0AEu : 0xFF81C784u);
+                draw_str(x0 + 196, ry + 2, val, sel ? 0xFFFFFFFFu : 0xFFA5D6A7u);
+            } else if (r == ZM_ROW_SUBMENU) {
+                draw_str(x0 + 18, ry + 2, labels[r], sel ? 0xFFFFD54Fu : 0xFFFFE082u);
+                draw_str(x0 + 206, ry + 2, val, sel ? 0xFFFFFFFFu : 0xFFFFECB3u);
+            } else {
+                if (r == ZM_ROW_BPP && menu_cfg.bpp != zstrip_loaded_bpp()) {
+                    val_col = 0xFFFFD54Fu;
+                }
+                draw_str(x0 + 18, ry + 2, labels[r], lbl_col);
+                draw_str(x0 + 216, ry + 2, val, val_col);
+            }
         }
     }
 
-    fill_rect(x0, y0 + h - 32, w, 32, 0xF00D1826u);
-    draw_str(x0 + 12, y0 + h - 25,
-             "CIMA/BAIXO: ITEM   ESQ/DIR/A: MUDAR AO VIVO   B/START: SALVAR",
+    fill_rect(x0, y0 + h - 30, w, 30, 0xF00D1826u);
+    draw_str(x0 + 12, y0 + h - 24,
+             "CIMA/BAIXO: ITEM   ESQ/DIR/A: MUDAR   L/R: TROCAR PAG   B/START: SALVAR",
              0xFF90CAF9u);
-    draw_str(x0 + 12, y0 + h - 13,
-             "X: CANCELAR   L+R+BAIXO(3S) OU *: FECHAR   (*LOAD = PROX. FASE)",
+    draw_str(x0 + 12, y0 + h - 12,
+             menu_page == 1 ? "X: PAG. ANTERIOR   EFEITOS MUDAM AO VIVO SEM AFETAR PUZZLES/HISTORIA"
+                            : "X: CANCELAR   L+R+BAIXO(3S) OU *: FECHAR   (*LOAD = PROX. CARGA)",
              0xFF80CBC4u);
 
     zstrip_hud_submit(tex, hud_xy, hud_uv, hud_rgba, hud_nv);

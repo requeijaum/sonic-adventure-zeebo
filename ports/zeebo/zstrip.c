@@ -261,6 +261,8 @@ int zstrip_fps60_mode(void)
 
 static int gfx_super = 1; /* 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo, 0 = off */
 static int gfx_lang = 1;  /* 0 = Japones, 1 = PT-BR (padrao QoL), 2 = Ingles (EN), 3 = Espanhol (ES) */
+static int gfx_voice = 0; /* 0 = Japones original, 1 = Ingles + Texturas US (T22) */
+static int gfx_feat[8];   /* T26: 8 chaves de EFEITOS DE FASE & CPU (0 = PADRAO DC) */
 
 int zstrip_dlc_mode(void)
 {
@@ -275,6 +277,16 @@ int zstrip_supersonic_mode(void)
 int zstrip_lang_mode(void)
 {
     return gfx_lang;
+}
+
+int zstrip_voice_mode(void)
+{
+    return gfx_voice;
+}
+
+int zstrip_feat_raw(int id)
+{
+    return (id >= 0 && id < 8) ? gfx_feat[id] : 0;
 }
 
 extern int port_toggles[3] __attribute__((weak));
@@ -339,7 +351,7 @@ extern void zdraw_config_once(void) __attribute__((weak)); /* so no .mod (zlive.
 
 void zstrip_gfx_init(void)
 {
-    char buf[512];
+    char buf[1024];
     int n, i = 0, saw_res100 = 0, valid_keys = 0;
 
     if (sub3d_cfg_done) {
@@ -546,6 +558,39 @@ void zstrip_gfx_init(void)
                 gfx_lang = 3;
                 valid_keys++;
             }
+        } else if (cfg_match_ci(&buf[i], "voice=")) {
+            i += 6;
+            if (cfg_match_ci(&buf[i], "en") || buf[i] == '1') {
+                gfx_voice = 1;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "jp") || cfg_match_ci(&buf[i], "ja") || buf[i] == '0') {
+                gfx_voice = 0;
+                valid_keys++;
+            }
+        } else if (cfg_match_ci(&buf[i], "footprints=")) {
+            i += 11;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[0] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "partner_ai=")) {
+            i += 11;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[1] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "flora_fauna=")) {
+            i += 12;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[2] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "weather=")) {
+            i += 8;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[3] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "crowds=")) {
+            i += 7;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[4] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "mirrors_water=")) {
+            i += 14;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[5] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "shadows=")) {
+            i += 8;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[6] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "fx_glare=")) {
+            i += 9;
+            if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[7] = buf[i] - '0'; valid_keys++; }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
             i += 5;
             if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
@@ -653,15 +698,25 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->dlc = gfx_dlc;
     out->supersonic = gfx_super;
     out->lang = gfx_lang;
+    out->voice = gfx_voice;
     out->vmu = gfx_vmu_mode;
     out->freecam = gfx_freecam;
     out->prof = zhud_get_prof_cfg();
+    {
+        int fi;
+        for (fi = 0; fi < 8; fi++) {
+            out->feat[fi] = gfx_feat[fi];
+        }
+    }
 }
+
+extern void zaudio_set_voice_mode(int mode) __attribute__((weak));
 
 void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
 {
     int prev_filter = gfx_tex_nearest;
     int prev_dither_off = sub3d_dither_off;
+    int prev_voice = gfx_voice;
 
     if (!cfg) {
         return;
@@ -715,9 +770,20 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_dlc = (cfg->dlc >= 0 && cfg->dlc <= 8) ? cfg->dlc : 0;
     gfx_super = (cfg->supersonic >= 0 && cfg->supersonic <= 2) ? cfg->supersonic : 1;
     gfx_lang = (cfg->lang >= 0 && cfg->lang <= 3) ? cfg->lang : 1;
+    gfx_voice = cfg->voice ? 1 : 0;
+    if (gfx_voice != prev_voice && zaudio_set_voice_mode) {
+        zaudio_set_voice_mode(gfx_voice);
+    }
     sync_port_wide_toggle();
     gfx_vmu_mode = (cfg->vmu >= 0 && cfg->vmu <= 3) ? cfg->vmu : 0;
     gfx_freecam = (cfg->freecam >= 0 && cfg->freecam <= 2) ? cfg->freecam : 1;
+    {
+        int fi;
+        for (fi = 0; fi < 8; fi++) {
+            int fv = cfg->feat[fi];
+            gfx_feat[fi] = (fv >= 0 && fv <= 2) ? fv : 0;
+        }
+    }
     zhud_set_prof_cfg(cfg->prof);
 }
 

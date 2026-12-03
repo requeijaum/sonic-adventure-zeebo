@@ -901,11 +901,22 @@ void world_collect_near_players(void)
          * function's literal pool. with players++, the two trade and 27 of
          * 374 words differ */
         players = players + 1;
+#ifdef ZEEBO_PORT
+        {
+            extern int znpc_skip_world_p2(void);
+            if (*players != NULL && !znpc_skip_world_p2()) {
+                pos++;
+                *pos = (*players)->pos;
+                player_count++;
+            }
+        }
+#else
         if (*players != NULL) {
             pos++;
             *pos = (*players)->pos;
             player_count++;
         }
+#endif
     } else {
         /* players++ here, not players + 1, keeps pos in R5 and players in
          * R4 */

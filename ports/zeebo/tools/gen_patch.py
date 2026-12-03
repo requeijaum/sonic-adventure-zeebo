@@ -1028,8 +1028,14 @@ PATCHES = {
     ],
     'modules/stg01/plants.c': [
         ('#include "system/util.h"\n',
-         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n#include "zfeat.h"\n'
          'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('void beach_butterfly_step(struct task *task)\n{\n    struct task_work *work = task->work;\n',
+         'void beach_butterfly_step(struct task *task)\n{\n    struct task_work *work = task->work;\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0)) {\n'
+         '        if (zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2) return;\n'
+         '        if ((zfeat_frame_seq & 1u) != 0u) return;\n'
+         '    }\n'),
         ('static void beach_bkusa_draw(struct task *task)\n'
          '{\n'
          '    struct task_work *work = task->work;\n'
@@ -1041,7 +1047,8 @@ PATCHES = {
          '    struct task_work *work = task->work;\n'
          '    Angle ang;\n'
          '\n'
-         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 65.0F)) {\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 65.0F)) {\n'
          '        return;\n'
          '    }\n'
          '    texture_set_stage();\n'),
@@ -1053,7 +1060,8 @@ PATCHES = {
          '    Angle ang;\n'
          '\n'
          '    (void)unused;\n'
-         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 65.0F)) {\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 65.0F)) {\n'
          '        return;\n'
          '    }\n'
          '    texture_set_stage();\n'),
@@ -1258,10 +1266,11 @@ PATCHES = {
     ],
     'modules/adv02/grass.c': [
         ('#include <sg_xpt.h>\n',
-         '#include <sg_xpt.h>\n#include "zmotion.h"\n'),
+         '#include <sg_xpt.h>\n#include "zmotion.h"\n#include "zfeat.h"\n'),
         ('    case GRASS_STILL:\n'
          '        if (player_in_range(&work->pos, GRASS_NEAR) == 1) {\n',
          '    case GRASS_STILL:\n'
+         '        if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0)) break;\n'
          '        if (player_work[0] != NULL) {\n'
          '            Float dx = work->pos.x - player_work[0]->pos.x;\n'
          '            Float dz = work->pos.z - player_work[0]->pos.z;\n'
@@ -1281,7 +1290,8 @@ PATCHES = {
          '    struct task_work *work = task->work;\n'
          '    Angle ang;\n'
          '\n'
-         '    if (!zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 35.0F)) {\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 35.0F)) {\n'
          '        work->flags &= ~GRASS_MOVING;\n'
          '        return;\n'
          '    }\n'
@@ -1289,6 +1299,7 @@ PATCHES = {
         ('    case GRASS_STILL:\n'
          '        if (player_in_range(&work->pos, BIG_GRASS_NEAR) == 1) {\n',
          '    case GRASS_STILL:\n'
+         '        if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0)) break;\n'
          '        if (player_work[0] != NULL) {\n'
          '            Float dx = work->pos.x - player_work[0]->pos.x;\n'
          '            Float dz = work->pos.z - player_work[0]->pos.z;\n'
@@ -1308,7 +1319,8 @@ PATCHES = {
          '    struct task_work *work = task->work;\n'
          '    Angle ang;\n'
          '\n'
-         '    if (!zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 55.0F)) {\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 55.0F)) {\n'
          '        work->flags &= ~GRASS_MOVING;\n'
          '        return;\n'
          '    }\n'
@@ -1499,7 +1511,7 @@ PATCHES = {
     ],
     'modules/stg02/dandelion.c': [
         ('#include "system/util.h"\n',
-         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n#include "zfeat.h"\n'
          'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
         ('static void windy_popo_draw(struct task *task)\n'
          '{\n'
@@ -1518,14 +1530,15 @@ PATCHES = {
          '    Float *at;\n'
          '    Angle ang;\n'
          '\n'
-         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 35.0F)) {\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 35.0F)) {\n'
          '        return;\n'
          '    }\n'
          '    texture_set_stage();\n'),
     ],
     'modules/stg02/grass.c': [
         ('#include "system/util.h"\n',
-         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n'
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n#include "zfeat.h"\n'
          'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
         ('static void windy_grass_draw(struct task *task)\n'
          '{\n'
@@ -1536,7 +1549,8 @@ PATCHES = {
          '{\n'
          '    struct task_work *work = task->work;\n'
          '\n'
-         '    if (!FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {\n'
          '        return;\n'
          '    }\n'
          '    texture_set_stage();\n'),
@@ -1712,6 +1726,345 @@ PATCHES = {
          '    case CAMERA_AT_ANGLES:\n'
          '        camera_place_at_angles(work);\n'),
     ],
+    # =========================================================================
+    # T25 + T26: LOD logico de IAs secundarias + Sub-Menu EFEITOS DE FASE & CPU
+    # =========================================================================
+    'src/player/tails.c': [
+        ('void tails_step(struct task *task)\n{\n',
+         'extern int znpc_skip_tails_step(void);\n'
+         'void tails_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(znpc_skip_tails_step(), 0)) {\n'
+         '        return;\n'
+         '    }\n')],
+    'src/player/npc.c': [
+        ('#include "system/timer.h"\n',
+         '#include "system/timer.h"\n#include "zfeat.h"\n'),
+        ('    case NPC_FOLLOW:\n'
+         '        if ((per_info[1]->on & PAD_ANY_BUT_START) ||\n'
+         '            (Float)(per_info[1]->x1 << 8) != 0.0F ||\n'
+         '            (Float)(per_info[1]->y1 << 8) != 0.0F) {\n'
+         '            pad_enable_player(1);\n'
+         '            work->mode = NPC_PAD;\n'
+         '        } else {\n'
+         '            pad_disable_player(1);\n'
+         '        }\n',
+         '    case NPC_FOLLOW:\n'
+         '        if ((per_info[1]->on & PAD_ANY) ||\n'
+         '            (Float)(per_info[1]->x1 << 8) != 0.0F ||\n'
+         '            (Float)(per_info[1]->y1 << 8) != 0.0F) {\n'
+         '            if (follower->pos.y > 100000.0F) {\n'
+         '                npc_place_behind(leader, &follower->pos, START_BEHIND);\n'
+         '            }\n'
+         '            pad_enable_player(1);\n'
+         '            work->mode = NPC_PAD;\n'
+         '        } else if (__builtin_expect(zfeat_mode(ZFEAT_PARTNER_AI) >= 2, 0)) {\n'
+         '            follower->pos = leader->pos;\n'
+         '            follower->pos.y += HIDDEN_HEIGHT;\n'
+         '            player_set_history(1, 0, &follower_task->work->pos, NULL);\n'
+         '            break;\n'
+         '        } else {\n'
+         '            pad_disable_player(1);\n'
+         '        }\n')],
+    'src/player/amy_bird.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void bird_step(struct task *task)\n{\n',
+         'static void bird_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) return;\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) return;\n'),
+        ('static void bird_draw(struct task *task)\n{\n',
+         'static void bird_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) return;\n')],
+    'src/animal/animal.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "zfeat.h"\n'),
+        ('    if (FLAGS(work) & ANIMAL_GONE) {\n'
+         '        task_destroy(task);\n'
+         '        return;\n'
+         '    }\n',
+         '    if (FLAGS(work) & ANIMAL_GONE) {\n'
+         '        task_destroy(task);\n'
+         '        return;\n'
+         '    }\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0) &&\n'
+         '        !(FLAGS(work) & ANIMAL_BARRIER) && VARS(work)->age > 45) {\n'
+         '        if (zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2) {\n'
+         '            task_destroy(task);\n'
+         '            return;\n'
+         '        }\n'
+         '        if ((zfeat_frame_seq & 1u) != 0u) {\n'
+         '            return;\n'
+         '        }\n'
+         '    }\n')],
+    'src/collision/ground.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('    if (frame_step == 0) {\n'
+         '        scale = SHADOW_SCALE(1.0F, work->pos.y - height);\n',
+         '    if (frame_step == 0 && zfeat_mode(ZFEAT_SHADOWS) == 0) {\n'
+         '        scale = SHADOW_SCALE(1.0F, work->pos.y - height);\n'),
+        ('    if (frame_step == 0) {\n'
+         '        scale = SHADOW_SCALE(scale, work->pos.y - floor);\n'
+         '        texture_set_regular();\n'
+         '        njPushMatrix(NULL);\n'
+         '        njTranslate(NULL, work->pos.x, floor + SHADOW_LIFT, work->pos.z);\n'
+         '        TURN(njRotateZ, slope.z);\n',
+         '    if (frame_step == 0 && zfeat_mode(ZFEAT_SHADOWS) < 2) {\n'
+         '        scale = SHADOW_SCALE(scale, work->pos.y - floor);\n'
+         '        texture_set_regular();\n'
+         '        njPushMatrix(NULL);\n'
+         '        njTranslate(NULL, work->pos.x, floor + SHADOW_LIFT, work->pos.z);\n'
+         '        TURN(njRotateZ, slope.z);\n'),
+        ('    if (frame_step == 0) {\n'
+         '        texture_set_regular();\n'
+         '        njPushMatrix(NULL);\n'
+         '        njTranslateV(NULL, pos);\n',
+         '    if (frame_step == 0 && zfeat_mode(ZFEAT_SHADOWS) < 2) {\n'
+         '        texture_set_regular();\n'
+         '        njPushMatrix(NULL);\n'
+         '        njTranslateV(NULL, pos);\n'),
+        ('    if (frame_step == 0) {\n'
+         '        scale = SHADOW_SCALE(scale, work->pos.y - floor);\n'
+         '        texture_set_regular();\n'
+         '        njPushMatrix(NULL);\n'
+         '        njTranslate(NULL, work->pos.x, floor + SHADOW_LIFT, work->pos.z);\n'
+         '        TURN(njRotateZ, slope->z);\n',
+         '    if (frame_step == 0 && zfeat_mode(ZFEAT_SHADOWS) < 2) {\n'
+         '        scale = SHADOW_SCALE(scale, work->pos.y - floor);\n'
+         '        texture_set_regular();\n'
+         '        njPushMatrix(NULL);\n'
+         '        njTranslate(NULL, work->pos.x, floor + SHADOW_LIFT, work->pos.z);\n'
+         '        TURN(njRotateZ, slope->z);\n')],
+    'src/object/ring.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('            if (work->scl.y != -GROUND_FAR) {\n'
+         '                shadow_draw_at_height(work, work->scl.y);\n'
+         '            }\n',
+         '            if (work->scl.y != -GROUND_FAR && zfeat_mode(ZFEAT_SHADOWS) == 0) {\n'
+         '                shadow_draw_at_height(work, work->scl.y);\n'
+         '            }\n')],
+    'src/effect/lens.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "zfeat.h"\n'),
+        ('void lens_draw(NJS_POINT3 *pos)\n{\n',
+         'void lens_draw(NJS_POINT3 *pos)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FX_GLARE) >= 2, 0)) return;\n')],
+    'src/effect/dust.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('void dust_create(NJS_POINT3 *pos, const NJS_VECTOR *speed, Float scale)\n{\n',
+         'void dust_create(NJS_POINT3 *pos, const NJS_VECTOR *speed, Float scale)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FX_GLARE) >= 2 ||\n'
+         '                         (zfeat_mode(ZFEAT_FX_GLARE) == 1 && (zfeat_frame_seq & 1u) != 0u), 0)) return;\n')],
+    'src/effect/spark.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('void spark_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float unused)\n{\n',
+         'void spark_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float unused)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FX_GLARE) >= 2 ||\n'
+         '                         (zfeat_mode(ZFEAT_FX_GLARE) == 1 && (zfeat_frame_seq & 1u) != 0u), 0)) return;\n')],
+    'modules/stg01/footprints.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "zfeat.h"\n'),
+        ('static void footprints_run(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */\n'
+         '    int number = work->submode;\n',
+         'static void footprints_run(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */\n'
+         '    int number = work->submode;\n'
+         '    {\n'
+         '        int zfp = zfeat_mode(ZFEAT_FOOTPRINTS);\n'
+         '        if (__builtin_expect(zfp >= 2 || (zfp == 1 && number != 0), 0)) {\n'
+         '            return;\n'
+         '        }\n'
+         '    }\n')],
+    'modules/stg01/seagull.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('void beach_seagull_step(struct task *task)\n{\n',
+         'void beach_seagull_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) return;\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) return;\n')],
+    'modules/stg01/school.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('static void beach_school_run(struct task *task)\n{\n',
+         'static void beach_school_run(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0)) {\n'
+         '        if (zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2 || (zfeat_frame_seq & 1u) != 0u) return;\n'
+         '    }\n'),
+        ('static void beach_school_draw(struct task *task)\n{\n',
+         'static void beach_school_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) return;\n')],
+    'modules/stg01/sea.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void beach_sea_step(struct task *task)\n{\n',
+         'static void beach_sea_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_MIRRORS_WATER) >= 1, 0)) return;\n'),
+        ('static void beach_sea_draw(struct task *task)\n{\n',
+         'static void beach_sea_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_MIRRORS_WATER) >= 2, 0)) return;\n')],
+    'modules/stg02/wind.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('static void leaf_blown_step(struct task *task)\n{\n',
+         'static void leaf_blown_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) >= 2, 0)) { task_kill(task); return; }\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) return;\n'),
+        ('static void leaf_rise_step(struct task *task)\n{\n',
+         'static void leaf_rise_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) >= 2, 0)) { task_kill(task); return; }\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) return;\n')],
+    'modules/stg03/mirror.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('static int reflect_draw(struct task *task)\n{\n',
+         'static int reflect_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_MIRRORS_WATER) >= 2 ||\n'
+         '                         (zfeat_mode(ZFEAT_MIRRORS_WATER) == 1 && (zfeat_frame_seq & 1u) != 0u), 0)) {\n'
+         '        return 0;\n'
+         '    }\n')],
+    'modules/stg08/snow_trail.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void trail_step(struct task *task)\n{\n',
+         'static void trail_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FOOTPRINTS) >= 2, 0)) { task_kill(task); return; }\n'),
+        ('static void flake_step(struct task *task)\n{\n',
+         'static void flake_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FOOTPRINTS) >= 2, 0)) { task_kill(task); return; }\n')],
+    'modules/stg08/snowfall.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('void snowfall_step(struct task *task)\n{\n',
+         'void snowfall_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) >= 2 ||\n'
+         '                         (zfeat_mode(ZFEAT_WEATHER) == 1 && (zfeat_frame_seq & 1u) != 0u), 0)) return;\n')],
+    'modules/stg09/flies.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('static void flies_run(struct task *task)\n{\n',
+         'static void flies_run(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0)) {\n'
+         '        if (zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2 || (zfeat_frame_seq & 1u) != 0u) return;\n'
+         '    }\n'),
+        ('static void flies_draw(struct task *task)\n{\n',
+         'static void flies_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) return;\n')],
+    'modules/stg12/jellyfish.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('static void shelter_jellyfish_run(struct task *task)\n{\n',
+         'static void shelter_jellyfish_run(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 1, 0)) {\n'
+         '        if (zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2 || (zfeat_frame_seq & 1u) != 0u) return;\n'
+         '    }\n'),
+        ('static void shelter_jellyfish_draw(struct task *task)\n{\n',
+         'static void shelter_jellyfish_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) return;\n')],
+    'modules/b_chaos0/rain.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void rain_step(struct task *task)\n{\n    int i;\n\n    for (i = 0; i < rain_drops; i++) {\n',
+         'static void rain_step(struct task *task)\n{\n    int i, zm = zfeat_mode(ZFEAT_WEATHER);\n    int zn = (zm >= 2) ? 0 : (zm == 1 ? (rain_drops >> 1) : rain_drops);\n\n    for (i = 0; i < zn; i++) {\n')],
+    'modules/adv00/crowd.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void walker_run(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n',
+         'static void walker_run(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n'
+         '    if (!(work->row >= 0.0F && work->row < field_messages.people)) {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n'),
+        ('static void walker_draw(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n',
+         'static void walker_draw(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n'
+         '    if (!(work->row >= 0.0F && work->row < field_messages.people)) {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n')],
+    'modules/adv02/crowd.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void walker_run(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n',
+         'static void walker_run(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n'
+         '    if (!(work->row >= 0.0F && work->row < field_messages.people)) {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n'),
+        ('static void walker_draw(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n',
+         'static void walker_draw(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n'
+         '    if (!(work->row >= 0.0F && work->row < field_messages.people)) {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n')],
+    'modules/adv03/crowd.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void walker_run(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n',
+         'static void walker_run(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n'
+         '    if (!(work->row >= 0.0F && work->row < field_messages.people)) {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n'),
+        ('static void walker_draw(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n',
+         'static void walker_draw(struct task *task)\n{\n    struct walker_work *work = WALKER(task);\n'
+         '    if (!(work->row >= 0.0F && work->row < field_messages.people)) {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n')],
+    'modules/adv00/traffic.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void car_step(struct task *task)\n{\n',
+         'static void car_step(struct task *task)\n{\n'
+         '    {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n'),
+        ('static void car_draw(struct task *task)\n{\n',
+         'static void car_draw(struct task *task)\n{\n'
+         '    {\n'
+         '        int zc = zfeat_mode(ZFEAT_CROWDS);\n'
+         '        if (__builtin_expect(zc >= 2 || (zc == 1 && (((unsigned long)task >> 6) & 1ul) != 0ul), 0)) return;\n'
+         '    }\n')],
+    'modules/adv00/shadow.c': [
+        ('void shadow_draw_person(Float radius)\n{\n',
+         'extern int zfeat_mode(int id);\n'
+         'void shadow_draw_person(Float radius)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(6) >= 1, 0)) return;\n')],
+    'modules/adv02/shadow.c': [
+        ('void mystic_ruins_shadow_draw_person(Float radius)\n{\n',
+         'extern int zfeat_mode(int id);\n'
+         'void mystic_ruins_shadow_draw_person(Float radius)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(6) >= 1, 0)) return;\n')],
+    'modules/adv03/shadow.c': [
+        ('void shadow_draw_person(Float radius)\n{\n',
+         'extern int zfeat_mode(int id);\n'
+         'void shadow_draw_person(Float radius)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(6) >= 1, 0)) return;\n')],
+    'modules/adv02/windy.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "system/frame.h"\n#include "zfeat.h"\n'),
+        ('void windy_leaf_2_step(struct task *task)\n{\n',
+         'void windy_leaf_2_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) >= 2, 0)) { task_kill(task); return; }\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) return;\n'),
+        ('void windy_debris_step(struct task *task)\n{\n',
+         'void windy_debris_step(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) >= 2, 0)) { task_kill(task); return; }\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_WEATHER) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) return;\n')],
+    'modules/adv0130/hall_lights.c': [
+        ('#include <sg_xpt.h>\n',
+         '#include <sg_xpt.h>\n#include "zfeat.h"\n'),
+        ('static void hall_lights_draw(struct task *task)\n{\n',
+         'static void hall_lights_draw(struct task *task)\n{\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FX_GLARE) >= 2, 0)) return;\n')],
 }
 
 
