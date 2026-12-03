@@ -80,15 +80,15 @@ Jogo + 249 Overlays ARM (src/, modules/, events/ do decomp, 752/752 objs, 0 inde
 
 ## 5. Backlog Ativo / Débito Técnico Mapeado (`T19–T26`, 02/12/2026)
 
-1. **`T19` (Crítica — Bug de crash):** falar com qualquer NPC ou esfera da Tikal em Mystic Ruins
-   (`adv02`) ou Past (`adv03`) crasha em todos os idiomas porque `zrebase.c:28-29` fixa
-   `field_messages` em `ZDC(0x0cb48000)` (`adv00`), enquanto `mr_mes_*.bin` e `past_mes_*.bin`
-   usam base `0x0cb4a000` (`+8 KB`); além disso, `zgdfs_relocate` (`zgdfs.c:532-542`) varre
-   palavras de 4 B no texto Shift-JIS e corrompe caracteres terminados em `0x0c`/`0x8c`.
-2. **`T21` (Alta — Bug de debug, aguarda autorização):** o atalho `L+R+Cima` (3 s) durante uma
-   partida ativa chama `zgame_reset()` (`zthreads.c:359-368, 442-453`) sem limpar `contexts[0..31]`,
-   canais de `zaudio` nem ponteiros estáticos de tasks em `.bss`, causando `invalid access to
-   0x00000006` (`task_create == NULL` em `beach_act_start`) ao entrar na próxima fase.
+1. **`T19` (FEITO — `a2bd0f8`):** corrigido o crash ao falar com NPCs/Tikal em Mystic Ruins
+   (`adv02`) e Past (`adv03`) em `ports/zeebo/zfield_mes.h` + `zgdfs.c`, inferindo a base DC real
+   de `table_ptr` (`0x0cb48000` vs `0x0cb4a000`) e relocando apenas a árvore estrutural sem tocar
+   na piscina Shift-JIS (validado nos `20` `*_mes_*.bin`, `host-selftest` e Past Act 1).
+2. **`T21` (FEITO — `a2bd0f8`, `8be2b13`):** o atalho `L+R+Cima` (3 s) em partida ativa, FMVs ou
+   `ADVERTISE`/`SCREEN_CARD` agora aciona o caminho nativo de saída limpa do jogo (`pad_quit_pressed`,
+   `ADVERTISE->end(NULL)` e retorno `-2` em `zmovie.c`), com limpeza de `contexts[0..31]`/`zaudio`
+   em `zthreads.c` e guarda `kind < placement_list->count` em `src/object/placement.c` para a linha
+   `0` (`stg00.ovl`).
 3. **`T20` (Alta — Performance global de colisão):** em `Sonic Adventure 1 (Zeebo eNAND).log`
    (`689,3 s`), `Emerald Coast 1-1` teve `867` quedas para 20 FPS (`Step = 14,7 ms`) porque:
    (a) `16` funções de colisão/vetores (`polygon_find_floor`, `polygon_find_heights`,
