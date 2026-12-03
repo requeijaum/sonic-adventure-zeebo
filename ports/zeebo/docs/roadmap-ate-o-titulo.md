@@ -1,11 +1,17 @@
-# Roadmap: do estado atual até o título e o primeiro stage
+# Roadmap: do estado atual até o título, jogo completo e otimização final
 
-Complementa `zeebo-port-roadmap.md` (estado, evidências, riscos). Este arquivo
-é a **ordem de execução**: fases, entregas, gates e dependências. Estimativas
-são de esforço de trabalho focado, não de calendário, e valem só como ordem de
-grandeza (o que não foi medido está marcado).
+Complementa `zeebo-port-roadmap.md` (estado canônico, arquitetura, riscos) e
+`handoff-2026-12-02.md`. Este arquivo registra a **ordem de execução**, histórico
+verificado de marcos, métricas de performance e o backlog ativo (`T19–T26`).
 
-Estado (2026-11-22, manhã; superado, ver a atualização de 2026-11-23 23:07 abaixo): o jogo (1ST_READ do decomp em ARM32) roda no
+> **Atalho para o estado vigente (02/12/2026, noite — branch `zeebo-port`):**
+> as seções iniciais abaixo preservam o diário cronológico desde 22/11/2026; para o
+> estado consolidado atual (`sa1n.mod` `24.111.052 B` = `22,99 MiB`, `249` `.ovl`,
+> pacote eNAND `419,02 MiB` / `76` arquivos, maratona P4 `+30,4%`, localização
+> PT-BR/EN/ES comprovada em tela e backlog ativo `T19–T26`), vá direto à seção final
+> **`## Estado Consolidado e Backlog da Próxima Rodada (02/12/2026 noite — T19 a T26)`**.
+
+Estado histórico inicial (2026-11-22, manhã; superado): o jogo (1ST_READ do decomp em ARM32) roda no
 zeebx v0.6.0 dentro de um `.mod` de ~20 MB com o applet e dois programas
 (ADVERTISE, SUMMARY). Caminho jogável com o teclado: logo da SEGA (com fade)
 → aviso do cartão de memória → **tela de título** → menu principal (só o
@@ -3175,3 +3181,24 @@ A desmontagem de `build/zeebo/sa1g.elf` e a leitura de `sdk/ninja/njMotSrc.c`, `
        - Demais cutscenes (`ev001b` `30,0 FPS / 17,0 ms`, `ev000d` `29,9 FPS / 19,9 ms`, `ev0012` `30,1 FPS / 15,8 ms`, `ev00b7` `29,9 FPS / 18,3 ms`, `ev00d4` `31,7 FPS / 11,3 ms`) cravadas em `30 FPS` com `mc <= 1`.
      - **Queda acumulada nas Top Tasks de CPU (`Self ms` em ~946 s):** `sonic_step` `-32,6%` (`29.146 → 19.636 ms`), `amy_step` `-31,0%` (`15.249 → 10.520 ms`), `adv02:grass_step` `-37,9%` self / `-32,1%` incl (`31.446 → 21.343 ms`), `tails_step` `-25,5%` (`31.836 → 23.702 ms`), `camera_task_step` `-21,5%` (`13.585 → 10.666 ms`) e `stg04:searchlight_stand` eliminada do Top 25.
    - **Release final auditada e mesclada em `zeebo-port`:** `sa1n.mod` (`24.111.052 B` = **`22,99 MiB`**, `752/752` objetos, `duplicatas: 0`, `indefinidos: 0`, `armadilhas: 0 funções, 0 dados`, `0` VFP em `sa1g.elf` e `sa1z.elf`, `0` caminhos `/home/` no `.mod`, `host-selftest` `PASSED`, `CHECK_GAME=1` `OK` em `2.591` quadros com `start` no título, `hash_ref: IGUAL`), publicado tanto na árvore solta (`2.678` arquivos via `release.sh`, `2.689` totais fora de `udata/`, com `ptbr.ztx` `156.596 B`, `en.ztx` `153.453 B` e `es.ztx` `162.023 B`) quanto na distribuição enxuta eNAND sincronizada com `pack_enand.py --sync-code` (`419,02 MiB` / `76` arquivos fora de `udata/`), com prova visual em jogo confirmada em `GAME_MODE_SUMMARY` (`sa1z: loc traduzido 0x00000001` e texto acentuado renderizado na tela).
+
+---
+
+## Estado Consolidado e Backlog da Próxima Rodada (02/12/2026 noite — `T19` a `T26`)
+
+Após o fechamento das entregas de localização USA/PT-BR (`3782e26`..`bbe3db8`), da sincronização
+eNAND (`pack_enand.py --sync-code`) e da prova visual em tela (`GAME_MODE_SUMMARY`), a análise
+forense dos save-states reais (`~/.config/zeebx/states/1a59691f…/slot-1..4.zbxstate`), do log de
+jogo real `Sonic Adventure 1 (Zeebo eNAND).log` (`689,3 s`, `20.592` quadros), de `build/zeebo/sa1g.elf`
+e dos `41` diretórios de `modules/` definiu o **backlog priorizado da próxima rodada**:
+
+| ID | Frente / Item | Prioridade | Status / Evidência Primária |
+|---|---|---|---|
+| **T19** | **Bug crítico:** crash ao falar com NPCs/Tikal em Mystic Ruins (`adv02`) e Past (`adv03`) em qualquer idioma + corrupção de texto Shift-JIS em `zgdfs_relocate` | **Crítica (1º)** | Provado na RAM de `slot-2.zbxstate` (`zrebase.c:28-29` fixa `field_messages` em `0x0cb48000` de `adv00`, mas `mr_mes_*.bin` e `past_mes_*.bin` usam `0x0cb4a000`, deslocando `table_ptr` em `+8 KB`; `zgdfs.c:532-542` ainda sobrescreve palavras Shift-JIS terminadas em `0x0c`/`0x8c`). |
+| **T21** | **Bug de QoL/debug:** crash `invalid access to 0x00000006` ao acionar `L+R+Cima` (3 s) durante partida ativa | **Alta (aguarda autorização)** | Isolado em `zsys.c:210-214` e `zthreads.c:359-368, 442-453`: `zgame_reset()` recria `game_sp` sem limpar `contexts[0..31]`, canais de `zaudio` nem ponteiros estáticos de tasks em `.bss` (`task_create` devolve `NULL` em `beach_act_start`). |
+| **T20** | **Performance global de colisão:** `16` rotinas quentes ainda emuladas em `asm.o` (`polygon_find_floor`, `polygon_find_heights`, `matrix_calc_point`, `vector_*`, `point_distance*`) + `polygon_sweep` sem pré-rejeito escalar antes de `acosf`/`atan2f`/`njRotate` | **Alta (CPU global)** | Medido no log de `689,3 s` (`Emerald Coast 1-1`: `28,0 FPS`, `867` quedas 3-VSync, `Step = 14,7 ms`) + `slot-4.zbxstate` (`26` malhas, `2.770` polígonos): `sonic_step` (`54.993 ms` self) + `tails_step` (`54.098 ms` self) somam `~68%` da CPU de tasks. |
+| **T24** | **Emulação SH-4 → ASM ARM1136EJ-S super-otimizado (ARMv6/DSP):** ranquear e converter os **`45` wrappers `W` restantes** em `asm.o` (`0x0004f8dc..0x00052fbc` -> `f__*`) e laços matriciais/vetoriais críticos | **Alta (CPU ARM11)** | Medido em `sa1g.elf`: `49/94` já em `zfpu.c`; `45` ainda emulam registradores SH-4 (`polygon_find_*`, `vector_*`, `weighted_sum*`, `njProjectScreen`, `njClipZ`, `njRotateView*`, `color_*`, `palette_mix`). Usar `SMULL`/`SMLAL` 64-bit, `SMMUL`/`SMMLA` e `CLZ` (`0` VFP, `hash_ref: IGUAL`). |
+| **T25** | **LOD lógico das IAs secundárias que roubam ciclos de CPU:** Tails acompanhante (`src/player/npc.c` + `tails_step` = `54.098 ms` self, `1,735 ms/call` > `sonic_step` `1,664 ms/call`), corridas (`race.c`), rivais (`rival*.c`), `amy_bird.c`, `animal.c` e badniks distantes | **Alta (CPU fases)** | Suspender/decimar `player_work[1]` fora da tela (`unseen > N`), em voo ou em `NPC_WAIT`/`NPC_HIDDEN`, e decimar `ground_below` em `animal_step` (`1,086 ms/call`) e badniks (`amenbo` `2,300 ms/call`), sempre sob `!demo_playing`. |
+| **T26** | **Sub-Menu `EFEITOS DE FASE & CPU` (`menu_page = 1`) no `zmenu` (`L+R+Baixo` / `*`):** `8` toggles ao vivo persistidos em `udata/gfx.cfg` (`footprints`, `partner_ai`, `flora_fauna`, `weather`, `crowds`, `mirrors_water`, `shadows`, `fx_glare`) | **Média/Alta (QoL + FPS)** | Auditoria completa dos `41` diretórios de `modules/` em `docs/submenu-features-fases-zmenu-2026-12-02.md` (`footprints_run` `#4` global com `13.797 ms` self, `beach_bkusa_step` `7.697 ms` incl, espelhos `stg03`, multidões `adv*`, chuva/neve), documentando todas as guardas de gameplay (`shadow_draw` retorno `ground`, `stg07/mirror.c`, `stg01/fish.c`, `adv*/people.c`, `stg04/traffic.c`, `PU/WC WIND`). |
+| **T22** | **Opcional de localização:** vozes em inglês (`voice=jp\|en`, `~42,5 MiB`) + texturas ocidentais de menu (`sa1_tex_en.pak`, `~8 MiB`) extraídas offline do disco USA Rev A | **Opcional (aguarda decisão)** | Plano fechado em `handoff-2026-12-02.md` (`event_adx_en.zva` `~39 MiB` + `17` `*_E.MLT` `~3,5 MiB` + `sa1_tex_en.pak` `~8 MiB`, cabendo ambos os idiomas em `~470 MiB` na eNAND de 1 GB). |
+| **T23** | **Opcional de localização:** ajuste fino apenas nos modos EN/ES (`en.ztx` / `es.ztx`) | **Baixa (PT-BR já 100%)** | Realinhar por página o resumo de E-102 deslocado 1 slot no próprio disco USA (`0x125b4c080e305033`, `0x6fbbe28cf5bcb895`, `0x9cdbda163b20c403`) e tratar o slot em branco `' '` de `en.ztx` (`0x66224e9ed05692b9`, `くれるのかな？`). |
