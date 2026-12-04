@@ -218,6 +218,9 @@ def build_tex_en_pak(repo: str, out_dir: str, prscomp: str, fh, sa_dir: dict[str
                 he = bytearray(src_h)
                 if (uf & 8) and (jf & 8):
                     he[2:30] = jh[i][2:30]
+                # GBIX: o jogo acha texturas compartilhadas (botoes do pause) pelo indice global do JP
+                if (uf & 1) and (jf & 1) and uf == jf and len(he) == len(jh[i]):
+                    he[-4:] = jh[i][-4:]
                 merged_h.append(he)
                 merged_p.append(_jp[i] if use_jp else up[i])
             rebuilt = build_pvm(uf, merged_h, merged_p)

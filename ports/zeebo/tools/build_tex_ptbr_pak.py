@@ -122,6 +122,13 @@ def main() -> int:
                 report['skipped_containers'][jp_name] = 'PVM ilegivel'; continue
             flags, hdr, pvrs = parsed
             pvrs = list(pvrs)
+            # GBIX: o codigo do jogo acha texturas compartilhadas (ex.: botoes do pause em CON_REGULAR/GAMEOVER)
+            # pelo indice global do PVM JP; o pak EN guarda o GBIX US, e o botao some. Restaura o do JP.
+            jp_parsed = parse_pvm(prs.d(open(jp_path, 'rb').read()))
+            if jp_parsed and (jp_parsed[0] & 1) and (flags & 1) and jp_parsed[0] == flags:
+                for i in range(min(len(jp_parsed[1]), len(hdr))):
+                    if len(hdr[i]) == len(jp_parsed[1][i]):
+                        hdr[i][-4:] = jp_parsed[1][i][-4:]
             for x in todo:
                 s = x['slot']
                 r = {'slot': s, 'id': x['id']}
