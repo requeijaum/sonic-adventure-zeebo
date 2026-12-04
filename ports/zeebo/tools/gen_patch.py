@@ -184,6 +184,16 @@ PATCHES = {
          '{\n'
          '    int code;\n'
          '\n'
+         '    text = zloc_translate(text);\n'),
+        ('        bitmap_print_centered(&choice->bitmap, *lines++);\n',
+         '        bitmap_print_centered(&choice->bitmap, zloc_translate(*lines++));\n'),
+        ('struct thread *bitmap_choose(const char *text)\n'
+         '{\n'
+         '    struct thread *thread;\n',
+         'struct thread *bitmap_choose(const char *text)\n'
+         '{\n'
+         '    struct thread *thread;\n'
+         '\n'
          '    text = zloc_translate(text);\n')],
     'src/player/sonic.c': [
         ('#include "sound/sound.h"\n',

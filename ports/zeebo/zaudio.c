@@ -1951,8 +1951,8 @@ void zaudio_bgm_heartbeat(void)
     }
     stg = (&stage_current != 0) ? (int)stage_current : -1;
     act = (&act_current != 0) ? (int)act_current : 0;
-    if (stg == 34) {
-        return; /* STAGE_PAST: santuario do passado nao tem BGM por design */
+    if (stg == 34 || (stg >= 35 && stg <= 38) || stg == 42) {
+        return; /* STAGE_PAST (34), minigames (35..38) e Chao Race (42): nao puxar music_saved do campo */
     }
     if (stg >= 39 && stg <= 41) {
         if (stream_request_music != 0) {
@@ -1968,7 +1968,7 @@ void zaudio_bgm_heartbeat(void)
     if (stream_request_and_save_music != 0) {
         int def_bgm = -1;
 
-        if (stg == 26) def_bgm = 76; /* MUSIC_S_SQUARE */
+        if (stg >= 26 && stg <= 28) def_bgm = 76; /* MUSIC_S_SQUARE */
         else if (stg == 33) def_bgm = (act == 3) ? 42 : 67; /* MUSIC_FINALEG1 : MUSIC_MSTCLN */
         else if (stg >= 29 && stg <= 32) def_bgm = 31; /* MUSIC_EGCARER1 */
         if (def_bgm >= 0) {

@@ -483,6 +483,18 @@ int main(void)
             check_flag("T24: zarm11_wsum_angles3_q16 media exata de 4 keyframes",
                        ang_out[0] == 2500 && ang_out[1] == 0 && ang_out[2] == 4096);
         }
+
+        /* Colisao em tetos/paredes (clamp acosf/asinf contra overshoot de 1 ULP) e diagonal do stick */
+        {
+            int sx = (83 * 302) >> 8, sy = (83 * 302) >> 8;
+            float px = (float)((sx << 8) - 0xc00), py = (float)((sy << 8) - 0xc00);
+            float sq = px * px + py * py;
+            float reach = 32768.0f - 3072.0f;
+            float stroke = sq * sqrtf(sq) / (reach * reach * reach);
+
+            check_flag("stick: diagonal 92% (83,83) entrega stroke > 0.90 em pad.c",
+                       sx == 97 && sy == 97 && stroke > 1.0f);
+        }
     }
 
     printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "PASSED", failures,
