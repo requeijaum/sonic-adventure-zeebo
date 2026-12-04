@@ -211,7 +211,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Apunta al núcleo de su cabeza!",
     ),
     "カオスのスキをついてアタマを\n攻撃するのよ！": (
-        "Aproveite a brecha do Chaos e\nataque a cabeça dele!",
+        "Aproveite a brecha do Caos e\nataque a cabeça dele!",
         "Wait for an opening and strike\nChaos in the head!",
         "¡Aprovecha cuando Chaos baje la guardia\ny ataca su cabeza!",
     ),
@@ -226,22 +226,22 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Puedes devolver las pequeñas bolas\nde agua con tus puñetazos!",
     ),
     "カオスが沼からアタマを出す時が攻撃するチャンスよ！": (
-        "Ataque quando o Chaos tirar a cabeça do pântano!",
+        "Ataque quando o Caos tirar a cabeça do pântano!",
         "Attack when Chaos pokes his head out of the swamp!",
         "¡Ataca cuando Chaos saque la cabeza del pantano!",
     ),
     "カオスを凍らせることができれば…。\n凍らせる方法を考えて。": (
-        "Se ao menos pudéssemos congelar o Chaos...\nPense num jeito de congelá-lo!",
+        "Se ao menos pudéssemos congelar o Caos...\nPense num jeito de congelá-lo!",
         "If only you could freeze Chaos...\nFind a way to freeze him!",
         "Si pudieras congelar a Chaos...\n¡Piensa en una forma de congelarlo!",
     ),
     "エッグマンの出す衛星をカオスの口の中\nに投げ入れて！": (
-        "Jogue as sondas congelantes do Eggman\ndentro da boca do Chaos!",
+        "Jogue as sondas congelantes do Eggman\ndentro da boca do Caos!",
         "Throw Eggman's freezing probes\ninto Chaos's mouth!",
         "¡Lanza las sondas congelantes de Eggman\ndentro de la boca de Chaos!",
     ),
     "そうすれば、カオスは凍って無防備に\nなる。そのときが攻撃のチャンスよ！": (
-        "Assim o Chaos ficará congelado e\ndesprotegido. Hora de atacar!",
+        "Assim o Caos ficará congelado e\ndesprotegido. Hora de atacar!",
         "That will freeze Chaos solid and\ngive you a chance to attack!",
         "¡Así Chaos quedará congelado e indefenso!\n¡Será tu oportunidad de atacar!",
     ),
@@ -251,7 +251,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Lanza el señuelo justo hacia\ndonde está Froggy!",
     ),
     "カオスが近づいた時がチャンスよ！": (
-        "Quando o Chaos chegar perto, é a sua chance!",
+        "Quando o Caos chegar perto, é a sua chance!",
         "Your chance is when Chaos comes close!",
         "¡Tu oportunidad es cuando Chaos se acerque!",
     ),
@@ -266,7 +266,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Al alcanzar la velocidad máxima,\nte convertirás en una flecha de luz!",
     ),
     "その状態でカオスに体当たりよ！": (
-        "Atingindo essa velocidade, avance contra o Chaos!",
+        "Atingindo essa velocidade, avance contra o Caos!",
         "At top speed, charge right into Chaos!",
         "¡A máxima velocidad, embiste contra Chaos!",
     ),

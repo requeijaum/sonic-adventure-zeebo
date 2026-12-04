@@ -33,6 +33,7 @@ TERMS = {
     'Lost World': ('Mundo Perdido', 'm'),
     'Final Egg': ('Egg Final', 'm'),
     'Speed Highway': ('Rodovia Veloz', 'f'),
+    'Chaos': ('Caos', 'm'),   # o mod usa Caos (texturas dos chefes e dialogo)
 }
 # preposicao sem artigo -> forma com artigo, por genero
 PREP = {
