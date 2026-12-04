@@ -343,7 +343,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "Identidad verificada.",
     ),
     "氷の石…どこかのカギみたいだ、\nミスティックルーインで使うのかな": (
-        "Pedra de Gelo... Parece uma chave.\nTalvez sirva em Mystic Ruins!",
+        "Pedra de Gelo... Parece uma chave.\nTalvez sirva nas Ruínas Místicas!",
         "Ice Stone... Looks like a key.\nMaybe I can use it in Mystic Ruins!",
         "Piedra de Hielo... Parece una llave.\n¡Quizá sirva en Mystic Ruins!",
     ),
@@ -373,17 +373,17 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "No encaja. Parece ser la llave equivocada.",
     ),
     "カートパス…これでトゥインクル\nサーキットに入場できるみたい": (
-        "Passe de Kart... Com isto posso\nentrar no Twinkle Circuit!",
+        "Passe de Kart... Com isto posso\nentrar na Pisca-Pista!",
         "Kart Pass... With this I can\nenter Twinkle Circuit!",
         "Pase de Kart... ¡Con esto puedo\nentrar en Twinkle Circuit!",
     ),
     "トゥインクルサーキットへようこそ！": (
-        "Bem-vindo ao Twinkle Circuit!",
+        "Bem-vindo à Pisca-Pista!",
         "Welcome to Twinkle Circuit!",
         "¡Bienvenido a Twinkle Circuit!",
     ),
     "トゥインクルパークへようこそ！": (
-        "Bem-vindo ao Twinkle Park!",
+        "Bem-vindo ao Pisca-Parque!",
         "Welcome to Twinkle Park!",
         "¡Bienvenido a Twinkle Park!",
     ),
@@ -398,12 +398,12 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Las parejas entran gratis hoy!",
     ),
     "トゥインクルサーキットがオープン！\nカートパスを持っている方は入場できます": (
-        "O Twinkle Circuit está aberto!\nApresente o Passe de Kart para entrar.",
+        "A Pisca-Pista está aberta!\nApresente o Passe de Kart para entrar.",
         "Twinkle Circuit is now open!\nKart Pass holders may enter.",
         "¡Twinkle Circuit ya está abierto!\nPresenta el Pase de Kart para entrar.",
     ),
     "トゥインクルパーク\nただいまメンテナンス中": (
-        "Twinkle Park:\nEm manutenção no momento.",
+        "Pisca-Parque:\nEm manutenção no momento.",
         "Twinkle Park:\nClosed for maintenance.",
         "Twinkle Park:\nCerrado por mantenimiento.",
     ),
@@ -468,12 +468,12 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Activa este interruptor para que\naparezcan anillos en la sala!",
     ),
     "近くにスカイデッキ入り口の\nスイッチがあるわ。探してみて。": (
-        "O botão de acesso ao Sky Deck está\npor perto. Procure ao redor!",
+        "O botão de acesso ao Convés Aéreo está\npor perto. Procure ao redor!",
         "The switch for the Sky Deck entrance\nis nearby. Look around!",
         "El botón de entrada al Sky Deck está\ncerca. ¡Búscalo!",
     ),
     "「スカイデッキ」の入り口を探して！": (
-        "Procure a entrada para o Sky Deck!",
+        "Procure a entrada para o Convés Aéreo!",
         "Find the entrance to Sky Deck!",
         "¡Busca la entrada al Sky Deck!",
     ),
@@ -483,7 +483,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Dirígete al camarote del capitán!",
     ),
     "「スカイデッキ」の入り口を探して。\nマスターエメラルドはそこよ！": (
-        "Encontre a entrada do Sky Deck.\nA Esmeralda Mestre está lá!",
+        "Encontre a entrada do Convés Aéreo.\nA Esmeralda Mestre está lá!",
         "Find the entrance to Sky Deck.\nThe Master Emerald is there!",
         "Busca la entrada al Sky Deck.\n¡La Master Emerald está allí!",
     ),
@@ -503,7 +503,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "Monorraíl en servicio. Pulsa el\nbotón para llamar al vagón.",
     ),
     "『ホットシェルター』カラ\n外ニ出ルコトガ 可能…": (
-        "É possível sair para o exterior\natravés do Hot Shelter...",
+        "É possível sair para o exterior\natravés do Abrigo Ardente...",
         "Exit to the outside is possible\nthrough Hot Shelter...",
         "Es posible salir al exterior\na través de Hot Shelter...",
     ),
@@ -543,12 +543,12 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Mantén el botón de acción y gira\nla palanca para rotar el martillo!",
     ),
     "「ホットシェルター」を抜ければ\n外へ出られそうよ。がんばって！": (
-        "Atravesse o Hot Shelter para sair\nda nave. Boa sorte!",
+        "Atravesse o Abrigo Ardente para sair\nda nave. Boa sorte!",
         "Go through Hot Shelter to get\noutside. Good luck!",
         "¡Atraviesa Hot Shelter para salir\nal exterior! ¡Buena suerte!",
     ),
     "あなたの仲間なら\n「ホットシェルター」にいるわ。": (
-        "Seus companheiros estão presos\ndentro do Hot Shelter!",
+        "Seus companheiros estão presos\ndentro do Abrigo Ardente!",
         "Your friends are being held\ninside Hot Shelter!",
         "¡Tus amigos están encerrados\ndentro de Hot Shelter!",
     ),
@@ -563,7 +563,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¿Qué ocurre?\n¿Por qué tardas tanto?",
     ),
     "はやく エッグキャリアを\n追いかけないと！": (
-        "Precisamos perseguir o Egg Carrier\no quanto antes!",
+        "Precisamos perseguir o Egg Cargueiro\no quanto antes!",
         "We need to chase after the\nEgg Carrier right away!",
         "¡Tenemos que perseguir al\nEgg Carrier cuanto antes!",
     ),
@@ -593,7 +593,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡El taller de Tails está\nmuy cerca de aquí!",
     ),
     "\tステーションスクエアへ行けば\n\t何かみつかるはず": (
-        "Se for para Station Square,\nvocê deve encontrar alguma pista!",
+        "Se for para a Capital Terminal,\nvocê deve encontrar alguma pista!",
         "Head to Station Square and\nyou might find a clue!",
         "¡Si vas a Station Square,\nseguro encontrarás alguna pista!",
     ),
@@ -900,7 +900,7 @@ CURATED_TRILINGUAL: dict[str, tuple[str, str, str]] = {
         "¡Espera a que el cañón se nivele\ny dispara dentro!",
     ),
     "この制御レバーを押すか引くかすれば\n船の傾きをコントロールできるはずよ。": (
-        "Empurre ou puxe esta alavanca para\ncontrolar a inclinação do Egg Carrier!",
+        "Empurre ou puxe esta alavanca para\ncontrolar a inclinação do Egg Cargueiro!",
         "Push or pull this control lever\nto tilt the Egg Carrier!",
         "¡Empuja o tira de esta palanca para\ninclinar el Egg Carrier!",
     ),

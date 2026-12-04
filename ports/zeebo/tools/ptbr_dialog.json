@@ -67,7 +67,7 @@
 "00a57ca8a1d962a6": {
 "en": "There you are, dead ahead!\nThe Egg Carrier!",
 "es": "¡Ahí está! ¡enfrente de mí!\n¡El Egg Carrier!",
-"pt": "Aí está ele, bem à frente!\nO Egg Carrier!"
+"pt": "Aí está ele, bem à frente!\nO Egg Cargueiro!"
 },
 "00ba760c4d2fb463": {
 "en": "We're the exploration \nparty searching for the ruins.",
@@ -87,7 +87,7 @@
 "00facaffa073ba65": {
 "en": "\tsearching in Mystic Ruins!",
 "es": "\tEmeralds! ¡Empecemos en Mystic Ruins!",
-"pt": "\tEsmeraldas do Caos! Vamos começar procurando em Mystic Ruins!"
+"pt": "\tEsmeraldas do Caos! Vamos começar procurando nas Ruínas Místicas!"
 },
 "011d1a590caf7eb2": {
 "en": "We can't let that monster get\nany bigger. It could get ugly!",
@@ -327,7 +327,7 @@
 "04c2c4e03c15e483": {
 "en": "\tMystic Ruins to search for the",
 "es": "\ta Mystic Ruins en busca de la Emerald.",
-"pt": "\tMystic Ruins, em busca da Esmeralda."
+"pt": "\tRuínas Místicas, em busca da Esmeralda."
 },
 "04e229f2bb367546": {
 "en": "We better investigate it.",
@@ -457,7 +457,7 @@
 "06d2a88a543ca221": {
 "en": "\ttoday! The sign at Twinkle Park says there",
 "es": "\tcreer la suerte que tengo hoy! La señal en",
-"pt": "\tO letreiro do Twinkle Park diz que tem uma promoção especial para casais!"
+"pt": "\tO letreiro do Pisca-Parque diz que tem uma promoção especial para casais!"
 },
 "06d76d6bd97bd8d2": {
 "en": "\tI woke up to find myself near",
@@ -507,7 +507,7 @@
 "08bcda3386379818": {
 "en": "\tmet in Station Square! It transformed",
 "es": "\tel que peleé en Station Square!",
-"pt": "\tbriguei em Station Square!"
+"pt": "\tbriguei na Capital Terminal!"
 },
 "0914849c8870e8e6": {
 "en": "And it took her to the \nstation.  I'm serious!",
@@ -652,7 +652,7 @@
 "0b8308a4e7e03815": {
 "en": "\tThe Lost World was located in the",
 "es": "\tpero llámame Knuckles. The Lost",
-"pt": "\tmas me chame de Knuckles. Lost World ficava"
+"pt": "\tmas me chame de Knuckles. Mundo Perdido ficava"
 },
 "0bb9eb8237e16725": {
 "en": "Chaos only used the negative power \nof the Emeralds.",
@@ -772,7 +772,7 @@
 "0f1d722b47c26a7e": {
 "en": "\tcatch up to the Egg Carrier! Sonic",
 "es": "\talcanzar al Egg Carrier. Sonic me dijo",
-"pt": "\tchegamos ao Egg Carrier!"
+"pt": "\tchegamos ao Egg Cargueiro!"
 },
 "0f5233cf92333f25": {
 "en": "She seemed hungry, but now \nshe's just standing there.",
@@ -937,7 +937,7 @@
 "1202fe8337e683cb": {
 "en": "So that's the Station \nSquare casino!",
 "es": "Aquí está, ¡el Casino \nde Station Square!",
-"pt": "Como esperado do cassino\nde Station Square!"
+"pt": "Como esperado do cassino\nda Capital Terminal!"
 },
 "120d6fc6bc0935b9": {
 "en": "No!  He's got the last Emerald!",
@@ -952,7 +952,7 @@
 "125b4c080e305033": {
 "en": "\trescue the animals. I rescued E-103 Delta in the Windy Valley. Search for the other E-series commencing.",
 "es": "\tRobotnik por voluntad propia. Ahora, voy a ir a rescatar a los animales. Rescaté a E-103 Delta en Windy Valley. Comenzando la búsqueda de otros E-series.",
-"pt": "\tAgora vou resgatar os animais. Resgatei E-103 Delta em Windy Valley. Iniciando busca dos outros da série-E."
+"pt": "\tAgora vou resgatar os animais. Resgatei E-103 Delta no Vale Ventania. Iniciando busca dos outros da série-E."
 },
 "129f9323948cb375": {
 "en": "First come, first served,\nthey say.",
@@ -977,7 +977,7 @@
 "12b94c2860e6d21f": {
 "en": "This Egg Carrier 2 was made because\nsomething like this could happen.",
 "es": "Construí el Egg Carrier 2 \npor si acaso pasaba algo así.",
-"pt": "Eu preparei o Egg Carrier 2\npensando que algo assim poderia acontecer!"
+"pt": "Eu preparei o Egg Cargueiro 2\npensando que algo assim poderia acontecer!"
 },
 "12c368631dfc80b8": {
 "en": "\tSonic was amazed at how gullible I was",
@@ -987,7 +987,7 @@
 "12cd2f6ebb990a08": {
 "en": "Being here in Station \nSquare's like",
 "es": "Estar en un sitio como \nStation Square",
-"pt": "Estar num lugar como\nStation Square"
+"pt": "Estar num lugar como a\nCapital Terminal"
 },
 "12e093274dcbb49a": {
 "en": "\toff again! Froggy, where, oh where did you",
@@ -1052,7 +1052,7 @@
 "143b99ef7e15856c": {
 "en": "Final Egg",
 "es": "Final Egg",
-"pt": "Final Egg"
+"pt": "Egg Final"
 },
 "145785afae15d0d4": {
 "en": "\tthat gives up easily! Let's find a way to",
@@ -1282,7 +1282,7 @@
 "18c1411a06965fc3": {
 "en": "So this must be the Sky Deck, huh?",
 "es": "Éste debe de ser el Sky Deck, ¿no?",
-"pt": "Então aqui na frente é\no 'Sky Deck'!"
+"pt": "Então aqui na frente é\no 'Convés Aéreo'!"
 },
 "18d2a6b10b43a2c7": {
 "en": "Oh please!",
@@ -1597,7 +1597,7 @@
 "1e04e7daa70743e6": {
 "en": "That robot said Dr. Eggman's base\nis in the Mystic Ruins.",
 "es": "El robot dijo que la base del doctor \nEggman está en Mystic Ruins.",
-"pt": "Aquele robô disse que a base\nfica em Mystic Ruins."
+"pt": "Aquele robô disse que a base\nfica nas Ruínas Místicas."
 },
 "1e17647962d448ca": {
 "en": "Out of order.",
@@ -1737,7 +1737,7 @@
 "213ff55181c1e9fd": {
 "en": "This is the center of \nStation Square.",
 "es": "Éste es el centro de \nStation Square.",
-"pt": "Esta é a estação central\nde Station Square."
+"pt": "Esta é a estação central\nda Capital Terminal."
 },
 "2150d57db549dc6e": {
 "en": "Thanks, Sonic.",
@@ -1842,7 +1842,7 @@
 "227306a25ffbd4cc": {
 "en": "Hot Shelter: \nE-series location confirmed.",
 "es": "Hot Shelter: \nConfirmada la localización de E-series.",
-"pt": "Confirmada a presença de uma\nunidade da série E no 'Hot Shelter'."
+"pt": "Confirmada a presença de uma\nunidade da série E no 'Abrigo Ardente'."
 },
 "22963961a8436d4c": {
 "en": "\tKnuckles suddenly attacked me.",
@@ -1857,7 +1857,7 @@
 "2309716926d29b56": {
 "en": "A lot goes on around here,\nbut Station Square's \na nice town.",
 "es": "Aquí siempre están pasando cosas \ninteresantes \nen Station Square no \ntienes tiempo de aburrirte.",
-"pt": "Rolam várias coisas por aqui,\nmas Station Square\né uma cidade legal."
+"pt": "Rolam várias coisas por aqui,\nmas a Capital Terminal\né uma cidade legal."
 },
 "231660d3aa9e6018": {
 "en": "\the do that? That Eggman must have",
@@ -1952,7 +1952,7 @@
 "24677caaef88093a": {
 "en": "Now, what do you say \nwe nail those guys?",
 "es": "Bueno, ¿qué opinas si\nles damos una lección?",
-"pt": "Certo, Tails!\nVamos pro Egg Carrier!"
+"pt": "Certo, Tails!\nVamos pro Egg Cargueiro!"
 },
 "2482ee11a9176c76": {
 "en": "Doesn't matter if the \ncasino triples in size or\neven if they build an entire \namusement park here...",
@@ -1962,7 +1962,7 @@
 "248bc240e59f62b8": {
 "en": "\tRuins to search once again.",
 "es": "\tpara continuar la búsqueda.",
-"pt": "\tMystic Ruins para procurar de novo."
+"pt": "\tRuínas Místicas para procurar de novo."
 },
 "2497f04b4eb02e35": {
 "en": "Okay, I'm going in again. \nNow what?",
@@ -2042,7 +2042,7 @@
 "25ea189c8c1adf72": {
 "en": "\tam off to Station Square!",
 "es": "\thora de ir a Station Square!",
-"pt": "\tam off to Station Square!"
+"pt": "\tam off to Capital Terminal!"
 },
 "261f9b95c07a3698": {
 "en": "Let's move!",
@@ -2112,7 +2112,7 @@
 "2719a1b66316ea8e": {
 "en": "\tIcecap. Now, I have 2! Fantastic!",
 "es": "\tIcecap. ¡Ya tengo 2! ¡Fantástico!",
-"pt": "\tem Ice Cap. Agora tenho 2! Fantástico!"
+"pt": "\tno Pico Nevasca. Agora tenho 2! Fantástico!"
 },
 "2725c75f737025e9": {
 "en": "I saw him hopping toward \nthe beach.",
@@ -2132,7 +2132,7 @@
 "275ed151f239dcbc": {
 "en": "Hot Shelter",
 "es": "Hot Shelter",
-"pt": "Hot Shelter"
+"pt": "Abrigo Ardente"
 },
 "2770fbb83a4d1cce": {
 "en": "He helped me before \nby letting me escape.",
@@ -2217,7 +2217,7 @@
 "2895134a10f8ab93": {
 "en": "Use the Ice Stone\nin the Mystic Ruins.",
 "es": "Utiliza la Ice Stone\nen Mystic Ruins.",
-"pt": "Parece que a \"Pedra de Gelo\"\nse usa em Mystic Ruins."
+"pt": "Parece que a \"Pedra de Gelo\"\nse usa nas Ruínas Místicas."
 },
 "28ac23668594cdfa": {
 "en": "I know something that might.",
@@ -2362,7 +2362,7 @@
 "2b1df5e5384a0f38": {
 "en": "I just saw him \nin front of Twinkle Park.",
 "es": "Le vi enfrente \ndel Twinkle Park.",
-"pt": "Eu o vi na frente do\nTwinkle Park."
+"pt": "Eu o vi na frente do\nPisca-Parque."
 },
 "2b3b15c44778307f": {
 "en": "I swear I just saw a red robot\nrunning through the jungle.",
@@ -2492,7 +2492,7 @@
 "2cb0424f3836f5db": {
 "en": "\tEmerald in Casinopolis, suddenly",
 "es": "\ten Casinópolis, de repente",
-"pt": "\tEsmeralda do Caos em Casinopolis,"
+"pt": "\tEsmeralda do Caos na Cassinolândia,"
 },
 "2cbdf81ad8796733": {
 "en": "\twonder if that robot is OK? You know,",
@@ -2507,7 +2507,7 @@
 "2ce3f32418cde9e9": {
 "en": "It's in the Mystic Ruins.   \nThe fastest way is by train.",
 "es": "está en Mystic Ruins.\nPara ir, lo mejor es el tren.",
-"pt": "Fica em Mystic Ruins.\nO jeito mais rápido é de trem."
+"pt": "Fica nas Ruínas Místicas.\nO jeito mais rápido é de trem."
 },
 "2cf7786aef384804": {
 "en": "Shooting 2",
@@ -2562,7 +2562,7 @@
 "2d67f5aa1c168c55": {
 "en": "\tI chased after the Egg Carrier",
 "es": "\tPerseguí al Egg Carrier para",
-"pt": "\tPersegui o Egg Carrier para"
+"pt": "\tPersegui o Egg Cargueiro para"
 },
 "2d91740e5a31e6b8": {
 "en": "Where do you think you're going, Amy?",
@@ -2662,7 +2662,7 @@
 "2f2101e181016aca": {
 "en": "you never know when \nhe'll be back.\nHe's probably at the \nMystic Ruins\nlooking for ancient relics.",
 "es": "nunca sabes cuando \nva a volver.\nSeguramente esté en \nMystic Ruins\nbuscando reliquias.",
-"pt": "nunca se sabe quando\nele vai voltar.\nEle deve estar em\nMystic Ruins\nprocurando relíquias\nantigas."
+"pt": "nunca se sabe quando\nele vai voltar.\nEle deve estar nas\nRuínas Místicas\nprocurando relíquias\nantigas."
 },
 "2f277beb83b7cd44": {
 "en": "What?  What happened?",
@@ -2712,7 +2712,7 @@
 "3047053f462bf1f8": {
 "en": "No matter!   I will destroy\nStation Square anyway!",
 "es": "¡No importa! De todas formas \nvoy a destruir Station Square",
-"pt": "Não importa! De qualquer forma\nvou destruir Station Square!"
+"pt": "Não importa! De qualquer forma\nvou destruir a Capital Terminal!"
 },
 "30645eebcb6368c6": {
 "en": "Must save...",
@@ -2857,7 +2857,7 @@
 "338a7afcae66e4ab": {
 "en": "\tto the Egg Carrier. Let's go!",
 "es": "\tme conducirá al Egg Carrier. ¡Vamos!",
-"pt": "\tele vai me levar ao Egg Carrier. Vamos!"
+"pt": "\tele vai me levar ao Egg Cargueiro. Vamos!"
 },
 "33c7e33811b9128e": {
 "en": "Looks like a dead end.",
@@ -2867,7 +2867,7 @@
 "340d26e251c46304": {
 "en": "Welcome to Emerald Coast!",
 "es": "¡Bienvenidos a Emerald Coast!",
-"pt": "Bem-vindos à Emerald Coast!"
+"pt": "Bem-vindos à Praia Esmeralda!"
 },
 "343bf190246da6f5": {
 "en": "I joined the expedition so \nI could help",
@@ -2942,7 +2942,7 @@
 "35be5b9c28e35ea9": {
 "en": "He's probably at the \nMystic Ruins now.\nDid you happen to meet him?",
 "es": "Probablemente ahora esté \nen Mystic Ruins.\n¿No lo habrás visto?",
-"pt": "Ele deve estar agora\nem Mystic Ruins.\nVocê não o encontrou por lá?"
+"pt": "Ele deve estar agora\nnas Ruínas Místicas.\nVocê não o encontrou por lá?"
 },
 "35e68d54b0791683": {
 "en": "He hopped off toward \ncity hall.",
@@ -3012,7 +3012,7 @@
 "37e1b4171c38a717": {
 "en": "\tI should return to Mystic Ruins",
 "es": "\tDebo volver a Mystic Ruins y buscar a",
-"pt": "\tDevo voltar a Mystic Ruins e procurar"
+"pt": "\tDevo voltar às Ruínas Místicas e procurar"
 },
 "37f67ba7dbbb0e3b": {
 "en": "It sure looks real to me.",
@@ -3057,7 +3057,7 @@
 "38d9ff9f3cd330e1": {
 "en": "Twinkle Park",
 "es": "Twinkle Park",
-"pt": "Twinkle Park"
+"pt": "Pisca-Parque"
 },
 "38ed82dc947bcd84": {
 "en": "Glad you finally made it! \nI thought you got lost, or something!",
@@ -3142,7 +3142,7 @@
 "3a0c65d28d7e4528": {
 "en": "\tCarrier, but it's so huge it's really",
 "es": "\tel Egg Carrier, ¡pero es tan grande que es muy",
-"pt": "\tescondido no Egg Carrier, mas é tão enorme"
+"pt": "\tescondido no Egg Cargueiro, mas é tão enorme"
 },
 "3a4b07a9aa709116": {
 "en": "This big, mysterious \ncreature... \nWhatcha' say I name it \n\"Bigfoot?\"",
@@ -3277,7 +3277,7 @@
 "3dc7af82f67f0385": {
 "en": "\tof my carelessness, one of them was",
 "es": "\tcuidado, ¡Eggman logró arrebatárnosla!",
-"pt": "\tCaos em Casinopolis, mas o Eggman"
+"pt": "\tCaos na Cassinolândia, mas o Eggman"
 },
 "3dd09ed81b99b42d": {
 "en": "......",
@@ -3452,7 +3452,7 @@
 "40a695835af17690": {
 "en": "is Twinkle Park.  \nThey're having a \ncouple's special.",
 "es": "es Twinkle Park.  \nTienen una oferta para \nparejas.",
-"pt": "é o Twinkle Park.\nEstão com uma promoção\nespecial para casais."
+"pt": "é o Pisca-Parque.\nEstão com uma promoção\nespecial para casais."
 },
 "40cefe27873816ab": {
 "en": "If he gets that last Chaos Emerald, \nwe're done for!",
@@ -3507,7 +3507,7 @@
 "42045c86ba506b02": {
 "en": "A frog has been hopping \nall over Station Square.",
 "es": "Hemos visto a una rana \ndando vueltas por Station Square.",
-"pt": "Um sapo tem pulado\npor toda Station Square."
+"pt": "Um sapo tem pulado\npor toda a Capital Terminal."
 },
 "422a846f60bcb0f1": {
 "en": "Well... I...\nI just can't sit still!",
@@ -3622,7 +3622,7 @@
 "43a6f087dfc25fcc": {
 "en": "Mysterious stone has been \nfound near Twinkle Park!",
 "es": "¡Se ha encontrado una misteriosa \npiedra cerca Twinkle Park!",
-"pt": "Pedra estranha é\nabandonada perto de\nTwinkle Park!"
+"pt": "Pedra estranha é\nabandonada perto do\nPisca-Parque!"
 },
 "43a7f478ba0f4755": {
 "en": "This weird robot came out \nof nowhere!",
@@ -3717,7 +3717,7 @@
 "44b00365a69cc7b2": {
 "en": "Hey!  Have you been to \nTwinkle Park yet?",
 "es": "¡Eh!  ¿Todavía no has ido \na Twinkle Park?",
-"pt": "Ei! Já foi\nao Twinkle Park?"
+"pt": "Ei! Já foi\nao Pisca-Parque?"
 },
 "44c82e357dfbbb80": {
 "en": "Amy was just here. Seems \nshe had quite an adventure.",
@@ -3972,7 +3972,7 @@
 "4a6ce6085ba3c269": {
 "en": "Oh, a customer, I'm sorry.  \nStation Square Central!\nThis train's heading to \nMystic Ruins.",
 "es": "¡Oh, un cliente!, disculpe.  \n¡Station Square Central!\n¡Este tren va a \nMystic Ruin!",
-"pt": "Ah, um cliente! Desculpe!\nStation Square Central!\nEste trem vai para\nMystic Ruins."
+"pt": "Ah, um cliente! Desculpe!\nCapital Terminal Central!\nEste trem vai para as\nRuínas Místicas."
 },
 "4a6ceb085ba3cae8": {
 "en": "Watch your step.",
@@ -4242,7 +4242,7 @@
 "4ee1e71ac231aa3b": {
 "en": "A huge flying object is \nheading for Station Square!",
 "es": "¡Una nave enorme viene \nhacia Station Square!",
-"pt": "Um objeto voador gigante\nse aproxima de Station Square!"
+"pt": "Um objeto voador gigante\nse aproxima da Capital Terminal!"
 },
 "4efaaf4e4354369f": {
 "en": "After Grandma's death,\nhe made his move...",
@@ -4347,7 +4347,7 @@
 "51747686d761683e": {
 "en": "The Sky Deck entrance is open.",
 "es": "La entrada al Sky Deck está abierta.",
-"pt": "A entrada do Sky Deck\nestá aberta."
+"pt": "A entrada do Convés Aéreo\nestá aberta."
 },
 "517702448fbf9da0": {
 "en": "We're on strike now.\nWe know it's causing \nproblems, but...",
@@ -4587,7 +4587,7 @@
 "54fe964d51dcea7f": {
 "en": "The fate of Station Square \ndepends on me, huh...",
 "es": "El destino de Station Square \ndepende de mí.",
-"pt": "O destino de Station Square\ndepende de mim."
+"pt": "O destino da Capital Terminal\ndepende de mim."
 },
 "550481b8aaea7752": {
 "en": "E-Series... Friends...",
@@ -4797,7 +4797,7 @@
 "587bbb3597a3f307": {
 "en": "\tof the Egg Carrier. After I",
 "es": "\tdel Egg Carrier. Después de que",
-"pt": "\tFugi para a proa do Egg Carrier."
+"pt": "\tFugi para a proa do Egg Cargueiro."
 },
 "58a6b6c1a0aa9bc9": {
 "en": "Must determine location.",
@@ -4942,7 +4942,7 @@
 "5bce700b3145fd41": {
 "en": "Mystic Ruins is the place.\nMany explorers go there, \ntoo.",
 "es": "Mystic Ruins es el sitio.\nMuchos exploradores van \nallí.",
-"pt": "Mystic Ruins é o lugar.\nMuitos exploradores\nvão lá também."
+"pt": "Ruínas Místicas é o lugar.\nMuitos exploradores\nvão lá também."
 },
 "5bcf4bbe50346f93": {
 "en": "Somebody dropped their \nID card...",
@@ -5152,7 +5152,7 @@
 "605c5523d617e3e4": {
 "en": "Finally!  Station Square...",
 "es": "¡Por fin!  ¡Station Square!",
-"pt": "Finalmente! Station Square..."
+"pt": "Finalmente! Capital Terminal..."
 },
 "6071ffc2b1e05ada": {
 "en": "By the way, a girl with \npink hair came here",
@@ -5327,7 +5327,7 @@
 "62c7093a5ac422d2": {
 "en": "\tNow, both Eggman and I",
 "es": "\tAhora, ambos, Eggman y yo",
-"pt": "\tIce Cap também!"
+"pt": "\tPico Nevasca também!"
 },
 "62dfb56867bafa0b": {
 "en": "Three things will always \nstand tall: the city,",
@@ -5392,7 +5392,7 @@
 "63d040e5a674fb06": {
 "en": "The Hot Shelter entrance\nis closed.",
 "es": "La entrada al Hot Shelter\nestá cerrada.",
-"pt": "A entrada do Hot Shelter\nestá fechada."
+"pt": "A entrada do Abrigo Ardente\nestá fechada."
 },
 "63d880285b35625f": {
 "en": "We'll meet again, my robot friend!",
@@ -5422,7 +5422,7 @@
 "64957fc59be7f99e": {
 "en": "\tand catch up with it on the other side of",
 "es": "\tSaldré corriendo tras el Egg Carrier ¡y",
-"pt": "\tEgg Carrier e alcançá-lo do outro lado"
+"pt": "\tEgg Cargueiro e alcançá-lo do outro lado"
 },
 "6499bf9893fe0b50": {
 "en": "'The controller is the one \nthat unifies the Chaos.'",
@@ -5522,7 +5522,7 @@
 "6676bfedac0a6c16": {
 "en": "\tthe Egg Carrier! This ship is really",
 "es": "\tlocalizar el Egg Carrier! Esta nave es enorme.",
-"pt": "\tno Egg Carrier! Esse navio é realmente enorme."
+"pt": "\tno Egg Cargueiro! Esse navio é realmente enorme."
 },
 "6683fb5884b6df59": {
 "en": "\tEggman's base, but we couldn't find birdie's",
@@ -5532,7 +5532,7 @@
 "66e0ea559f684bc8": {
 "en": "A mysterious monster was\nsighted in Station Square.",
 "es": "Se ha visto un misterioso \nmonstruo en Station Square.",
-"pt": "Um monstro misterioso foi\navistado em Station Square."
+"pt": "Um monstro misterioso foi\navistado na Capital Terminal."
 },
 "66e5c8e53f5e19df": {
 "en": "Do you like the view from \nthe station?",
@@ -5577,7 +5577,7 @@
 "67942b9edd43c5ab": {
 "en": "Station Square's a hub. \nYou know, \nit connects to many \nsatellite cities.",
 "es": "Station Square es la principal... \n¿lo sabías?, \nSe comunica con \nmuchas ciudades satélite.",
-"pt": "Station Square é o centro.\nSabia que ela se conecta\na várias cidades-satélite?"
+"pt": "Capital Terminal é o centro.\nSabia que ela se conecta\na várias cidades-satélite?"
 },
 "6797f21d16909963": {
 "en": "It may become a long battle.",
@@ -5607,7 +5607,7 @@
 "67f362678f278ee9": {
 "en": "This way to Station Square.",
 "es": "A Station Square, por aquí.",
-"pt": "'Rumo a Station Square'"
+"pt": "'Rumo à Capital Terminal'"
 },
 "67ff16d83b1120bf": {
 "en": "Somebody said they have \npirate ship battles",
@@ -5737,7 +5737,7 @@
 "6a8cf583196acd2a": {
 "en": "\tway to the top of Red Mountain,",
 "es": "\tcima de la Red Mountain, pero la",
-"pt": "\ttopo da Red Mountain, mas o navio"
+"pt": "\ttopo do Monte Magma, mas o navio"
 },
 "6adb7f95ff4acbcf": {
 "en": "\tis not around here... Where on earth",
@@ -6007,7 +6007,7 @@
 "6f293296efaf345e": {
 "en": "This must be the way to the Sky Deck!",
 "es": "¡Éste debe de ser el camino al \nSky Deck!",
-"pt": "Então aqui na frente deve ser\no tal 'Sky Deck'...!"
+"pt": "Então aqui na frente deve ser\no tal 'Convés Aéreo'...!"
 },
 "6f3b4897a27967ad": {
 "en": "",
@@ -6042,7 +6042,7 @@
 "6f90001b16ce747b": {
 "en": "Speed Highway",
 "es": "Speed Highway",
-"pt": "Speed Highway"
+"pt": "Rodovia Veloz"
 },
 "6fa973ef2c250baa": {
 "en": "",
@@ -6172,7 +6172,7 @@
 "7227af89178aadbc": {
 "en": "I discovered a Chao Garden \nin the Mystic Ruins!",
 "es": "¡He encontrado un jardín \nen  Mystic Ruins!",
-"pt": "Não acredito, tem até um\nJardim Chao em\nMystic Ruins!"
+"pt": "Não acredito, tem até um\nJardim Chao nas\nRuínas Místicas!"
 },
 "7266909b255f053a": {
 "en": "Nothing's gonna stop me \nfrom enjoying life... \nExcept maybe that \nmissile..!",
@@ -6482,7 +6482,7 @@
 "78418f5c331a844e": {
 "en": "\tStation Square will be destroyed!",
 "es": "\tSquare va a ser destruida! Por",
-"pt": "\ta Station Square será destruída!"
+"pt": "\ta Capital Terminal será destruída!"
 },
 "786b6f7a004d6bfb": {
 "en": "I'll probably be on \nthis floating island forever.",
@@ -6492,7 +6492,7 @@
 "789415e4986a7c5e": {
 "en": "",
 "es": "",
-"pt": "Bem-vindo ao Sky Deck"
+"pt": "Bem-vindo ao Convés Aéreo"
 },
 "78a367936a2b0873": {
 "en": "I bet you'd be mean to him, \nyou bully!",
@@ -6572,7 +6572,7 @@
 "79ec93c0dc031485": {
 "en": "\ttechnology! He has just challenged",
 "es": "\tacaba de retar, para ver si podemos",
-"pt": "\ttenho que atravessar o Sky Deck."
+"pt": "\ttenho que atravessar o Convés Aéreo."
 },
 "79f4eeedf2818a0d": {
 "en": "\twith you and I'll crush you,",
@@ -6922,7 +6922,7 @@
 "7fedc2956fd8137f": {
 "en": "Welcome to Twinkle Park!",
 "es": "¡Bienvenidos a Twinkle Park!",
-"pt": "Bem-vindos ao Twinkle Park!"
+"pt": "Bem-vindos ao Pisca-Parque!"
 },
 "7ffa9e27b2c3eef8": {
 "en": "",
@@ -6987,12 +6987,12 @@
 "80b7a216493bf38f": {
 "en": "Ohhhhh!   \nYou escaped from the Egg Carrier!",
 "es": "¡Ohhhhh! \n¡Te escapaste del Egg Carrier!",
-"pt": "Ahhhh! \nVocê escapou do Egg Carrier!"
+"pt": "Ahhhh! \nVocê escapou do Egg Cargueiro!"
 },
 "80c02a62781ab423": {
 "en": "You wanna hit Twinkle Park \nwith me?",
 "es": "¿Quieres venir a Twinkle Park \nconmigo?",
-"pt": "Quer ir comigo\naté o Twinkle Park?"
+"pt": "Quer ir comigo\naté o Pisca-Parque?"
 },
 "80db8af56f51d622": {
 "en": "But it's such a hassle \ngetting into a bathing suit.",
@@ -7172,7 +7172,7 @@
 "84e2009ab8c8f823": {
 "en": "Windy Valley",
 "es": "Windy Valley",
-"pt": "Windy Valley"
+"pt": "Vale Ventania"
 },
 "84f960d8bc30ba5a": {
 "en": "Since the wind blew nonstop, I moved the wind stone elsewhere.",
@@ -7367,7 +7367,7 @@
 "88aea6c64e0e4a69": {
 "en": "Nothing but peace and \nquiet in Station Square.\nIt's good...\nJust a little dull.",
 "es": "Todo es paz y tranquilidad \nen Station Square.\nEsta bien,\npero es un poco aburrido.",
-"pt": "Station Square está em paz\ntotal.\nÉ bom...\nMas é meio chato."
+"pt": "Capital Terminal está em paz\ntotal.\nÉ bom...\nMas é meio chato."
 },
 "88b92cfb481d864b": {
 "en": "We'll fight 'til we drop!  \nWhat?",
@@ -7477,7 +7477,7 @@
 "8a365e22c8ac9c42": {
 "en": "Egg Carrier <Ammunition Room>",
 "es": "Egg Carrier <Arsenal>",
-"pt": "Egg Carrier <Sala de Munição>"
+"pt": "Egg Cargueiro <Sala de Munição>"
 },
 "8a444d20341a9cf4": {
 "en": "My mom went into the casino, \nbut hasn't come out yet.",
@@ -7532,7 +7532,7 @@
 "8b55aa4d29f47793": {
 "en": "The soil here's a lot \nlike the soil\nat the Mystic Ruins...",
 "es": "El terreno es muy parecido \nal que estudiamos\nen Mystic Ruins...",
-"pt": "Hmm, o solo daqui parece\nmuito com o de\nMystic Ruins..."
+"pt": "Hmm, o solo daqui parece\nmuito com o das\nRuínas Místicas..."
 },
 "8b5f7f68ffc611c5": {
 "en": "\tIn that mysterious world... I saw a",
@@ -7637,7 +7637,7 @@
 "8d0445513bdc2ce3": {
 "en": "\tWindy Valley, so I am off to a good",
 "es": "\tencontrado una Emerald en Windy",
-"pt": "\tEsmeralda em Windy Valley, então comecei bem!"
+"pt": "\tEsmeralda no Vale Ventania, então comecei bem!"
 },
 "8d1f003b7aae040e": {
 "en": "Practically empty at noon. \nPerfect for a walk.",
@@ -7647,7 +7647,7 @@
 "8d3679d54ae72652": {
 "en": "Emerald Coast",
 "es": "Emerald Coast",
-"pt": "Emerald Coast"
+"pt": "Praia Esmeralda"
 },
 "8d500524655dd9aa": {
 "en": "Look!   \nIt says cute couples can get in free!",
@@ -7692,7 +7692,7 @@
 "8dce5e0e791530b8": {
 "en": "You have no idea what this vessel \ncan do!",
 "es": "¡No tienes ni idea de lo \nque esta nave puede hacer!",
-"pt": "Vou te mostrar a verdadeira\nforma da minha fortaleza Egg Carrier!"
+"pt": "Vou te mostrar a verdadeira\nforma da minha fortaleza Egg Cargueiro!"
 },
 "8de17fcd657474af": {
 "en": "I hope the pilot's okay.",
@@ -7712,7 +7712,7 @@
 "8e0b777627fa2a22": {
 "en": "So why don't you go to \nTwinkle Park together?",
 "es": "Entonces, ¿por qué no vais \na Twinkle Park juntos?",
-"pt": "Então por que não vão\njuntos ao Twinkle Park?"
+"pt": "Então por que não vão\njuntos ao Pisca-Parque?"
 },
 "8e10d84bfd24c03c": {
 "en": "No sweat... I'll get him back!\nWatch me!",
@@ -7747,12 +7747,12 @@
 "8e657eeb4ddcfde9": {
 "en": "The Egg Carrier's losing altitude!",
 "es": "¡El Egg Carrier está perdiendo \naltura!",
-"pt": "O Egg Carrier está\nperdendo altitude!"
+"pt": "O Egg Cargueiro está\nperdendo altitude!"
 },
 "8e6ec2634bb32823": {
 "en": "trying to evacuate Station \n Square.\nIt's calmed down now, though...",
 "es": "intentando huir de \nStation Square.\nAhora está más tranquilo...",
-"pt": "tentando fugir de\nStation Square.\nMas já se acalmou um\npouco agora..."
+"pt": "tentando fugir da\nCapital Terminal.\nMas já se acalmou um\npouco agora..."
 },
 "8ea4f403503825f2": {
 "en": "I don't care what it takes to get it.\nJust bring it to me!",
@@ -7762,7 +7762,7 @@
 "8ebfea8625304b0c": {
 "en": "Red Mountain",
 "es": "Red Mountain",
-"pt": "Red Mountain"
+"pt": "Monte Magma"
 },
 "8f0224045eda83bd": {
 "en": "And he can be if we keep him\naway from more Emeralds, right?",
@@ -7802,7 +7802,7 @@
 "8fcc201105265099": {
 "en": "Ice Cap",
 "es": "Ice Cap",
-"pt": "Ice Cap"
+"pt": "Pico Nevasca"
 },
 "8ff750e3643024b3": {
 "en": "Hold down L and R together \nif you are having trouble",
@@ -7912,7 +7912,7 @@
 "9166cf0cda8559d4": {
 "en": "The Sky Deck entrance is closed.",
 "es": "La entrada al The Sky está cerrada.",
-"pt": "A entrada do Sky Deck\nestá fechada."
+"pt": "A entrada do Convés Aéreo\nestá fechada."
 },
 "91a8a87826c68ade": {
 "en": "\tthe Tornado is damaged. Oh, what should I",
@@ -7922,7 +7922,7 @@
 "91bd0e3f6f70e30b": {
 "en": "\tEgg Carrier began to shake! Tails,",
 "es": "\tempezó a temblar! Tails, Amy y tú",
-"pt": "\to Egg Carrier começou a tremer!"
+"pt": "\to Egg Cargueiro começou a tremer!"
 },
 "91f0ea798c373888": {
 "en": "We have to stand up for \nour rights!",
@@ -7987,7 +7987,7 @@
 "93196eeb0a118328": {
 "en": "\tthe Windy Valley! Our search",
 "es": "\tValley! Nuestra búsqueda va bien,",
-"pt": "\tem Windy Valley!"
+"pt": "\tno Vale Ventania!"
 },
 "9347709919d7c1b8": {
 "en": "You've discovered the Life Belt. It\nkeeps you afloat when you're in water.",
@@ -8117,7 +8117,7 @@
 "951eb58f6073c8fc": {
 "en": "Back in Station Square, I see.",
 "es": "De vuelta a Station Square, \npor lo que veo.",
-"pt": "De volta a Station Square,\npelo visto."
+"pt": "De volta à Capital Terminal,\npelo visto."
 },
 "953a410ec3e81591": {
 "en": "You're the second person \nasking about a frog.",
@@ -8227,7 +8227,7 @@
 "96bd8ab34077a021": {
 "en": "Unlocking Hot Shelter sector, now.",
 "es": "Abriendo el sector Hot Shelter.",
-"pt": "Liberando o bloqueio\ndo 'Hot Shelter'."
+"pt": "Liberando o bloqueio\ndo 'Abrigo Ardente'."
 },
 "96db556a06241d4a": {
 "en": "\tEggman, right? No problem!",
@@ -8377,7 +8377,7 @@
 "99816d0a7c61e4af": {
 "en": "\tI ran across the Emerald Coast and found",
 "es": "\tCorrí a lo largo de Emerald Coast y",
-"pt": "\tCorri por Emerald Coast e encontrei"
+"pt": "\tCorri pela Praia Esmeralda e encontrei"
 },
 "998983796ac2e62a": {
 "en": "No way!",
@@ -8447,7 +8447,7 @@
 "9acabcf60da77636": {
 "en": "He's probably still at \nthe Mystic Ruins.\nI wonder if he's found any \nancient artifacts yet?",
 "es": "Seguro que todavía está \nen Mystic Ruins.\nMe pregunto si habrá \nencontrado alguna antigüedad",
-"pt": "Ele deve estar ainda em\nMystic Ruins.\nSerá que já achou alguma\nantiguidade?"
+"pt": "Ele deve estar ainda nas\nRuínas Místicas.\nSerá que já achou alguma\nantiguidade?"
 },
 "9adbd5ea72c2152e": {
 "en": "C'mon, seriously? Stop \ntalking about that frog!",
@@ -8497,7 +8497,7 @@
 "9c311fef5da0016a": {
 "en": "There's only one way to get to me,\nSonic.",
 "es": "Sólo hay una manera de\nllegar hasta mí, Sonic.",
-"pt": "Sonic! Se quiser chegar até mim,\natravesse o 'Sky Deck'!"
+"pt": "Sonic! Se quiser chegar até mim,\natravesse o 'Convés Aéreo'!"
 },
 "9c3473e18a2f83a2": {
 "en": "\tmachine by my own volition. Now, I will",
@@ -8517,7 +8517,7 @@
 "9c7c0dc21dc42805": {
 "en": "Station Square is in danger!\nYou must stop Robotnik, Tails!",
 "es": "¡Station Square está en peligro!\nDebes parar a Robotnik, Tails!",
-"pt": "Station Square está em perigo!\nPare o Dr. Eggman, Tails!"
+"pt": "Capital Terminal está em perigo!\nPare o Dr. Eggman, Tails!"
 },
 "9c8a901b34b3fff3": {
 "en": "Do Not Enter.",
@@ -8562,7 +8562,7 @@
 "9d05050abcfc55f2": {
 "en": "\ta look around Station Square again?",
 "es": "\tque volver a mirar en Station Square.",
-"pt": "\tmais uma olhada em Station Square."
+"pt": "\tmais uma olhada na Capital Terminal."
 },
 "9d08cfa38f6ddad8": {
 "en": "\tdestroy the missile first!",
@@ -8602,7 +8602,7 @@
 "9dcd3a7d510eb950": {
 "en": "\thave to cross Sky Deck to get to",
 "es": "\ttengo que cruzar el Sky Deck para",
-"pt": "\ttenho que atravessar o Sky Deck para"
+"pt": "\ttenho que atravessar o Convés Aéreo para"
 },
 "9de41f029042ef87": {
 "en": "Huh?",
@@ -8667,7 +8667,7 @@
 "9f1a7c9bf83a0beb": {
 "en": "\tEgg Carrier to save E-101 Beta and E-105 Zeta. Mission commencing.",
 "es": "\tir a rescatar a los animales. He llegado al accidentado Egg Carrier para salvar a E-101 Beta y a E-105 Zeta. Comenzando la misión.",
-"pt": "\tresgatar E-101 Beta e E-105 Zeta. Cheguei ao Egg Carrier acidentado. Iniciando busca."
+"pt": "\tresgatar E-101 Beta e E-105 Zeta. Cheguei ao Egg Cargueiro acidentado. Iniciando busca."
 },
 "9f1de8cd3d8e66ba": {
 "en": "By the way, have you been \nto the casino yet?",
@@ -8767,7 +8767,7 @@
 "a09caf8cda284b74": {
 "en": "\tthe Egg Carrier deck. I have received a new",
 "es": "\tAhora estoy armado con el Booster y estoy en",
-"pt": "\tconvés do Egg Carrier. Recebi uma nova"
+"pt": "\tconvés do Egg Cargueiro. Recebi uma nova"
 },
 "a0b6d77161140cc8": {
 "en": "Please don't bug me.",
@@ -8817,7 +8817,7 @@
 "a17248662337eb17": {
 "en": "Then he will turn Station Square\ninto rubble.",
 "es": "Entonces convertirá Station Square\nen un solar",
-"pt": "Então ele vai transformar\nStation Square em ruínas."
+"pt": "Então ele vai transformar\na Capital Terminal em ruínas."
 },
 "a189aaa1045ff68d": {
 "en": "It's not just the look,\nI feel a chill\nrunning down my spine.",
@@ -8862,7 +8862,7 @@
 "a1f4f1a30617777e": {
 "en": "The almighty Egg Carrier is a flying \nfortress that needs a good crew!",
 "es": "¡El todopoderoso Egg Carrier \nnecesita una buena tripulación!",
-"pt": "O poderoso Egg Carrier é uma \nfortaleza voadora que precisa de uma boa tripulação!"
+"pt": "O poderoso Egg Cargueiro é uma \nfortaleza voadora que precisa de uma boa tripulação!"
 },
 "a2673b223104b9ef": {
 "en": "And now she's frozen with \nfear!",
@@ -9027,7 +9027,7 @@
 "a4cae7de89860f7b": {
 "en": "going on at Twinkle Park?",
 "es": "celebrándose en Twinkle Park?",
-"pt": "acontecendo no\nTwinkle Park?"
+"pt": "acontecendo no\nPisca-Parque?"
 },
 "a518355a40a0e8b1": {
 "en": "You've found the Rhythm Badge.",
@@ -9202,7 +9202,7 @@
 "a81246b5c0182899": {
 "en": "\tthe Egg Carrier.",
 "es": "\than ido a perseguir al Egg Carrier,",
-"pt": "\tforam perseguir o Egg Carrier,"
+"pt": "\tforam perseguir o Egg Cargueiro,"
 },
 "a81ad3c6d44b4f8a": {
 "en": "I guess he didn't get enough\nthe first time!",
@@ -9307,7 +9307,7 @@
 "aa4891b008471b1d": {
 "en": "Tails!   We gotta land \non the Egg Carrier.",
 "es": "¡Tails! Tenemos que aterrizar \nen el Egg Carrier.",
-"pt": "Tails!\nVamos pousar no Egg Carrier!"
+"pt": "Tails!\nVamos pousar no Egg Cargueiro!"
 },
 "aa67215f3e9feb4d": {
 "en": "Shoot, I've lost her again!",
@@ -9392,7 +9392,7 @@
 "ac3a9ccb71586f61": {
 "en": "Hurry. We will be arriving at \nthe Mystic Ruins base soon.",
 "es": "Date prisa. Pronto llegaremos \na la base de Mystic Ruins.",
-"pt": "Depressa. Vamos chegar\nà base de Mystic Ruins em breve."
+"pt": "Depressa. Vamos chegar\nà base das Ruínas Místicas em breve."
 },
 "ac50f74e8d3b220e": {
 "en": "\tare you, Amy!? I suppose I should have",
@@ -9537,7 +9537,7 @@
 "afb13e8c885d808c": {
 "en": "\tsomewhere on the Egg Carrier?? Possibly...",
 "es": "\talguna parte, supongo que en el Egg Carrier.",
-"pt": "\tno Egg Carrier?? Pode ser..."
+"pt": "\tno Egg Cargueiro?? Pode ser..."
 },
 "afb26f54af40a6c5": {
 "en": "I wish I could see her \nagain.",
@@ -9632,7 +9632,7 @@
 "b13524cea1c6a4da": {
 "en": "Sky Deck",
 "es": "Sky Deck",
-"pt": "Sky Deck"
+"pt": "Convés Aéreo"
 },
 "b14da0a0a0e4e485": {
 "en": "Go forth, comrades. Don't forget the scholarly spirit!",
@@ -9642,7 +9642,7 @@
 "b16f3ec983b274d2": {
 "en": "This way to the Mystic Ruins.",
 "es": "A Mystic Ruins, por aquí.",
-"pt": "'Rumo a Mystic Ruins'"
+"pt": "'Rumo às Ruínas Místicas'"
 },
 "b17d5593d531fab8": {
 "en": "What?   \nI can't believe this is happening!",
@@ -9692,7 +9692,7 @@
 "b1e22324abc41cb4": {
 "en": "Twinkle Park - \nFun for all seasons!",
 "es": "Twinkle Park - \n¡Diversión en todas las estaciones!",
-"pt": "Twinkle Park -\nDiversão em toda estação!"
+"pt": "Pisca-Parque -\nDiversão em toda estação!"
 },
 "b1fc424cad24dbe1": {
 "en": "I'm outta control!  \nMayday!  Mayday!",
@@ -9947,7 +9947,7 @@
 "b611805281b085a4": {
 "en": "I'm going to the beach, \nthe casino, and Twinkle Park!",
 "es": "¡Voy a ir a la playa, \nal Casino, y a Twinkle Park!",
-"pt": "Vou para a praia,\no cassino e o Twinkle Park!"
+"pt": "Vou para a praia,\no cassino e o Pisca-Parque!"
 },
 "b621f937d648776f": {
 "en": "",
@@ -10032,7 +10032,7 @@
 "b78d796bb2dc0408": {
 "en": "Oh, a customer, I'm sorry.  \nStation Square Central!\nMake sure you don't forget \nyour belongings.",
 "es": "¡Oh, un cliente!, disculpe.  \n¡Station Square Central!\nAsegúrense de que no \nolvidan sus pertenencias.",
-"pt": "Oh, um cliente, desculpe.\nStation Square Central!\nCertifique-se de não\nesquecer seus pertences."
+"pt": "Oh, um cliente, desculpe.\nCapital Terminal Central!\nCertifique-se de não\nesquecer seus pertences."
 },
 "b7923f21d8352467": {
 "en": "Hmm... Guess I'll \ncall it \"Windy Cave.\"",
@@ -10172,7 +10172,7 @@
 "b9ba8ccca8a7fa5f": {
 "en": "Your friend is\nin the 'Hot Shelter'.",
 "es": "Tu amigo está en\nel 'Hot Shelter'.",
-"pt": "Seu amigo está\nno 'Hot Shelter'."
+"pt": "Seu amigo está\nno 'Abrigo Ardente'."
 },
 "b9f6540622c527cb": {
 "en": "\tThe battle for the Chaos Emeralds",
@@ -10412,7 +10412,7 @@
 "bda89235b1d32995": {
 "en": "Oh, a customer, I'm sorry.  \nStation Square Central!",
 "es": "¡Oh, un cliente!, disculpe.  \n¡Station Square Central!",
-"pt": "Ah, um cliente! Desculpe!\nStation Square Central!"
+"pt": "Ah, um cliente! Desculpe!\nCapital Terminal Central!"
 },
 "bdab621db31d3143": {
 "en": "Jungle",
@@ -10422,7 +10422,7 @@
 "bdbefce7577c88c9": {
 "en": "The Egg Carrier has taken off.\nSorry, Charlie.",
 "es": "EL Egg Carrier ha despegado.\nLo siento, tío.",
-"pt": "O Egg Carrier decolou.\nSinto muito, parceiro."
+"pt": "O Egg Cargueiro decolou.\nSinto muito, parceiro."
 },
 "bdc18a07405db199": {
 "en": "Finally, I'm inside \nthe shop!",
@@ -10457,7 +10457,7 @@
 "be4a2f20280a01e1": {
 "en": "If you wanna go to the \nMystic Ruins, take the train.",
 "es": "Si quieres ir a \nMystic Ruins, coge el tren.",
-"pt": "Se quiser ir para\nMystic Ruins, pegue o trem."
+"pt": "Se quiser ir para as\nRuínas Místicas, pegue o trem."
 },
 "be5a7467adf9e315": {
 "en": "And I mean it this time!",
@@ -10527,7 +10527,7 @@
 "bf9d04be2dc974e7": {
 "en": "This train's heading to \nMystic Ruins.",
 "es": "El tren con destino Mystic\nRuins está a punto de salir.",
-"pt": "Este trem tem destino a \nMystic Ruins."
+"pt": "Este trem tem destino às \nRuínas Místicas."
 },
 "bfc1bebe504a8c61": {
 "en": "\tand took off somewhere...",
@@ -10792,7 +10792,7 @@
 "c47db27dbaf6ba9e": {
 "en": "There's a special for \ncouples at Twinkle Park!",
 "es": "¡Hay una oferta especial \npara parejas en Twinkle Park!",
-"pt": "Tem uma promoção especial\npara casais no Twinkle Park!"
+"pt": "Tem uma promoção especial\npara casais no Pisca-Parque!"
 },
 "c47e5e8a4b8c3476": {
 "en": "But I'm still not sure \nwhat it all means.",
@@ -10877,7 +10877,7 @@
 "c5ad5809996766f9": {
 "en": "\tEpsilon in the Red Mountain. E-101 Beta",
 "es": "\tir a rescatar a los animales. He rescatado a",
-"pt": "\tresgatar os animais. Resgatei E-104 Epsilon em Red Mountain."
+"pt": "\tresgatar os animais. Resgatei E-104 Epsilon no Monte Magma."
 },
 "c5ce2368623328ae": {
 "en": "And if it goes on, he'll eventually \ndestroy the world, like he did before!",
@@ -10972,12 +10972,12 @@
 "c6f75ed4b01e8480": {
 "en": "You must save Amy!\nHurry to the Mystic Ruins!",
 "es": "¡Tienes que salvar a Amy!\n¡Corre a Mystic Ruins!",
-"pt": "Precisa salvar a Amy!\nCorra para Mystic Ruins!"
+"pt": "Precisa salvar a Amy!\nCorra para as Ruínas Místicas!"
 },
 "c705109e1e9a49d8": {
 "en": "Go to the Mystic Ruins.\nYou might find something.",
 "es": "Ve a Mystic Ruins.\nPuede que encuentres algo.",
-"pt": "Se for para Mystic Ruins,\ndeve achar alguma coisa..."
+"pt": "Se for para as Ruínas Místicas,\ndeve achar alguma coisa..."
 },
 "c75ae1c6014bad4b": {
 "en": "\tEggman! I'll collect and protect all",
@@ -11032,7 +11032,7 @@
 "c8408c413dc515f8": {
 "en": "\tSome funky light ball swept me away",
 "es": "\testoy? Una luz muy extraña me",
-"pt": "\tDepois de juntar pedaços da esmeralda em Casinopolis,"
+"pt": "\tDepois de juntar pedaços da esmeralda na Cassinolândia,"
 },
 "c8461c0a8f86a1ed": {
 "en": "My mom has looked \ndepressed lately.",
@@ -11227,7 +11227,7 @@
 "cb7183a8a5adefd9": {
 "en": "All aboard for the \nMystic Ruins.\nEverybody's rushing to \nget out of town, hurry!",
 "es": "El tren con destino a Mystic \nRuins está a punto de salir.\n¡Todo el mundo intenta \nsalir de la ciudad!",
-"pt": "Embarque para Mystic Ruins!\nTodos correndo pra sair\nda cidade, depressa!"
+"pt": "Embarque para as Ruínas Místicas!\nTodos correndo pra sair\nda cidade, depressa!"
 },
 "cba53f37b22597f9": {
 "en": "The city's symbol of status \nwill always be my building.\nHa ha ha ha!",
@@ -11267,7 +11267,7 @@
 "ccb1309ae1e11cdf": {
 "en": "\tworkshop in Mystic Ruins? OK, I'll go",
 "es": "\t¿Qué? ¿Tiene un taller en Mystic Ruins?",
-"pt": "\tuma oficina em Mystic Ruins? Beleza,"
+"pt": "\tuma oficina nas Ruínas Místicas? Beleza,"
 },
 "cce5ea8a000897c4": {
 "en": "I feel like somebody's \nstaring at me.",
@@ -11307,7 +11307,7 @@
 "cd43b4e0578cec1e": {
 "en": "\tsearch Station Square next!",
 "es": "\tbuscando en Station Square!",
-"pt": "\tAgora vou procurar em Station Square!"
+"pt": "\tAgora vou procurar na Capital Terminal!"
 },
 "cd4c83017d7b167a": {
 "en": "My mind's clear as a bell...",
@@ -11367,7 +11367,7 @@
 "ce4128135da1fcc3": {
 "en": "A huge missile's heading \nfor Station Square!",
 "es": "¡Un misil enorme viene \nhacia Station Square!",
-"pt": "Um míssil enorme vem\nem direção a Station Square!"
+"pt": "Um míssil enorme vem\nem direção a Capital Terminal!"
 },
 "ce47ad9bc7b1d8cb": {
 "en": "\tmission. Destroy the blue hedgehog. Roger! Mission commencing. Move out!",
@@ -11392,7 +11392,7 @@
 "cec17d3afdd5b3e6": {
 "en": "\tstart! I've searched every nook and",
 "es": "\tValley, ¡empiezo bien! He buscado en",
-"pt": "\tstart! Vasculhei cada canto de Mystic Ruins..."
+"pt": "\tstart! Vasculhei cada canto das Ruínas Místicas..."
 },
 "cedd5f01174a6879": {
 "en": "Good job, Gamma!",
@@ -11517,7 +11517,7 @@
 "d0ce8b49f0bd1777": {
 "en": "Lost World",
 "es": "Lost World",
-"pt": "Lost World"
+"pt": "Mundo Perdido"
 },
 "d0cf38bd8467e871": {
 "en": "Waking up, reading the paper, \ngoing to bed...",
@@ -11552,7 +11552,7 @@
 "d1174c19d06ddd3d": {
 "en": "Station Square's a pretty \nexciting place!",
 "es": "¡Station Square es \nfascinante!",
-"pt": "Station Square é um lugar\nbem empolgante!"
+"pt": "Capital Terminal é um lugar\nbem empolgante!"
 },
 "d119f33b56abe65e": {
 "en": "\tminute! Give me back my friend!",
@@ -11677,7 +11677,7 @@
 "d305fdfd1b68b668": {
 "en": "You, the elite Egg Carrier crew, \nare here today...",
 "es": "Vosotros, la élite del Egg Carrier, \nos he reunido...",
-"pt": "Vocês, a tripulação de elite do \nEgg Carrier, estão aqui hoje..."
+"pt": "Vocês, a tripulação de elite do \nEgg Cargueiro, estão aqui hoje..."
 },
 "d32035326ce8ad55": {
 "en": "\tbefore...! What is this place!?",
@@ -11797,7 +11797,7 @@
 "d501aa8cbf48360b": {
 "en": "\tlocated in the Mystic Ruins. He should be",
 "es": "\ttaller situado en Mystic Ruins.",
-"pt": "\tà minha oficina em Mystic Ruins."
+"pt": "\tà minha oficina nas Ruínas Místicas."
 },
 "d519472d25ceee83": {
 "en": "The strike's over.",
@@ -11817,7 +11817,7 @@
 "d5739590f6e23ee1": {
 "en": "Tails! You gotta save \nStation Square!",
 "es": "¡Tails! ¡Tienes que salvar \nStation Square!",
-"pt": "Tails! Você precisa salvar\nStation Square!"
+"pt": "Tails! Você precisa salvar\na Capital Terminal!"
 },
 "d5773ff90fe14c71": {
 "en": "No way!  I don't buy it.\nWe're goin' in to get",
@@ -11872,7 +11872,7 @@
 "d65d4be235677072": {
 "en": "Twinkle Park's cool, but \nCasinopolis sounds fun too.",
 "es": "Twinkle Park parece \nmuy divertido,",
-"pt": "Twinkle Park é legal, mas \nCasinopolis parece divertido também."
+"pt": "Pisca-Parque é legal, mas \na Cassinolândia parece divertida também."
 },
 "d671fa6b82cd84d0": {
 "en": "Why not?",
@@ -11882,7 +11882,7 @@
 "d6a477b232d8b257": {
 "en": "\tSonic, we must go after",
 "es": "\tSonic, ¡debemos ir tras",
-"pt": "\tdo Egg Carrier. Não podemos deixar"
+"pt": "\tdo Egg Cargueiro. Não podemos deixar"
 },
 "d6b53089a1035f14": {
 "en": "There's only one more \nleft to find.",
@@ -11907,7 +11907,7 @@
 "d71c70d6b2e2aa1c": {
 "en": "Go to Station Square.\nYou may find something.",
 "es": "Ve a Station Square.\nPuede que encuentres algo.",
-"pt": "Vá até Station Square.\nVocê deve encontrar algo."
+"pt": "Vá até a Capital Terminal.\nVocê deve encontrar algo."
 },
 "d72491588a8780f4": {
 "en": "\tevil machines and rescue the animals.",
@@ -11937,7 +11937,7 @@
 "d75eba359351c1cc": {
 "en": "There are many skyscrapers \nin Station Square,",
 "es": "Hay muchos rascacielos \nen Station Square,",
-"pt": "Há muitos arranha-céus\nem Station Square,"
+"pt": "Há muitos arranha-céus\nna Capital Terminal,"
 },
 "d7639b28bd3d89e8": {
 "en": "\thuge. It may take a while to find Amy...",
@@ -11957,7 +11957,7 @@
 "d7ce7f2483e1802b": {
 "en": "Perhaps...  aboard the Egg Carrier.",
 "es": "Quizá... a bordo del Egg Carrier.",
-"pt": "Talvez...\nainda estejam no Egg Carrier...?"
+"pt": "Talvez...\nainda estejam no Egg Cargueiro...?"
 },
 "d803940c65b9b10f": {
 "en": "But I can't go on \nlike this!\nI'd love to get to know \nthe Burger Shop guy!",
@@ -11967,7 +11967,7 @@
 "d8397d2cd6f6c178": {
 "en": "\tand catch up to the Egg Carrier!",
 "es": "\talcancemos al Egg Carrier.",
-"pt": "\to Egg Carrier!"
+"pt": "\to Egg Cargueiro!"
 },
 "d86f0c92dd8384bf": {
 "en": "\tI raced all over the midnight highway,",
@@ -12017,7 +12017,7 @@
 "d996a00aa09f9b09": {
 "en": "He's probably still at \nthe Mystic Ruins.\nWhenever he leaves, \nI can never tell...",
 "es": "Seguro que todavía está \nen Mystic Ruins.\nCada vez que se va, \nnunca sabes",
-"pt": "Ele deve estar ainda em\nMystic Ruins.\nToda vez que ele sai, nunca\nsei dizer..."
+"pt": "Ele deve estar ainda nas\nRuínas Místicas.\nToda vez que ele sai, nunca\nsei dizer..."
 },
 "d99ebfae621be719": {
 "en": "\tthe one that's powered by a Chaos Emerald,",
@@ -12087,7 +12087,7 @@
 "db79bbf8d603f820": {
 "en": "\ta cute and cheerful girl! We escaped",
 "es": "\t¡una chica guapa y alegre! Hemos escapado del",
-"pt": "\tuma garota fofa e animada! Escapamos do Hot Shelter,"
+"pt": "\tuma garota fofa e animada! Escapamos do Abrigo Ardente,"
 },
 "dbafeb38a5ae1aa0": {
 "en": "But I didn't bring my \nswimsuit!",
@@ -12372,7 +12372,7 @@
 "e135ce75a49698d8": {
 "en": "And my wife is in Station \nSquare.",
 "es": "Y mi mujer está en Station \nSquare.",
-"pt": "E minha querida esposa \nficou em Station Square."
+"pt": "E minha querida esposa \nficou na Capital Terminal."
 },
 "e14858a9c522a330": {
 "en": "Hand over the Emerald now!",
@@ -12462,7 +12462,7 @@
 "e3ab8cd54e62c76e": {
 "en": "\tafter Eggman. But the Egg Carrier attacked",
 "es": "\ttras Eggman. Pero el Egg Carrier nos atacó.",
-"pt": "\tatrás de Eggman. Mas o Egg Carrier nos"
+"pt": "\tatrás de Eggman. Mas o Egg Cargueiro nos"
 },
 "e3de6f847dab0be9": {
 "en": "some hid in their homes...",
@@ -12517,7 +12517,7 @@
 "e5413360a044ed37": {
 "en": "\tAmy and I had just escaped from the",
 "es": "\tAmy y yo acabamos de escapar del",
-"pt": "\tEu e a Amy escapamos do Egg Carrier, mas sem"
+"pt": "\tEu e a Amy escapamos do Egg Cargueiro, mas sem"
 },
 "e545b5d18bfe7f84": {
 "en": "Weird!   Now, where was I?",
@@ -12597,7 +12597,7 @@
 "e67d1e650e27b4d7": {
 "en": "Its soil's a lot like the \nsoil from the Mystic Ruins...",
 "es": "Pero todavía seguimos \nbuscando, \nquizá encontremos algo.",
-"pt": "O solo é muito parecido\ncom o de Mystic Ruins..."
+"pt": "O solo é muito parecido\ncom o das Ruínas Místicas..."
 },
 "e695d80ebc3aeb49": {
 "en": "You go on ahead without me.",
@@ -12687,7 +12687,7 @@
 "e7e87c985b0a3cc6": {
 "en": "\tnow I've got a Chaos Emerald!",
 "es": "\tparte... De todas formas, ¡ahora",
-"pt": "\tQuando voltei para Mystic Ruins, um gato grande apareceu perseguindo o sapo. Os dois sumiram, mas de qualquer forma, consegui a Esmeralda do Caos!"
+"pt": "\tQuando voltei para as Ruínas Místicas, um gato grande apareceu perseguindo o sapo. Os dois sumiram, mas de qualquer forma, consegui a Esmeralda do Caos!"
 },
 "e82637884ad2d21f": {
 "en": "Emerald, do your stuff!",
@@ -12752,7 +12752,7 @@
 "e8fd5bf9fb94cf50": {
 "en": "\tI still can't figure why Sonic",
 "es": "\tEmerald en Red Mountain. Todavía no",
-"pt": "\tMestre em Red Mountain. Ainda não"
+"pt": "\tMestre no Monte Magma. Ainda não"
 },
 "e8fd66f9fb94e201": {
 "en": "Oh, Sonic!",
@@ -12872,7 +12872,7 @@
 "eb636163f439f216": {
 "en": "I hereby grant Gamma permission to \nserve on board the Egg Carrier.",
 "es": "por lo que te autorizo a \nformar parte del Egg Carrier.",
-"pt": "Por este resultado, concedo \nao Gamma permissão para embarcar \nno Egg Carrier."
+"pt": "Por este resultado, concedo \nao Gamma permissão para embarcar \nno Egg Cargueiro."
 },
 "eb65a073b4513b38": {
 "en": "So I figured, why not use it \nto power my plane. Super charged!",
@@ -13047,7 +13047,7 @@
 "edf442d09c1c98c9": {
 "en": "\tsomething about a base somewhere in",
 "es": "\talgo sobre una base en algún lugar",
-"pt": "\talgo sobre uma base em algum lugar de Mystic Ruins"
+"pt": "\talgo sobre uma base em algum lugar das Ruínas Místicas"
 },
 "edf6aa6d3548ff8a": {
 "en": "Knuckles, did you let him\ntrick you again?",
@@ -13287,7 +13287,7 @@
 "f235e62d35708e0c": {
 "en": "All aboard for the Mystic \nRuins.",
 "es": "El tren para Mystic Ruins \nestá a punto de salir.",
-"pt": "O trem para Mystic Ruins\nvai partir em instantes."
+"pt": "O trem para as Ruínas Místicas\nvai partir em instantes."
 },
 "f23b75f8f89775c6": {
 "en": "My husband's an adventurer.",
@@ -13352,7 +13352,7 @@
 "f364f3ce74baa260": {
 "en": "If I'm gonna get that Egg Carrier,\nI need to finish my prototype.",
 "es": "Si quiero alcanzar al Egg Carrier,\ntengo que terminar mi proyecto.",
-"pt": "Se quero alcançar o Egg Carrier,\npreciso terminar meu protótipo."
+"pt": "Se quero alcançar o Egg Cargueiro,\npreciso terminar meu protótipo."
 },
 "f3a394ca8c29d792": {
 "en": "See, the trains are on strike \nso I don't have to work.  Heh heh.",
@@ -13402,7 +13402,7 @@
 "f42f39a46d15a0cf": {
 "en": "Let's go to my workshop \nin the Mystic Ruins,",
 "es": "Ven a mi taller\nen Mystic Ruins,",
-"pt": "Vamos ao meu laboratório\nem Mystic Ruins,"
+"pt": "Vamos ao meu laboratório\nnas Ruínas Místicas,"
 },
 "f436f128dd051441": {
 "en": "What? What happened?",
@@ -13452,7 +13452,7 @@
 "f58753772dc8f77e": {
 "en": "Take the train\nto the Mystic Ruins.",
 "es": "Coge el tren\na Mystic Ruins.",
-"pt": "Pegue o trem\npara Mystic Ruins!"
+"pt": "Pegue o trem\npara as Ruínas Místicas!"
 },
 "f5b39ade480a83ea": {
 "en": "Whoa! Oh no, the Emeralds!",
@@ -13497,7 +13497,7 @@
 "f66557c44d8353d8": {
 "en": "The Hot Shelter entrance\nis open.",
 "es": "La entrada al Hot Shelter\nestá abierta.",
-"pt": "A entrada do Hot Shelter\nestá aberta."
+"pt": "A entrada do Abrigo Ardente\nestá aberta."
 },
 "f6777b2b6039e4d4": {
 "en": "Didn't you see a stone\nwith an ice pattern on it?",
@@ -13582,7 +13582,7 @@
 "f867abae2e0cdfe1": {
 "en": "So what d'ya say we check it out?",
 "es": "¿Qué opinas? ¿Vamos a comprobarlo?",
-"pt": "Que tal irmos até\nMystic Ruins conferir?"
+"pt": "Que tal irmos até as\nRuínas Místicas conferir?"
 },
 "f8719879188ee9a1": {
 "en": "Nice place, but not great \nfor eating out.\nUnless you like eating \nhamburgers everyday.",
@@ -13627,7 +13627,7 @@
 "f8f18feeb7efdd83": {
 "en": "\tstart by searching the Mystic Ruins!",
 "es": "\tbúsqueda en Mystic Ruins!",
-"pt": "\texplorar Mystic Ruins!"
+"pt": "\texplorar as Ruínas Místicas!"
 },
 "f903cb0a67826c82": {
 "en": "And I've been lost in this \njungle for all 25 of them...",
@@ -13727,7 +13727,7 @@
 "fa421e9396430245": {
 "en": "\tcranny of Mystic Ruins... so now I",
 "es": "\ttodas partes en Mystic Ruins... ¡es",
-"pt": "\tentão agora vou para Station Square!"
+"pt": "\tentão agora vou para a Capital Terminal!"
 },
 "fa4c0cdc589c5076": {
 "en": "\tHe sent me on a mission. I must find and",
@@ -13777,7 +13777,7 @@
 "fafad01061f94d8d": {
 "en": "Twinkle Park was great!",
 "es": "¡Me lo pase muy bien \nen Twinkle Park!",
-"pt": "O Twinkle Park foi demais!"
+"pt": "O Pisca-Parque foi demais!"
 },
 "fb0188a223d7a4f2": {
 "en": "They love to take walks.",
@@ -13807,7 +13807,7 @@
 "fbcbcd2165bb7ff6": {
 "en": "\tare really close to both",
 "es": "\tde Eggman en el Sky Deck!",
-"pt": "\tdo Eggman e atravessamos o Sky Deck."
+"pt": "\tdo Eggman e atravessamos o Convés Aéreo."
 },
 "fbec6f3a92d87ba1": {
 "en": "It's not like you \nto crash like that.",
@@ -13822,7 +13822,7 @@
 "fbfd326189087f89": {
 "en": "\tif there is somewhere else we can go!",
 "es": "\totro sitio donde buscar!",
-"pt": "\tMystic Ruins ver se há algum outro"
+"pt": "\tRuínas Místicas ver se há algum outro"
 },
 "fc174994870e9567": {
 "en": "What's left now is to return \nthe Master Emerald",
@@ -13837,7 +13837,7 @@
 "fc3bd9efdf3a2868": {
 "en": "\tPerhaps they are on the Egg Carrier?",
 "es": "\tE-101 Beta y E-105 Zeta desconocida. ¿Quizá estén en el Egg Carrier?",
-"pt": "\tTalvez estejam no Egg Carrier?"
+"pt": "\tTalvez estejam no Egg Cargueiro?"
 },
 "fc47586f8e760e44": {
 "en": "What?   The frog again?",
@@ -14042,7 +14042,7 @@
 "ffbcac3b83496b6e": {
 "en": "\tsneak back on to the Egg Carrier again!",
 "es": "\tsitio para volvernos a colar en el Egg Carrier!",
-"pt": "\tEgg Carrier mais uma vez!"
+"pt": "\tEgg Cargueiro mais uma vez!"
 },
 "ffd7696eb518c67a": {
 "en": "I'll save you...   Don't worry, pally.",
