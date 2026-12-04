@@ -9,6 +9,7 @@
 #include <AEEIMemCache1.h>
 
 #include "zstrip.h"
+#include "ztexpack.h"
 
 void zhost_call(void (*fn)(void *), void *arg);
 void zlogd(const char *what, const char *name, int value);
@@ -37,8 +38,7 @@ struct zpak_arc {
     IFile *f;
     struct zpak_entry *entries;
     int count;
-    int en_only;
-    int pt_only; /* sa1_tex_ptbr.pak: so com lang=pt (zstrip_lang_mode() == 1) */
+    int kind; /* ZPAK_KIND_*: quando o pak vale (pacote de texturas / voz) */
     uint32 cur_off;
 };
 
@@ -142,8 +142,9 @@ static void zpak_mount_all(void)
                         zpaks[zpak_count].f = f;
                         zpaks[zpak_count].entries = tab;
                         zpaks[zpak_count].count = (int)cnt;
-                        zpaks[zpak_count].pt_only = (i == 0) ? 1 : 0;
-                        zpaks[zpak_count].en_only = (i == 1 || i == 2) ? 1 : 0;
+                        zpaks[zpak_count].kind = (i == 0) ? ZPAK_KIND_TEX_PT
+                                               : (i == 1) ? ZPAK_KIND_TEX_EN
+                                               : (i == 2) ? ZPAK_KIND_VOICE_EN : ZPAK_KIND_NORMAL;
                         zpaks[zpak_count].cur_off = 8u + cnt * 40u;
                         zpak_count++;
                         continue;
@@ -181,6 +182,8 @@ static int zpak_find(const char *path, int *out_arc, const struct zpak_entry **o
 {
     char key[32];
     int a;
+    int pack = zstrip_tex_pack();
+    int voice = zstrip_voice_mode();
 
     if (zpak_count == 0 || !zpak_norm(path, key)) {
         return 0;
@@ -189,10 +192,7 @@ static int zpak_find(const char *path, int *out_arc, const struct zpak_entry **o
         const struct zpak_entry *tab = zpaks[a].entries;
         int lo = 0, hi = zpaks[a].count - 1;
 
-        if (zpaks[a].en_only && !zstrip_voice_mode()) {
-            continue;
-        }
-        if (zpaks[a].pt_only && zstrip_lang_mode() != 1) {
+        if (!ztex_pak_active(zpaks[a].kind, pack, voice)) {
             continue;
         }
 

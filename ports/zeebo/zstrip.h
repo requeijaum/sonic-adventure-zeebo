@@ -226,7 +226,8 @@ struct zgfx_cfg {
     int dlc;       /* 0 = cartao VMU, 1..8 = DLCs Bucanero 1999 (509/505/511/510/501/504/506/508) */
     int supersonic;/* 0 = desligado, 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo */
     int lang;      /* 1 = Portugues BR (padrao QoL), 0 = Japones original, 2 = EN, 3 = ES */
-    int voice;     /* 0 = Japones original, 1 = Vozes EN + Texturas Menu US (T22) */
+    int voice;     /* 0 = Japones original, 1 = Vozes EN (e, com textures=auto e lang=jp, texturas US) */
+    int tex;       /* pacote de texturas: 0 = auto (segue o idioma), 1 = JP original, 2 = US (EN), 3 = PT-BR */
     int vmu;       /* 0 = off, 1 = LCD classico 2x, 2 = backlit verde 2x, 3 = grande 3x */
     int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */
@@ -235,6 +236,7 @@ struct zgfx_cfg {
 };
 
 int zstrip_voice_mode(void);
+int zstrip_tex_pack(void); /* pacote efetivo: ZTEX_JP / ZTEX_EN / ZTEX_PT (ztexpack.h) */
 int zstrip_debug_spawn_mode(void);
 int zstrip_feat_raw(int id);
 void zstrip_gfx_get(struct zgfx_cfg *out);

@@ -14,6 +14,7 @@
 #include "assets/pvm.h"
 #include "assets/pvr.h"
 #include "zstrip.h"
+#include "ztexpack.h"
 #include "zblend.h"
 #include "zmath3d.h"
 
@@ -261,7 +262,8 @@ int zstrip_fps60_mode(void)
 
 static int gfx_super = 1; /* 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ativo, 0 = off */
 static int gfx_lang = 1;  /* 0 = Japones, 1 = PT-BR (padrao QoL), 2 = Ingles (EN), 3 = Espanhol (ES) */
-static int gfx_voice = 0; /* 0 = Japones original, 1 = Ingles + Texturas US (T22) */
+static int gfx_voice = 0; /* 0 = Japones original, 1 = Vozes EN (T22) */
+static int gfx_tex = ZTEX_AUTO; /* pacote de texturas: auto / jp / en / pt (ztexpack.h) */
 static int gfx_feat[8];   /* T26: 8 chaves de EFEITOS DE FASE & CPU (0 = PADRAO DC) */
 static int gfx_debug_spawn = 1; /* 1 = herda spawn da fase no menu de debug (L+R+Cima), 0 = (0,0,0) DC */
 
@@ -283,6 +285,11 @@ int zstrip_lang_mode(void)
 int zstrip_voice_mode(void)
 {
     return gfx_voice;
+}
+
+int zstrip_tex_pack(void)
+{
+    return ztex_resolve(gfx_tex, gfx_lang, gfx_voice);
 }
 
 int zstrip_debug_spawn_mode(void)
@@ -573,6 +580,21 @@ void zstrip_gfx_init(void)
                 gfx_voice = 0;
                 valid_keys++;
             }
+        } else if (cfg_match_ci(&buf[i], "textures=")) {
+            i += 9;
+            if (cfg_match_ci(&buf[i], "auto") || buf[i] == '0') {
+                gfx_tex = ZTEX_AUTO;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "jp") || cfg_match_ci(&buf[i], "ja") || buf[i] == '1') {
+                gfx_tex = ZTEX_JP;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "en") || cfg_match_ci(&buf[i], "us") || buf[i] == '2') {
+                gfx_tex = ZTEX_EN;
+                valid_keys++;
+            } else if (cfg_match_ci(&buf[i], "pt") || buf[i] == '3') {
+                gfx_tex = ZTEX_PT;
+                valid_keys++;
+            }
         } else if (cfg_match_ci(&buf[i], "footprints=")) {
             i += 11;
             if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[0] = buf[i] - '0'; valid_keys++; }
@@ -708,6 +730,7 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
     out->supersonic = gfx_super;
     out->lang = gfx_lang;
     out->voice = gfx_voice;
+    out->tex = gfx_tex;
     out->vmu = gfx_vmu_mode;
     out->freecam = gfx_freecam;
     out->prof = zhud_get_prof_cfg();
@@ -781,6 +804,7 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
     gfx_super = (cfg->supersonic >= 0 && cfg->supersonic <= 2) ? cfg->supersonic : 1;
     gfx_lang = (cfg->lang >= 0 && cfg->lang <= 3) ? cfg->lang : 1;
     gfx_voice = cfg->voice ? 1 : 0;
+    gfx_tex = (cfg->tex >= ZTEX_AUTO && cfg->tex <= ZTEX_PT) ? cfg->tex : ZTEX_AUTO;
     if (gfx_voice != prev_voice && zaudio_set_voice_mode) {
         zaudio_set_voice_mode(gfx_voice);
     }

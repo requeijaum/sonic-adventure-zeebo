@@ -19,6 +19,7 @@
 
 #include "AEEStdLib.h"
 #include "zstrip.h"
+#include "ztexpack.h"
 
 #ifndef Z_FPSHUD
 #define Z_FPSHUD 0
@@ -1542,6 +1543,7 @@ enum {
     ZM_ROW_SUPER,
     ZM_ROW_LANG,
     ZM_ROW_VOICE,
+    ZM_ROW_TEX,
     ZM_ROW_VMU,
     ZM_ROW_FREECAM,
     ZM_ROW_PROF,
@@ -1756,6 +1758,8 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     else p = ps(p, e, "pt\n");
     p = ps(p, e, "voice=");
     p = ps(p, e, c->voice ? "en\n" : "jp\n");
+    p = ps(p, e, "textures=");
+    p = ps(p, e, c->tex == 3 ? "pt\n" : (c->tex == 2 ? "en\n" : (c->tex == 1 ? "jp\n" : "auto\n")));
     p = ps(p, e, "vmu=");
     p = pu(p, e, (unsigned)c->vmu);
     p = ps(p, e, "\nfreecam=");
@@ -1938,6 +1942,9 @@ static void zmenu_step_row(int row, int delta)
         break;
     case ZM_ROW_VOICE:
         menu_cfg.voice ^= 1;
+        break;
+    case ZM_ROW_TEX:
+        menu_cfg.tex = (menu_cfg.tex + delta + 4) % 4;
         break;
     case ZM_ROW_VMU:
         menu_cfg.vmu = (menu_cfg.vmu + delta + 4) % 4;
@@ -2166,7 +2173,17 @@ static void format_row_value(int row, const struct zgfx_cfg *c, char *out, char 
         else p = ps(p, end, "< JAPONES ORIG. >");
         break;
     case ZM_ROW_VOICE:
-        p = ps(p, end, c->voice ? "< INGLES + MENU US >" : "< JAPONES ORIG. >");
+        p = ps(p, end, c->voice ? "< INGLES >" : "< JAPONES ORIG. >");
+        break;
+    case ZM_ROW_TEX:
+        if (c->tex == 3) p = ps(p, end, "< PORTUGUES BR >");
+        else if (c->tex == 2) p = ps(p, end, "< INGLES (US) >");
+        else if (c->tex == 1) p = ps(p, end, "< JAPONES ORIG. >");
+        else {
+            int pk = ztex_resolve(0, c->lang, c->voice);
+
+            p = ps(p, end, pk == ZTEX_PT ? "< AUTO: PT-BR >" : (pk == ZTEX_EN ? "< AUTO: INGLES >" : "< AUTO: JAPONES >"));
+        }
         break;
     case ZM_ROW_VMU:
         if (c->vmu == 3) p = ps(p, end, "< LCD GRANDE 3X >");
@@ -2351,7 +2368,8 @@ void zmenu_draw(unsigned now_ms)
         "DLC SAZONAL 1999",
         "SUPER SONIC (FASES)",
         "IDIOMA LEGENDAS",
-        "VOZES & MENUS PVR",
+        "VOZES",
+        "PACOTE TEXTURAS",
         "TELA VMU (PIP)",
         "CAMERA DIR. 360",
         "PROFILER HUD",
