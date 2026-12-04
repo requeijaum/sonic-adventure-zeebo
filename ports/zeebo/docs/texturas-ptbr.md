@@ -1,0 +1,28 @@
+# Texturas PT-BR (lang=pt) — `sa1_tex_ptbr.pak`
+
+Com `lang=pt` (padrão do `gfx.cfg`), o `zfile.c` consulta `sa1_tex_ptbr.pak` **antes** de `sa1_tex_en.pak` e dos `.prs/.pvr` normais. Com `lang=jp|en|es` o pak é ignorado (`pt_only`). O pak é opcional: sem ele nada muda.
+
+## Origem das imagens
+Pacote `~/projects/sa1-ptbr-texture-atlas` (variável `SA1_PTBR_ATLAS`), derivado das texturas PT-BR do mod "A Aventura de Sonic (DUB)" (CEGA Traduções, GameBanana 309941). Só a versão compatível (dimensões do slot EN; sem HD). Não versionar imagens nem o pak (material SEGA/mod).
+
+## Gerar e verificar
+```bash
+python3 ports/zeebo/tests/test_pvr_encode.py                 # encoder PVRT x decoder C real (assets/pvr.c)
+python3 ports/zeebo/tools/build_tex_ptbr_pak.py --force      # -> build/zeebo/sa1_tex_ptbr.pak (+ build/sa1_tex_ptbr.report.json)
+python3 ports/zeebo/tools/verify_tex_ptbr_pak.py --sheets DIR # estrutura, decodificação C de todo PVRT, erro vs atlas, contact sheets
+```
+Regra por slot (container na estrutura do PVM **JP**): PT-BR (`ptbr_status == differs_from_en`, fora de `ptbr_rejects.json`) → senão EN (do `sa1_tex_en.pak`) → senão JP. Slots PT-BR são reencodados no `pixel_format`/`data_format` do slot (VQ vira twiddled 0x01). Slots ≥ contagem JP e com dimensão diferente da base são ignorados (relatório).
+
+## Exclusões e rejeições (achadas no zeebx)
+- `AVA_GTITLE0.PRS` fica fora do pak (padrão no builder): o layout EN do logo não casa com o código JP e o título sai corrompido. **O `sa1_tex_en.pak` (voice=en) contém esse mesmo container; vale testar o título com voice=en.**
+- `ptbr_rejects.json` (no atlas): 24 ids revisados como "só arte" (ladrilhos do logo, fundos HD, fonte `B32ASCII`).
+
+## Resultado (04/12/2026)
+106 containers, 9,6 MiB, 356 slots PT-BR. Verificado: decoder C aceita todos os PVRT, erro médio máx. 3,1/255. No zeebx (`sa1g.mod`, normal): seleção de arquivo e de personagem em PT-BR; com `lang=jp` 85 de 86 quadros idênticos a sem o pak (1 quadro de fade difere). Não verificado em jogo: letreiros de fase, tutoriais, Chao Garden/Race, placares, HUD de pausa.
+
+## Terminologia (decisão A)
+Os nomes do mod nas texturas valem para o texto: `tools/align_ptbr_names.py` aplica, com concordância, Capital Terminal, Ruínas Místicas, Egg Cargueiro, Pisca-Parque, Pisca-Pista, Convés Aéreo, Abrigo Ardente e os nomes de fase (Vale Ventania, Cassinolândia, Monte Magma, Pico Nevasca, Praia Esmeralda, Mundo Perdido, Egg Final, Rodovia Veloz) em `ptbr_dialog.json` e `summary_pt.json`; `gen_ptbr.py` (CURATED_TRILINGUAL) foi editado à mão. Depois: `python3 ports/zeebo/tools/gen_ptbr.py . build/zeebo`. `summary_pt.json` pode ser regenerado por `gen_summary_pt.py`; reaplicar o alinhador.
+Limites: frases-fragmento do resumo ficam sem artigo; nomes de chefe/minigame do mod (Caos, Egg Vespa/Sapo/Naja, Caça aos Céus, Arrasa Ouriço...) ainda não foram cruzados com o texto.
+
+## Pendências
+Troca de idioma em jogo só afeta containers recarregados. Revisão visual dos 20 slots esticados e dos letreiros em jogo. Passe físico no Zeebo (Rafael). Hash gates (`estado_hash.ref`) com `lang=pt`.
