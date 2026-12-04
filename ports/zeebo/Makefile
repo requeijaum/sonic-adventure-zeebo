@@ -341,6 +341,14 @@ host-selftest: $(BUILD)/game/gen/sine.h | $(BUILD)
 	@$(BUILD)/ninja_selftest
 	@$(HOSTCC) -O2 -I$(SRC) $(SRC)/tests/boom_test.c $(SRC)/zboom.c -o $(BUILD)/boom_test
 	@$(BUILD)/boom_test
+	@$(HOSTCC) -O2 -I$(SRC) $(SRC)/tests/test_ztexpack.c $(SRC)/ztexpack.c -o $(BUILD)/test_ztexpack
+	@$(BUILD)/test_ztexpack
+	@$(HOSTCC) -O2 -I$(SRC) $(SRC)/tests/test_bitmap_clip.c -o $(BUILD)/test_bitmap_clip
+	@$(BUILD)/test_bitmap_clip
+	@python3 $(SRC)/tests/test_zpak_tools.py
+	@bash $(SRC)/tests/hash_ref_gates_test.sh
+	@bash $(SRC)/tests/upstream_fixes_test.sh
+	@python3 $(SRC)/tests/legend_window_test.py
 	@python3 $(SRC)/tests/vmu_build_test.py
 	@bash -n $(SRC)/*.sh $(SRC)/tools/*.sh
 
