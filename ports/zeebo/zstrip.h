@@ -231,9 +231,11 @@ struct zgfx_cfg {
     int freecam;   /* 1 = on normal (padrao), 2 = on invertido, 0 = off */
     int prof;      /* 0 = off, 1 = painel, 2 = barra, 3 = painel + log */
     int feat[8];   /* T26: footprints, partner_ai, flora_fauna, weather, crowds, mirrors_water, shadows, fx_glare */
+    int debug_spawn;/* 1 = herda spawn da fase ao escolher boneco fora da campanha no Debug Stage Select; 0 = (0,0,0) DC */
 };
 
 int zstrip_voice_mode(void);
+int zstrip_debug_spawn_mode(void);
 int zstrip_feat_raw(int id);
 void zstrip_gfx_get(struct zgfx_cfg *out);
 void zstrip_gfx_apply(const struct zgfx_cfg *cfg);

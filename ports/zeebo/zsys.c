@@ -182,6 +182,7 @@ void pdInitPeripheral(Sint32 logic, void *recvbuf, void *sendbuf)
 #define ZDEBUG_COMBO (PDD_DGT_TL | PDD_DGT_TR | PDD_DGT_KU)
 
 int zdebug_menu_pending;
+static int zdebug_stage_active;
 
 int zdebug_menu_take(void)
 {
@@ -189,6 +190,16 @@ int zdebug_menu_take(void)
 
     zdebug_menu_pending = 0;
     return was;
+}
+
+void zdebug_stage_set_active(int on)
+{
+    zdebug_stage_active = on ? 1 : 0;
+}
+
+int zdebug_stage_is_active(void)
+{
+    return zdebug_stage_active;
 }
 
 static void zdebug_menu_watch(Uint32 now)
@@ -325,6 +336,17 @@ void pdExecPeripheralServer(void)
     zprof_hud_watch(now);
     zaudio_bgm_heartbeat();
     {
+        extern int game_mode __attribute__((weak));
+        extern int demo_playing __attribute__((weak));
+
+        if ((&demo_playing != 0 && demo_playing != 0) ||
+            (&game_mode != 0 && (game_mode == 1 || game_mode == 8 ||
+                                 game_mode == 10 || game_mode == 11 || game_mode == 15))) {
+            zdebug_stage_active = 0;
+        }
+    }
+    {
+        static int lr_dpad_latched;
         Uint32 raw_press = now & ~raw_old;
         int was_open = zmenu_is_open();
 
@@ -333,6 +355,7 @@ void pdExecPeripheralServer(void)
             zmenu_input(raw_press, now, lx, ly);
             if (!zmenu_is_open()) {
                 swallow_until_clear = 1; /* engole o botao que fechou o menu ate soltar */
+                lr_dpad_latched = 0;
             }
             now = 0;
             pad.x1 = pad.y1 = pad.x2 = pad.y2 = 0;
@@ -340,10 +363,30 @@ void pdExecPeripheralServer(void)
         } else if (swallow_until_clear) {
             if (now == 0) {
                 swallow_until_clear = 0;
+                lr_dpad_latched = 0;
             } else {
                 now = 0;
                 pad.x1 = pad.y1 = pad.x2 = pad.y2 = 0;
                 pad.l = pad.r = 0;
+            }
+        } else {
+            const Uint32 lr_mask = PDD_DGT_TL | PDD_DGT_TR;
+            const Uint32 dpad_mask = PDD_DGT_KU | PDD_DGT_KD | PDD_DGT_KL | PDD_DGT_KR;
+            int both_lr = ((now & lr_mask) == lr_mask);
+
+            if (both_lr && (now & dpad_mask)) {
+                lr_dpad_latched = 1;
+            } else if ((now & (lr_mask | dpad_mask)) == 0) {
+                lr_dpad_latched = 0;
+            }
+            if (both_lr || lr_dpad_latched) {
+                /* Segurando L+R (ou soltando um combo de debug/menu L+R+D-pad): trava a
+                 * camera no D-pad (SURVEY), no analogico direito 360 (x2/y2) e nos gatilhos. */
+                now &= ~(lr_mask | dpad_mask);
+                pad.x2 = 0;
+                pad.y2 = 0;
+                pad.l = 0;
+                pad.r = 0;
             }
         }
     }

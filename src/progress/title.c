@@ -630,12 +630,16 @@ static void title_press_start_destroy(struct task *task)
 #ifdef ZEEBO_PORT
 /* zsys.c: 1 once, after L+R+Up was held for 3 s */
 extern int zdebug_menu_take(void);
+extern void zdebug_stage_set_active(int on);
 #endif
 
 void title_setup(void)
 {
     NJS_POINT3 point;
 
+#ifdef ZEEBO_PORT
+    zdebug_stage_set_active(0);
+#endif
     menu_begin();
 #ifdef SA1_DEBUG_TITLE
     /* port only: the debug menu in the title's place. title_debug_stage
@@ -1274,6 +1278,9 @@ static Sint16 title_debug_step(void)
             title_mode = TITLE_CARDS;
         }
         if (PAD_BUTTONS(pad_press_live[0], pad_choose_buttons)) {
+#ifdef ZEEBO_PORT
+            zdebug_stage_set_active(1);
+#endif
             title_mode = TITLE_START;
             sound_play(SE_CHOOSE, 0, 0, 0);
         } else if ((pad_held_live[0] & (PDD_DGT_TX | PDD_DGT_TY)) ==
@@ -1312,6 +1319,9 @@ static Sint16 title_debug_step(void)
             title_mode = TITLE_DEBUG_STAGES;
         }
         if (PAD_BUTTONS(pad_press_live[0], pad_choose_buttons)) {
+#ifdef ZEEBO_PORT
+            zdebug_stage_set_active(1);
+#endif
             title_mode = TITLE_START;
             sound_play(SE_CHOOSE, 0, 0, 0);
         } else if ((pad_held_live[0] & (PDD_DGT_TX | PDD_DGT_TY)) ==
@@ -1347,6 +1357,9 @@ static Sint16 title_debug_step(void)
             /* the story set here is the character column's pick, not this
              * column's. TITLE_START then turns the story off with
              * story_disable */
+#ifdef ZEEBO_PORT
+            zdebug_stage_set_active(0);
+#endif
             character = title_debug_characters[title_choice];
             set_character(character);
             story_set_character(character);

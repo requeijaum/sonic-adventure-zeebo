@@ -263,6 +263,7 @@ static int gfx_super = 1; /* 1 = 50 aneis + B no ar (padrao QoL), 2 = sempre ati
 static int gfx_lang = 1;  /* 0 = Japones, 1 = PT-BR (padrao QoL), 2 = Ingles (EN), 3 = Espanhol (ES) */
 static int gfx_voice = 0; /* 0 = Japones original, 1 = Ingles + Texturas US (T22) */
 static int gfx_feat[8];   /* T26: 8 chaves de EFEITOS DE FASE & CPU (0 = PADRAO DC) */
+static int gfx_debug_spawn = 1; /* 1 = herda spawn da fase no menu de debug (L+R+Cima), 0 = (0,0,0) DC */
 
 int zstrip_dlc_mode(void)
 {
@@ -282,6 +283,11 @@ int zstrip_lang_mode(void)
 int zstrip_voice_mode(void)
 {
     return gfx_voice;
+}
+
+int zstrip_debug_spawn_mode(void)
+{
+    return gfx_debug_spawn;
 }
 
 int zstrip_feat_raw(int id)
@@ -591,6 +597,9 @@ void zstrip_gfx_init(void)
         } else if (cfg_match_ci(&buf[i], "fx_glare=")) {
             i += 9;
             if (buf[i] >= '0' && buf[i] <= '2') { gfx_feat[7] = buf[i] - '0'; valid_keys++; }
+        } else if (cfg_match_ci(&buf[i], "debug_spawn=")) {
+            i += 12;
+            if (buf[i] == '0' || buf[i] == '1') { gfx_debug_spawn = buf[i] - '0'; valid_keys++; }
         } else if (cfg_match_ci(&buf[i], "prof=")) {
             i += 5;
             if (buf[i] == '1' && (buf[i + 1] == 'L' || buf[i + 1] == 'l')) {
@@ -708,6 +717,7 @@ void zstrip_gfx_get(struct zgfx_cfg *out)
             out->feat[fi] = gfx_feat[fi];
         }
     }
+    out->debug_spawn = gfx_debug_spawn ? 1 : 0;
 }
 
 extern void zaudio_set_voice_mode(int mode) __attribute__((weak));
@@ -784,6 +794,7 @@ void zstrip_gfx_apply(const struct zgfx_cfg *cfg)
             gfx_feat[fi] = (fv >= 0 && fv <= 2) ? fv : 0;
         }
     }
+    gfx_debug_spawn = cfg->debug_spawn ? 1 : 0;
     zhud_set_prof_cfg(cfg->prof);
 }
 

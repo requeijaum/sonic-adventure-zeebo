@@ -1560,6 +1560,7 @@ enum {
     ZF_ROW_MIRRORS_WATER,
     ZF_ROW_SHADOWS,
     ZF_ROW_FX_GLARE,
+    ZF_ROW_DEBUG_SPAWN,
     ZF_ROW_BACK,
     ZF_ROW_SAVE,
     ZF_ROWS
@@ -1710,7 +1711,7 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
 
     (void)zfile_mkdir("udata");
 
-    /* udata/gfx.cfg unificado (~220 B, todas as 29 chaves do port) */
+    /* udata/gfx.cfg unificado (~240 B, todas as 30 chaves do port) */
     p = ps(buf, e, "res3d=");
     if (c->res3d < 0) {
         p = ps(p, e, "auto\n");
@@ -1775,6 +1776,8 @@ static void zmenu_write_gfx_cfg(const struct zgfx_cfg *c, int clean_legacy)
     p = pu(p, e, (unsigned)c->feat[6]);
     p = ps(p, e, "\nfx_glare=");
     p = pu(p, e, (unsigned)c->feat[7]);
+    p = ps(p, e, "\ndebug_spawn=");
+    p = pu(p, e, (unsigned)(c->debug_spawn ? 1 : 0));
     p = ps(p, e, "\nprof=");
     if (c->prof == 3) {
         p = ps(p, e, "1L\n");
@@ -1844,6 +1847,11 @@ static void zmenu_step_feat_row(int row, int delta)
         menu_cfg.feat[id] = (menu_cfg.feat[id] + delta + 3) % 3;
         zstrip_gfx_apply(&menu_cfg);
         menu_feat_preset = detect_feat_preset(&menu_cfg);
+        return;
+    }
+    if (row == ZF_ROW_DEBUG_SPAWN) {
+        menu_cfg.debug_spawn ^= 1;
+        zstrip_gfx_apply(&menu_cfg);
         return;
     }
     if (row == ZF_ROW_BACK) {
@@ -1970,7 +1978,15 @@ void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly)
         return;
     }
 
-    /* Gatilhos L ou R alternam entre Pagina 1/2 e Pagina 2/2 (Efeitos de Fase & CPU) */
+    /* Segurando L+R simultaneamente (ex.: fechando o zmenu com L+R+Baixo 3 s):
+     * congela pagina e cursor para nao trocar aba nem rolar linhas durante o combo. */
+    if ((raw_on & (ZM_DGT_TL | ZM_DGT_TR)) == (ZM_DGT_TL | ZM_DGT_TR)) {
+        menu_rep_dir = 0;
+        menu_rep_ticks = 0;
+        return;
+    }
+
+    /* Gatilhos L ou R isolados alternam entre Pagina 1/2 e Pagina 2/2 */
     if (raw_press & (ZM_DGT_TL | ZM_DGT_TR)) {
         menu_page ^= 1;
         menu_row = (menu_page == 0) ? ZM_ROW_SUBMENU : 0;
@@ -2232,6 +2248,9 @@ static void format_feat_row_value(int row, const struct zgfx_cfg *c, char *out, 
         else if (c->feat[7] == 1) p = ps(p, end, "< LEVE (50%) >");
         else p = ps(p, end, "< ON (PADRAO DC) >");
         break;
+    case ZF_ROW_DEBUG_SPAWN:
+        p = ps(p, end, c->debug_spawn ? "< ON (INICIO DA FASE) >" : "< OFF (0,0,0 ORIG. DC) >");
+        break;
     case ZF_ROW_BACK:
         p = ps(p, end, "[ < VOLTAR PARA GRAFICOS & QOL ]");
         break;
@@ -2349,6 +2368,7 @@ void zmenu_draw(unsigned now_ms)
         "ESPELHOS E ONDAS CPU",
         "SOMBRAS PROJETADAS",
         "FLARES, POEIRA/BRILHO",
+        "SPAWN LIVRE (DEBUG)",
         "PAGINA PRINCIPAL",
         "SALVAR E FECHAR",
     };
@@ -2389,8 +2409,8 @@ void zmenu_draw(unsigned now_ms)
              0xFF80DEEAu);
 
     if (menu_page == 1) {
-        ry = y0 + 30;
-        for (r = 0; r < ZF_ROWS; r++, ry += 28) {
+        ry = y0 + 28;
+        for (r = 0; r < ZF_ROWS; r++, ry += 26) {
             int sel = (r == menu_row);
             unsigned lbl_col = sel ? 0xFFFFFFFFu : 0xFFB0BEC5u;
             unsigned val_col = sel ? 0xFF40C4FFu : 0xFFCFD8DCu;

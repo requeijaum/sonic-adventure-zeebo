@@ -91,6 +91,59 @@ def main():
     for f in files:
         text = open(os.path.join(root, f), encoding='utf-8').read()
         new, n = rewrite(text)
+        if f == 'src/stage/stage.c':
+            stage_none_old = (
+                '                if (start->stage == STAGE_NONE) {\n'
+                '                    work->ang.y = 0;\n'
+                '                    work->pos.x = 0.0F;\n'
+                '                    work->pos.y = 0.0F;\n'
+                '                    work->pos.z = 0.0F;\n'
+                '                    break;\n'
+                '                }\n'
+            )
+            stage_none_new = (
+                '                if (start->stage == STAGE_NONE) {\n'
+                '                    if (zdebug_stage_is_active() && !demo_playing &&\n'
+                '                        stage_current != STAGE_PRACTICE && zstrip_debug_spawn_mode() &&\n'
+                '                        zstage_debug_fallback_start(stage_current, act_current,\n'
+                '                                                    &work->pos, &work->ang.y)) {\n'
+                '                        break;\n'
+                '                    }\n'
+                '                    work->ang.y = 0;\n'
+                '                    work->pos.x = 0.0F;\n'
+                '                    work->pos.y = 0.0F;\n'
+                '                    work->pos.z = 0.0F;\n'
+                '                    break;\n'
+                '                }\n'
+            )
+            stage_helper = (
+                'extern int zdebug_stage_is_active(void);\n'
+                'extern int zstrip_debug_spawn_mode(void);\n'
+                'static int zstage_debug_fallback_start(Sint16 stg, Sint16 act, NJS_POINT3 *out_pos, Angle *out_ang_y)\n'
+                '{\n'
+                '    static struct start_point *const tables[6] = {\n'
+                '        sonic_starts, tails_starts, knuckles_starts,\n'
+                '        amy_starts, e102_starts, big_starts\n'
+                '    };\n'
+                '    int ti;\n'
+                '    for (ti = 0; ti < 6; ti++) {\n'
+                '        const struct start_point *sp = tables[ti];\n'
+                '        for (; sp->stage != STAGE_NONE; sp++) {\n'
+                '            if (sp->stage == stg && sp->act == act) {\n'
+                '                *out_pos = sp->pos;\n'
+                '                *out_ang_y = sp->ang_y;\n'
+                '                return 1;\n'
+                '            }\n'
+                '        }\n'
+                '    }\n'
+                '    return 0;\n'
+                '}\n\n'
+                'void stage_place_player(struct task_work *work)\n'
+            )
+            assert new.count(stage_none_old) == 1, f
+            assert new.count('void stage_place_player(struct task_work *work)\n') == 1, f
+            new = new.replace('void stage_place_player(struct task_work *work)\n', stage_helper, 1)
+            new = new.replace(stage_none_old, stage_none_new, 1)
         if f == 'src/object/download.c':
             # Em ARM32, char sem qualificador e unsigned: a soma de download_read exige signed char
             assert '        sum += *byte++;\n' in new, f

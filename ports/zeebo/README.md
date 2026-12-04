@@ -69,7 +69,7 @@ resetar a partida (`B`/`Start` grava em `udata/` e fecha; `X` cancela; `L + R + 
 
 Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave válida antes da primeira execução, o jogo gera automaticamente um `udata/gfx.cfg` no boot com o perfil **`PADRAO DC`**):
 
-- `udata/gfx.cfg` (arquivo unificado com todas as 29 chaves, distribuídas em 2 páginas `L`/`R` no `zmenu`):
+- `udata/gfx.cfg` (arquivo unificado com todas as 30 chaves, distribuídas em 2 páginas `L`/`R` no `zmenu`):
   - `res3d=100|75|62|50|37|25|auto` + `upscale=linear|nearest`: `100` (padrão DC) mantém o 3D
     nativo em `640×480` sem passe de cópia; `25..80` ou `auto` renderizam o 3D em
     sub-resolução / auto-escala dinâmica por FPS via `glCopyTexSubImage2D`, mantendo
@@ -119,7 +119,10 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
     forçados em `0` durante `demo_playing` ou `event_in_control()`):
     `footprints=0|1|2`, `partner_ai=0|1|2` (LOD da IA do Tails em `npc.c`),
     `flora_fauna=0|1|2`, `weather=0|1|2`, `crowds=0|1|2`, `mirrors_water=0|1|2`,
-    `shadows=0|1|2` e `fx_glare=0|1|2`;
+    `shadows=0|1|2`, `fx_glare=0|1|2` e `debug_spawn=1|0` (`SPAWN LIVRE (DEBUG)`: quando `1`,
+    escolher um personagem fora da campanha daquela fase pelo `STAGE SELECT` `L+R+Cima` herda o
+    ponto inicial real da fase em vez de cair na origem `0, 0, 0` do Dreamcast; nunca afeta
+    modo história, Trial ou demos);
   - `prof=0|1|2|1L`: modo do Profiler HUD (`0` desligado por padrão; `1L` grava também `udata/tprof.log`).
 - Co-op 2 Jogadores com Tails: conectar um 2º controle USB/HID (`Z-Pad`/`Boomerang`/USB) ativa automaticamente a porta `B0` do Shinobi em tempo real (sem reset) para o Jogador 2 controlar o Tails nas fases do Sonic.
 - Overrides legados separados (`udata/dynres.cfg`, `udata/drawdist.cfg`, `udata/prof.cfg`) continuam aceitos para scripts de teste, mas salvar pelo menu consolida tudo em `udata/gfx.cfg`.
