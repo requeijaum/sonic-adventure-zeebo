@@ -24,6 +24,17 @@ guard() {
         exit 4
     fi
 }
+# O pak de texturas PT-BR muda o desenho de proposito (lang=pt). Padrao: o gate o esconde (mede o codigo,
+# referencia estado_hash.ref). PTBR=1 mantem o pak e usa estado_hash_ptbr.ref.
+PAK=$R/build/zeebo/sa1_tex_ptbr.pak
+REF=$D/estado_hash.ref
+[ -z "${PTBR:-}" ] || REF=$D/estado_hash_ptbr.ref
+with_pak_hidden() {
+    if [ -z "${PTBR:-}" ] && [ -f "$PAK" ]; then
+        mv "$PAK" "$PAK.hash_hold"
+        trap 'mv "$PAK.hash_hold" "$PAK" 2>/dev/null || true' EXIT
+    fi
+}
 cur() {
     local d out
     d=$(mktemp -d)
@@ -33,9 +44,10 @@ cur() {
     printf '%s\n' "$out"
 }
 case "${1:-check}" in
-update) guard; cur > "$D/estado_hash.ref"; wc -l "$D/estado_hash.ref" ;;
+update) guard; with_pak_hidden; cur > "$REF"; wc -l "$REF" ;;
 check)
     guard
-    if diff <(cur) "$D/estado_hash.ref" > /dev/null; then echo "hash_ref: IGUAL"; else echo "hash_ref: DIFERENTE" >&2; exit 1; fi ;;
+    with_pak_hidden
+    if diff <(cur) "$REF" > /dev/null; then echo "hash_ref: IGUAL"; else echo "hash_ref: DIFERENTE" >&2; exit 1; fi ;;
 *) echo "uso: hash_ref.sh [check|update]" >&2; exit 2 ;;
 esac

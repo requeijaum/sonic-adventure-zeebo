@@ -70,6 +70,11 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     # regenere com `tools/hash_ref.sh` e explique no commit.
     tools/hash_ref.sh check >/dev/null || fail "estado hash diferente de tools/estado_hash.ref"
     echo "ok: estado hash igual ao de referencia"
+    # com o pak de texturas PT-BR (lang=pt) o desenho muda de proposito: referencia propria
+    if [ -f ../../build/zeebo/sa1_tex_ptbr.pak ] && [ -f tools/estado_hash_ptbr.ref ]; then
+        PTBR=1 tools/hash_ref.sh check >/dev/null || fail "estado hash com sa1_tex_ptbr.pak diferente de tools/estado_hash_ptbr.ref"
+        echo "ok: estado hash com sa1_tex_ptbr.pak igual ao de referencia"
+    fi
     env -u DEBUG_TITLE ZREBASE_OK=1 tools/build.sh >/dev/null 2>&1 || fail "build.sh normal"
     # A tela de titulo so avanca com START (`start`), nao com o botao 1 (`b1`):
     # com b1 o jogo fica no attract e nunca abre ava_vmssel/ava_filesel.
