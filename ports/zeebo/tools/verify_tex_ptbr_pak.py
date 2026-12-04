@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from build_tex_ptbr_pak import Prs, read_zpak  # noqa: E402
-from extract_en_assets import parse_pvm  # noqa: E402
+from extract_en_assets import TEX_EXCLUDE, parse_pvm  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 ASSETS = os.path.join(REPO, 'ports', 'zeebo', 'assets')
@@ -58,7 +58,26 @@ def main() -> int:
     rep = json.load(open(os.path.join(os.path.dirname(out), 'sa1_tex_ptbr.report.json')))
     atlas = {x['id']: x for x in json.load(open(os.path.join(a.atlas, 'report.json')))['textures']}
     jp_to_rows = rep['containers']
-    errs = []; mae_all = []; sheets = []
+    errs = []; mae_all = []; sheets = []; warns = []
+    # containers que nao podem estar em nenhum dos dois paks (hoje: o titulo, que sai corrompido com o codigo JP)
+    for name, why in TEX_EXCLUDE.items():
+        for label, pak in (('sa1_tex_ptbr.pak', pt), ('sa1_tex_en.pak', en)):
+            if name in pak:
+                errs.append('%s contem %s, que deve ficar fora (%s)' % (label, name, why))
+
+    def gbix_diffs(blob, key):
+        """Indices dos slots cujo GBIX difere do PVM JP do mesmo container (a regra do builder:
+        so compara quando os dois tem GBIX e as mesmas flags). None = nao comparavel."""
+        jp_path = os.path.join(out, key)
+        if not os.path.isfile(jp_path):
+            return None
+        jp = parse_pvm(prs.d(open(jp_path, 'rb').read()))
+        cur = parse_pvm(prs.d(blob))
+        if not jp or not cur or not (jp[0] & 1) or not (cur[0] & 1) or jp[0] != cur[0]:
+            return None
+        return [i for i in range(min(len(jp[1]), len(cur[1])))
+                if len(cur[1][i]) == len(jp[1][i]) and bytes(cur[1][i][-4:]) != bytes(jp[1][i][-4:])]
+
     for key, blob in pt.items():
         jp_name = next((k for k in jp_to_rows if k.lower() == key), None) or next(
             (k for k in rep['skipped_containers'] if k.lower() == key), key.upper())
@@ -69,6 +88,11 @@ def main() -> int:
             if names(ph, pf) != names(bh, bf) or len(pp) != len(bp):
                 errs.append('%s: slots/nomes divergem da base (%d vs %d)' % (key, len(pp), len(bp)))
                 continue
+            gd = gbix_diffs(blob, key)
+            if gd is None:
+                warns.append('%s: GBIX nao comparavel com o JP (flags diferentes ou arquivo JP ausente)' % key)
+            elif gd:
+                errs.append('%s: GBIX diverge do PVM JP nos slots %s (botoes compartilhados somem no jogo)' % (key, gd[:8]))
             chunks = pp
         else:
             raw = blob; at = raw.find(b'PVRT'); sz = struct.unpack_from('<I', raw, at + 4)[0]
@@ -104,6 +128,15 @@ def main() -> int:
           (len(pt), len(mae_all), max(mae_all) if mae_all else 0, len(errs)))
     for e in errs[:30]:
         print('  FALHA', e)
+    for w in warns[:10]:
+        print('  AVISO', w)
+    # o pak EN (so informativo: ele e regenerado com o disco USA por extract_en_assets.py)
+    en_bad = {k: gbix_diffs(v, k) for k, v in en.items() if k.endswith('.prs')}
+    en_bad = {k: v for k, v in en_bad.items() if v}
+    if en_bad:
+        print('  AVISO sa1_tex_en.pak: %d containers com GBIX diferente do JP (%d slots); regere com o disco USA '
+              '(extract_en_assets.py ja restaura o GBIX): %s' % (len(en_bad), sum(len(v) for v in en_bad.values()),
+                                                               ', '.join(sorted(en_bad)[:6])))
     return 1 if errs else 0
 
 

@@ -55,8 +55,10 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     [ "${n:-0}" -ge "${GAME_MIN:-489}" ] || fail "game.mk: $res (< ${GAME_MIN:-489})"
     echo "ok: game.mk ($res)"
     integ=$(make -f game.mk integrate 2>&1 | grep -o 'duplicatas: [0-9]*  indefinidos: [0-9]*')
-    dup=$(echo "$integ" | sed 's/duplicatas: \([0-9]*\).*/\1/')
+    dup=$(echo "$integ" | sed -n 's/duplicatas: \([0-9]*\).*/\1/p')
+    und=$(echo "$integ" | sed -n 's/.*indefinidos: \([0-9]*\).*/\1/p')
     [ "${dup:-1}" = 0 ] || fail "integrate: $integ (duplicatas devem ser 0)"
+    [ "${und:-1}" = 0 ] || fail "integrate: ${integ:-sem saida} (indefinidos devem ser 0)"
     echo "ok: integrate ($integ)"
     # o jogo roda até o menu principal: botão 1 passa
     # o título e entra no menu (game_mode 11, MENU_RUN; texturas do menu)
@@ -65,15 +67,26 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     ZREBASE_OK=1 tools/build.sh DEBUG_TITLE=0 >/dev/null 2>&1 || fail "build.sh DEBUG_TITLE=0"
     tools/novfp.sh ../../build/zeebo/sa1g.elf >/dev/null || fail "novfp: instrucao VFP no sa1g.elf"
     echo "ok: novfp (0 instrucoes VFP)"
+    # legendas PT-BR: as estimativas por metrica de fonte (3+ linhas, 4+, linha > 512 px) nao podem piorar;
+    # depois de melhorar de proposito, regrave o teto com --update-baseline
+    legs=$(python3 tools/audit_ptbr_lines.py --list 0 --baseline tools/ptbr_lines_baseline.json 2>&1) || fail "legendas PT-BR pioraram: $legs"
+    echo "ok: $legs" | tail -1
     # gate de desenho: o hash do que o jogo manda ao GL tem de bater com o de referencia
     # (tools/estado_hash.ref). Depois de uma mudanca que altera o desenho de proposito,
     # regenere com `tools/hash_ref.sh` e explique no commit.
-    tools/hash_ref.sh check >/dev/null || fail "estado hash diferente de tools/estado_hash.ref"
-    echo "ok: estado hash igual ao de referencia"
-    # com o pak de texturas PT-BR (lang=pt) o desenho muda de proposito: referencia propria
-    if [ -f ../../build/zeebo/sa1_tex_ptbr.pak ] && [ -f tools/estado_hash_ptbr.ref ]; then
-        PTBR=1 tools/hash_ref.sh check >/dev/null || fail "estado hash com sa1_tex_ptbr.pak diferente de tools/estado_hash_ptbr.ref"
-        echo "ok: estado hash com sa1_tex_ptbr.pak igual ao de referencia"
+    # os gates de hash recusam (HASH_REF_STRICT) um sa1g.mod sem carimbo DEBUG_TITLE=0 valido, em vez de so avisar
+    export HASH_REF_STRICT=1
+    gate=$(tools/hash_ref.sh check 2>&1) || fail "estado hash diferente de tools/estado_hash.ref ($gate)"
+    echo "ok: estado hash igual ao de referencia [$gate]"
+    # com o pak de texturas PT-BR (lang=pt) o desenho muda de proposito: referencia propria.
+    # Obrigatorio: CHECK_PTBR=0 pula de forma explicita (maquina sem o pak, que nao e versionado).
+    if [ "${CHECK_PTBR:-1}" = 0 ]; then
+        echo "aviso: gate PT-BR pulado (CHECK_PTBR=0)"
+    else
+        [ -f ../../build/zeebo/sa1_tex_ptbr.pak ] || fail "sem build/zeebo/sa1_tex_ptbr.pak (gere com tools/build_tex_ptbr_pak.py ou use CHECK_PTBR=0)"
+        [ -f tools/estado_hash_ptbr.ref ] || fail "sem tools/estado_hash_ptbr.ref (gere com PTBR=1 tools/hash_ref.sh update ou use CHECK_PTBR=0)"
+        gate=$(PTBR=1 tools/hash_ref.sh check 2>&1) || fail "estado hash com sa1_tex_ptbr.pak diferente de tools/estado_hash_ptbr.ref ($gate)"
+        echo "ok: estado hash com sa1_tex_ptbr.pak igual ao de referencia [$gate]"
     fi
     env -u DEBUG_TITLE ZREBASE_OK=1 tools/build.sh >/dev/null 2>&1 || fail "build.sh normal"
     # A tela de titulo so avanca com START (`start`), nao com o botao 1 (`b1`):
@@ -86,6 +99,12 @@ if [ "${CHECK_GAME:-0}" = 1 ]; then
     echo "$glog" | grep -q "game_mode 0x0000000b" || fail "jogo: nao chegou aos menus (game_mode 11)"
     echo "$glog" | grep -q "gdFsOpen ok ava_vmssel.PRS" || fail "jogo: nao chegou a selecao do cartao (ava_vmssel)"
     [ "${gswaps:-0}" -ge "${GAME_FRAMES_MIN:-300}" ] || fail "jogo: ${gswaps:-0} quadros em 90 s (< ${GAME_FRAMES_MIN:-300})"
-    traps=$(echo "$glog" | grep -c "sa1z: trap ")
+    traps=$(echo "$glog" | grep -c "sa1z: trap " || true)
+    [ "${traps:-1}" -le "${GAME_TRAPS_MAX:-0}" ] || fail "jogo: ${traps:-?} armadilhas atingidas (> ${GAME_TRAPS_MAX:-0}); veja 'sa1z: trap ' no log"
     echo "ok: jogo (LOGO -> titulo -> menu, quadros=$gswaps, armadilhas atingidas=$traps)"
+    # RAM e pilha no zeebx (heap de 64 MiB, total/maior bloco nao informados): so tendencia entre builds, nao folga do
+    # console. A pilha da corrotina do jogo (128 KiB) nao pode passar de GAME_STACK_MAX_PCT (75) por cento
+    stk=$(echo "$glog" | python3 tools/ram_summary.py --max-stack-pct "${GAME_STACK_MAX_PCT:-75}" 2>&1) && rc=0 || rc=$?
+    [ "$rc" -ne 1 ] || fail "pilha do jogo: $(echo "$stk" | tail -1)"
+    echo "info: $(echo "$stk" | tr '\n' ';' | sed 's/;$//') [zeebx]"
 fi
