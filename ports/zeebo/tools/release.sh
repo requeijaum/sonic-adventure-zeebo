@@ -27,6 +27,8 @@ if [ -z "${RELEASE_FORCE:-}" ]; then
     *" AUDIO=1 "*) ;;
     *) echo "FALHOU: $B/sa1g.mod nao foi compilado com AUDIO=1 (rode env -u DEBUG_TITLE AUDIO=1 ports/zeebo/tools/build.sh)" >&2; exit 1 ;;
     esac
+    # o .flags pode estar certo e o .mod errado (build feito por fora do build.sh): le a string do proprio modulo
+    python3 ports/zeebo/tools/build_manifest.py --check-audio || { echo "FALHOU: o sa1g.mod nao tem o audio ligado (RELEASE_FORCE=1 ignora)" >&2; exit 1; }
 fi
 D="$DEST/$TITLE"
 mkdir -p "$D/mif" "$D/mod/$ID"
@@ -43,7 +45,7 @@ for f in "$B"/*; do
     [ -f "$f" ] || continue
     b=$(basename "$f")
     case "$b" in
-    *.o | *.c | *.elf | *.lock | *.flags | *.bmp | *.png | *.html | *.htm | *.psd | ninja_selftest | sa1vmu*.bin | sa1z* | sa1g_*.mod | sa1g.mif) continue ;;
+    *.o | *.c | *.elf | *.lock | *.flags | *.bmp | *.png | *.html | *.htm | *.psd | *.tmp | *.hash_hold | ninja_selftest | boom_test | test_ztexpack | test_bitmap_clip | sa1vmu*.bin | sa1z* | sa1g_*.mod | sa1g.mif) continue ;;
     sa1g.mod) rm -f "$D/mod/$ID/$MOD_NAME"; cp -f "$f" "$D/mod/$ID/$MOD_NAME" ;;
     *.ovl) rm -f "$D/mod/$ID/$b"; cp -f "$f" "$D/mod/$ID/$b" ;;
     *) ln -f "$f" "$D/mod/$ID/$b" 2>/dev/null || cp -f "$f" "$D/mod/$ID/$b" ;;

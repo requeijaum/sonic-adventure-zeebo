@@ -49,3 +49,5 @@ make -C ports/zeebo
 make -C ports/zeebo -f game.mk mod "$@"
 python3 ports/zeebo/tools/gen_ptbr.py . build/zeebo/ptbr.ztx >/dev/null
 echo "DEBUG_TITLE=$DT" > "$STAMP"
+# manifesto do build (hashes, flags, audio no modulo, carimbos dos overlays): build/zeebo/.build_manifest
+python3 ports/zeebo/tools/build_manifest.py >/dev/null || echo "build.sh: AVISO: nao gravou o manifesto" >&2

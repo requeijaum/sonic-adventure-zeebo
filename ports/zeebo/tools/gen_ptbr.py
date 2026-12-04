@@ -2055,9 +2055,13 @@ def write_zloc(dst_path: str, entries: dict[int, bytes]) -> tuple[int, int]:
         pool.append(0)
 
     os.makedirs(os.path.dirname(os.path.abspath(dst_path)), exist_ok=True)
-    with open(dst_path, "wb") as fh:
+    # Arquivo temporario + os.replace: inode novo, sem alterar uma instalacao que tenha hard link
+    # para este arquivo (release.sh usa ln para os arquivos nao-.mod).
+    tmp_path = dst_path + ".tmp"
+    with open(tmp_path, "wb") as fh:
         fh.write(idx_buf)
         fh.write(pool)
+    os.replace(tmp_path, dst_path)
     return cnt, len(idx_buf) + len(pool)
 
 

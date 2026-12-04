@@ -30,6 +30,11 @@ import tempfile
 
 ALIGN = 2048
 ZPAK_MAGIC = 0x4B41505A  # 'ZPAK' LE
+# Containers (nome JP, minusculo) que ficam fora de sa1_tex_en.pak E de sa1_tex_ptbr.pak. O layout do
+# logo EN nao casa com o codigo JP que o port roda: com textures=en o titulo saiu com um retangulo cinza
+# no lugar do logo e sem "Press Start" nem copyright (zeebx, quadros 361-430, comparado com
+# textures=jp). build_tex_ptbr_pak.py e verify_tex_ptbr_pak.py importam esta mesma tabela.
+TEX_EXCLUDE = {"ava_gtitle0.prs": "titulo corrompido com o codigo JP (visto no zeebx em 04/12/2026)"}
 ZVA_MAGIC = b"ZVA1"
 
 
@@ -122,7 +127,11 @@ def write_zpak(dst_pak: str, items: list[tuple[str, bytes]]) -> tuple[int, int]:
         spans.append((cur_off, blob))
         cur_off = (cur_off + len(blob) + ALIGN - 1) & ~(ALIGN - 1)
 
-    with open(dst_pak, "wb") as fh:
+    # Grava em arquivo temporario e troca por os.replace: o destino ganha inode novo. Um release.sh
+    # anterior pode ter feito hard link de build/zeebo para a arvore instalada; escrever no lugar
+    # alteraria a instalacao sem avisar.
+    tmp_pak = dst_pak + ".tmp"
+    with open(tmp_pak, "wb") as fh:
         fh.write(idx_buf)
         if spans and spans[0][0] > len(idx_buf):
             fh.write(b"\x00" * (spans[0][0] - len(idx_buf)))
@@ -132,6 +141,7 @@ def write_zpak(dst_pak: str, items: list[tuple[str, bytes]]) -> tuple[int, int]:
             next_off = spans[i + 1][0] if i + 1 < len(spans) else end_pos
             if next_off > end_pos:
                 fh.write(b"\x00" * (next_off - end_pos))
+    os.replace(tmp_pak, dst_pak)
     return cnt, os.path.getsize(dst_pak)
 
 
@@ -176,7 +186,9 @@ def build_pvm(flags: int, hdr_ents: list[bytearray], pvrs: list[bytes]) -> bytes
     return bytes(out)
 
 
-def build_tex_en_pak(repo: str, out_dir: str, prscomp: str, fh, sa_dir: dict[str, tuple[int, int]]) -> None:
+def build_tex_en_pak(repo: str, out_dir: str, prscomp: str, fh, sa_dir: dict[str, tuple[int, int]],
+                     jp_dir: str = "") -> None:
+    jp_dir = jp_dir or out_dir  # onde ficam os .prs/.pvr JP de origem (pode diferir do destino)
     dst_pak = os.path.join(out_dir, "sa1_tex_en.pak")
     if os.path.isfile(dst_pak) and os.path.getsize(dst_pak) > 100_000:
         print(f"[T22/TEX] sa1_tex_en.pak ja pronto ({os.path.getsize(dst_pak)} B)")
@@ -186,7 +198,10 @@ def build_tex_en_pak(repo: str, out_dir: str, prscomp: str, fh, sa_dir: dict[str
     with tempfile.TemporaryDirectory(prefix="sa1texen_") as td:
         for k in sorted(x for x in sa_dir if x.endswith("_E.PRS")):
             stem_jp = (k[:-6] + ".prs").lower()
-            jp_p = os.path.join(out_dir, stem_jp)
+            if stem_jp in TEX_EXCLUDE:
+                print(f"[T22/TEX] {k} fora do pak: {TEX_EXCLUDE[stem_jp]}")
+                continue
+            jp_p = os.path.join(jp_dir, stem_jp)
             if not os.path.isfile(jp_p):
                 continue
             us_raw = read_iso_file(fh, *sa_dir[k])
@@ -440,7 +455,11 @@ def main() -> int:
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--track3", default="")
     ap.add_argument("--jobs", type=int, default=max(2, os.cpu_count() or 4))
+    ap.add_argument("--jp-dir", default="", help="de onde ler os .prs/.pvr JP (padrao: --out-dir)")
+    ap.add_argument("--only", action="append", choices=("tex", "sfx", "voice"),
+                    help="gera so estes artefatos (repetivel); padrao: os tres")
     args = ap.parse_args()
+    only = set(args.only or ("tex", "sfx", "voice"))
 
     repo = os.path.abspath(args.repo)
     out_dir = os.path.abspath(args.out_dir) if args.out_dir else os.path.join(repo, "build", "zeebo")
@@ -451,6 +470,7 @@ def main() -> int:
 
     prscomp = os.path.join(out_dir, "game", "prscomp")
     if not os.path.isfile(prscomp):
+        os.makedirs(os.path.dirname(prscomp), exist_ok=True)  # --out-dir novo ainda nao tem game/
         subprocess.run(
             ["gcc", "-O2", os.path.join(repo, "ports/zeebo/tools/prscomp.c"), os.path.join(repo, "ports/zeebo/assets/prs.c"),
              f"-I{os.path.join(repo, 'ports/zeebo/assets')}", "-o", prscomp],
@@ -462,9 +482,12 @@ def main() -> int:
         assert pvd[1:6] == b"CD001"
         root = list_dir(fh, struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0])
         sa_dir = list_dir(fh, *root["SONICADV"])
-        build_tex_en_pak(repo, out_dir, prscomp, fh, sa_dir)
-        build_sfx_en_pak(repo, out_dir, args.jobs, fh, sa_dir)
-        build_event_adx_en_zva(out_dir, args.jobs, fh, sa_dir)
+        if "tex" in only:
+            build_tex_en_pak(repo, out_dir, prscomp, fh, sa_dir, jp_dir=os.path.abspath(args.jp_dir) if args.jp_dir else "")
+        if "sfx" in only:
+            build_sfx_en_pak(repo, out_dir, args.jobs, fh, sa_dir)
+        if "voice" in only:
+            build_event_adx_en_zva(out_dir, args.jobs, fh, sa_dir)
     return 0
 
 

@@ -27,7 +27,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pvr_encode as E  # noqa: E402
-from extract_en_assets import ZPAK_MAGIC, build_pvm, parse_pvm, write_zpak  # noqa: E402
+from extract_en_assets import TEX_EXCLUDE, ZPAK_MAGIC, build_pvm, parse_pvm, write_zpak  # noqa: E402
 
 
 def read_zpak(path: str) -> dict[str, bytes]:
@@ -99,7 +99,7 @@ def main() -> int:
     items: list[tuple[str, bytes]] = []
     report = {'containers': {}, 'skipped_containers': {}}
     # AVA_GTITLE0: a versao EN tem outro layout de logo; com o codigo JP o titulo sai corrompido (visto no zeebx)
-    excl = {'ava_gtitle0.prs'} | {e.strip().lower() for e in a.exclude.split(',') if e.strip()}
+    excl = set(TEX_EXCLUDE) | {e.strip().lower() for e in a.exclude.split(',') if e.strip()}
     for jp_name, xs in groups.items():
         key = jp_name.lower()
         if key in excl:
