@@ -146,10 +146,33 @@ PATCHES = {
     'src/system/util.c': [
         ('#include "system/util.h"\n',
          '#include "system/util.h"\n'
+         '#include "zbitmap_clip.h"\n'
          'extern const char *zloc_translate(const char *text);\n'
          'extern int zloc_utf8_width(int code, const unsigned char *font_widths);\n'
          'extern const unsigned char *zloc_utf8_glyph(int code, const unsigned char *font_ascii_bytes,\n'
          '                                            const unsigned char *font_widths);\n'),
+        # celula de glifo que passa da borda direita ou comeca a esquerda de 0: recorta (zbitmap_clip.h)
+        ('    if (bitmap->cursor_y < bitmap->texture_height &&\n'
+         '        bitmap->cursor_y + GLYPH_SIZE - 1 >= 0) {\n'
+         '        pixel = bitmap->pixels + bitmap->cursor_x +\n',
+         '    if (bitmap->cursor_x < 0 || bitmap->cursor_x + GLYPH_SIZE > texture_width) {\n'
+         '        zbitmap_clip_glyph(bitmap->pixels, texture_width, bitmap->texture_height,\n'
+         '                           bitmap->cursor_x, bitmap->cursor_y, (const unsigned char *)glyph,\n'
+         '                           GLYPH_SIZE, GLYPH_ROW, ink[1]);\n'
+         '    } else if (bitmap->cursor_y < bitmap->texture_height &&\n'
+         '        bitmap->cursor_y + GLYPH_SIZE - 1 >= 0) {\n'
+         '        pixel = bitmap->pixels + bitmap->cursor_x +\n'),
+        # texto centralizado mais largo que o bitmap: nunca comeca antes da coluna 0
+        ('        bitmap->cursor_x = (bitmap->width - width) / 2;\n',
+         '        bitmap->cursor_x = (bitmap->width - width) / 2;\n'
+         '        if (bitmap->cursor_x < 0) {\n'
+         '            bitmap->cursor_x = 0;\n'
+         '        }\n'),
+        ('    x = (bitmap->width - widest) / 2;\n',
+         '    x = (bitmap->width - widest) / 2;\n'
+         '    if (x < 0) {\n'
+         '        x = 0;\n'
+         '    }\n'),
         ('static const Uint8 *font_glyph(int code)\n'
          '{\n'
          '    int row;\n'
