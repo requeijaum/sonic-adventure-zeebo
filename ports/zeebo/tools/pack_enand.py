@@ -320,7 +320,7 @@ def main():
         ovl_items, bin_items = [], []
         for fn, p in sorted(by_low.items()):
             stem, ext = os.path.splitext(fn)
-            if fn in ("sa1_tex_en.pak", "sa1_sfx_en.pak", "event_adx_en.zva"):
+            if fn in ("sa1_tex_ptbr.pak", "sa1_tex_en.pak", "sa1_sfx_en.pak", "event_adx_en.zva"):
                 shutil.copy2(p, os.path.join(dst_mod_dir, fn))
                 continue
             if ext in (".adx", ".mlt", ".zsf", ".mp3", ".sfd", ".zva", ".mif", ".prs", ".pvr", ".gif", ".jpg", ".pak"):
@@ -454,7 +454,7 @@ def main():
             cnt, sz = write_zpak(os.path.join(dst_mod_dir, pak_name), items)
             print(f"[O5/ZPAK] {pak_name:15s}: {cnt:4d} entradas -> {sz / (1024 * 1024):6.2f} MiB", flush=True)
 
-    for en_opt in ("sa1_tex_en.pak", "sa1_sfx_en.pak", "event_adx_en.zva"):
+    for en_opt in ("sa1_tex_ptbr.pak", "sa1_tex_en.pak", "sa1_sfx_en.pak", "event_adx_en.zva"):
         if en_opt in by_low:
             shutil.copy2(by_low[en_opt], os.path.join(dst_mod_dir, en_opt))
             print(f"[T22/EN]  {en_opt:15s}: copiado -> {os.path.getsize(by_low[en_opt]) / (1024 * 1024):6.2f} MiB", flush=True)
