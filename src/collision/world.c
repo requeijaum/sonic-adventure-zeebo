@@ -215,7 +215,8 @@ static struct world_object world_added[ADDED];
 /* the land's entries to draw this frame */
 static Sint16 world_drawn_count;
 #ifdef ZEEBO_PORT
-/* ports/zeebo/zlive.c: distancia de desenho configuravel e a conta de entradas por quadro */
+/* ports/zeebo/zlive.c: distancia de desenho configuravel e a conta de entradas
+ * por quadro */
 extern float zdraw_scale;
 extern unsigned zdraw_land_sum, zdraw_land_n;
 #endif
@@ -654,7 +655,8 @@ static void world_land_list_visible(void)
         clip = _nj_far_clip_;
     }
 #ifdef ZEEBO_PORT
-    /* distancia de desenho configuravel: so a lista de DESENHO; os LAND_FAR (fundo) e a colisao ficam */
+    /* distancia de desenho configuravel: so a lista de DESENHO; os LAND_FAR
+     * (fundo) e a colisao ficam */
     clip *= zdraw_scale;
 #endif
 #ifdef NONMATCHING

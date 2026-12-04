@@ -624,7 +624,8 @@ static void menu_draw(struct task *task)
         return;
     }
 #ifdef ZEEBO_PORT
-    /* o menu fica na frente do preview 3D da selecao de personagem (Z do modelo nao o esconde) */
+    /* o menu fica na frente do preview 3D da selecao de personagem (Z do modelo
+     * nao o esconde) */
     zstrip_screen_depth_exempt(1);
 #endif
     screen_quad_tint(work->tint);

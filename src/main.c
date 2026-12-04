@@ -197,7 +197,7 @@ int game_mode_step(void)
             title_setup();
         } else
 #endif
-        if (result == LOGO_ADVERTISE) {
+            if (result == LOGO_ADVERTISE) {
             menu_begin();
             game_mode = GAME_MODE_MENU;
             menu_entrance = MENU_FROM_TOP;
