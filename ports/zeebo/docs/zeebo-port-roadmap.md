@@ -33,8 +33,8 @@ de textos/ativos do disco **USA Rev A** sem bytes de ROM no git.
 | GPU | Adreno 130 (Imageon 3D): **GLES 1.0 core** + extensões Qualcomm/OES (`AEEIID_GLES11 = NULL` no console real, confirmado nos dumps 2–4; VBO via `eglGetProcAddress`, paletas `GL_PALETTE8/4_*_OES`, `MIRRORED_REPEAT`, `0` bits de stencil) |
 | OS / API | BREW 4.0.2, Zeebo SDK 1.2.4, `IMemCache1` (`0x0106e415`) para flush D-cache + invalidate I-cache em overlays ARM |
 | Tela | `640×480` nativa (com suporte ao vivo a `dynres` via `EGL_QUALCOMM_surface_scale`, `res3d` com HUD 480p nítido e Widescreen `16:9` anamórfico) |
-| Memória | Console: heap de **32 MB** por app (carrega o `.mod` + alocações dinâmicas), eNAND compartilhada de **1 GB**, cota recomendada de `64 KB` em `udata/`. `sa1n.mod` atual = **`24.130.764 B` (`23,01 MiB`, sha256 `0f6923b3202e55b1…`)** + `~3,03 MiB` dinâmicos medidos (`> 5,9 MiB` de folga no heap de 32 MB) |
-| Distribuição | Árvore solta de desenvolvimento (`2.692` arqs fora de `udata/`) e **Pacote enxuto eNAND** (`76` arqs base JP = **`419,04 MiB`**, ou `79` arqs dual-audio JP+EN = **`467,04 MiB`** com `sa1_tex_en.pak` `1,87 MiB` + `sa1_sfx_en.pak` `9,82 MiB` + `event_adx_en.zva` `36,30 MiB`) |
+| Memória | Console: heap de **32 MB** por app (carrega o `.mod` + alocações dinâmicas), eNAND compartilhada de **1 GB**, cota recomendada de `64 KB` em `udata/`. `sa1n.mod` atual = **`24.132.716 B` (`23,01 MiB`, sha256 `d00f326b226aca0f…`, stamp `0x17ed0f8c`)** + `~3,03 MiB` dinâmicos medidos (`> 5,9 MiB` de folga no heap de 32 MB) |
+| Distribuição | Árvore solta de desenvolvimento (`2.681` arqs instalados) e **Pacote enxuto eNAND** (`76` arqs base JP = **`419,04 MiB`**, ou `79` arqs dual-audio JP+EN = **`467,05 MiB`** com `sa1_tex_en.pak` `1,89 MiB` + `sa1_sfx_en.pak` `9,82 MiB` + `event_adx_en.zva` `36,30 MiB`) |
 | Validação | `zeebx` standalone + modo de paridade `ZEEBX_CONSOLE_GL=1` (`ZeebxTeam/zeebx-emu#139`), `host-selftest` no CI (`55` asserções OK), `CHECK_GAME=1` (`2.612` quadros, `0` armadilhas), `hash_ref: IGUAL` hermético (`XDG_CONFIG_HOME` isolado) e **Maratona eNAND de `952 s` (`34.691` quadros, `+31,0%` sobre o baseline, `0` faults)** |
 
 ---
@@ -104,14 +104,10 @@ Jogo + 249 Overlays ARM (src/, modules/, events/ do decomp, 752/752 objs, 0 inde
    persistidos em `udata/gfx.cfg` (`footprints`, `partner_ai`, `flora_fauna`, `weather`, `crowds`,
    `mirrors_water`, `shadows`, `fx_glare`, cortando mais `-252 M` instruções em `stg01` mesmo em
    `640×480` `32 bpp`).
-5. **`T22` + `T23` (FEITO — `17b428d`, `6c7ecc5`, `f3e2730`):** em `T23`, corrigidos `_ascii_fold`
-   (preservando `\t` e `\x07`), descarte de cabeçalhos repetidos de E-102 e wrap balanceado em
-   `gen_ptbr.py` (`0` entradas em branco e `0` `\n` em resumos de `ptbr.ztx` `157.068 B`, `en.ztx`
-   `153.535 B` e `es.ztx` `162.462 B`). Em `T22`, implementados `voice=jp|en` em `zfile.c`/`zaudio.c`
-   e o extrator offline `ports/zeebo/tools/extract_en_assets.py` (`0` bytes de ROM no git), gerando
-   `sa1_tex_en.pak` (`33` PVMs, `1,87 MiB`), `sa1_sfx_en.pak` (`17` bancos `ZSF1` `14 kHz`, `9,82 MiB`)
-   e `event_adx_en.zva` (`1.844/2.088` falas EN alinhadas por MD5+monotonia entre `EVENT_ADX.AFS` JP
-   `2.088` e USA `2.044`, `36,30 MiB`).
+5. **`T22` + `T23` + Correções Pós-Playthrough Real (FEITO — `17b428d`, `6c7ecc5`, `f3e2730`, `1a13522`, `9c709b6`):**
+   - `T23` + `gen_ptbr.py` / `zloc.c`: `ptbr.ztx` (`3.040` entradas / `157.747 B`), `en.ztx` (`3.009` / `152.651 B`) e `es.ztx` (`3.008` / `161.630 B`) com `0` vazios, `0` `\n` em resumos, `10` slots de Chao Race alinhados nos 3 idiomas e suporte nativo a `º`, `ª`, `°` e `ß` no compositor `24×24`;
+   - `T22`: `voice=jp|en` em `zfile.c`/`zaudio.c` + `extract_en_assets.py` gerando `sa1_tex_en.pak` (`1,89 MiB`, preservando `n_emerald` `256×64` do radar do Knuckles), `sa1_sfx_en.pak` (`9,82 MiB`) e `event_adx_en.zva` (`36,30 MiB`);
+   - Colisão, analógico, UI 2D e BGM pós-playthrough (`1a13522`, `9c709b6`): clamp `[-1, +1]` + guarda `NaN` em `acosf`/`asinf` (`ninja/libm.c`, evitando `__aeabi_f2iz(NaN) == 0` em tetos, paredes Z e rampas), condicionamento radial 2D + ganho `1,18×` em `zhid.c` nas diagonais de analógicos circulares, ordenação Z 2D de `SOLID_TEXTURED` (`"GAME OVER"`) + 16 bpp sem perda em faixas 2D de UI (`h <= 64`) sob `bpp=4`, ocultação do PIP da VMU nos menus principais (`game_mode` 10/11), limpeza de `event_current` órfão em `event_unload()` + heartbeat de BGM de `5 s` (`zaudio_bgm_heartbeat`) + loop em `highway2`/`nights_a`/`nights_s`/`ssracing`, e LOD em `windy_dandelion_*` + `sai_step`.
 6. **Validação em hardware físico Zeebo (`M10` externo):** única etapa externa pendente (execução na
    placa física: orçamento efetivo de heap BREW com serviços residentes, `IMemCache1` Harvard, EFS2
    real com containers `.pak`, watchdog cooperativo e `MIRRORED_REPEAT`).
