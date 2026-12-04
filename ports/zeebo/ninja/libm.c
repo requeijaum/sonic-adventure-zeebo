@@ -10,7 +10,7 @@ extern float _in_asins(float x) __attribute__((weak));
  * em 16 bits), enquanto no ARM EABI __aeabi_f2iz(NaN) devolve 0 (invertendo tetos e zerando paredes). */
 float acosf(float x)
 {
-    if (x >= 1.0f) {
+    if (x != x || x >= 1.0f) {
         return 0.0f;
     }
     if (x <= -1.0f) {
@@ -21,6 +21,9 @@ float acosf(float x)
 
 float asinf(float x)
 {
+    if (x != x) {
+        return 0.0f;
+    }
     if (x >= 1.0f) {
         return 1.57079632679489661923f;
     }

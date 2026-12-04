@@ -1889,24 +1889,34 @@ void zaudio_bgm_heartbeat(void)
     extern void stream_request_music(int music) __attribute__((weak));
     extern void stream_request_and_save_music(int music) __attribute__((weak));
     static uint32 hb_last_ms;
+    static int hb_silent_ticks;
+    static int hb_prev_gm, hb_prev_sm;
     uint32 now_ms = GETUPTIMEMS();
     int gm, sm, stg, act, bgm_alive;
 
-    if (now_ms - hb_last_ms < 5000u) {
+    if (now_ms >= hb_last_ms && (now_ms - hb_last_ms) < 5000u) {
         return;
     }
     hb_last_ms = now_ms;
 
     if (&demo_playing != 0 && demo_playing != 0) {
+        hb_silent_ticks = 0;
         return;
     }
     gm = (&game_mode != 0) ? game_mode : 0;
     sm = (&stage_mode != 0) ? (int)stage_mode : 0;
+    if (gm != hb_prev_gm || sm != hb_prev_sm) {
+        hb_prev_gm = gm;
+        hb_prev_sm = sm;
+        hb_silent_ticks = 0;
+    }
     /* Atua apenas em fase/campo em execucao ativa (STAGE_RUN = 14), fora de cutscenes */
     if ((gm != 4 && gm != 5) || sm != 14) {
+        hb_silent_ticks = 0;
         return;
     }
     if (event_in_control != 0 && event_in_control()) {
+        hb_silent_ticks = 0;
         return;
     }
     if (zevent_sanitize_orphan != 0) {
@@ -1917,13 +1927,21 @@ void zaudio_bgm_heartbeat(void)
         }
     }
     if (music_gain <= 0) {
+        hb_silent_ticks = 0;
         return;
     }
     bgm_alive = (nat_music.m != 0 && (!nat_music.done || nat_music.loop || nat_music.looped)) ||
                 zmix_stream_playing(0);
     if (bgm_alive) {
+        hb_silent_ticks = 0;
         return;
     }
+    /* Exige 2 batidas silenciosas consecutivas (5..10 s) para nunca atropelar MUSIC_DELAY (0,5 s)
+     * nem a troca de 1 quadro do interlude_step ao fim de jingles (1-UP, Speed Shoes, Invencivel). */
+    if (++hb_silent_ticks < 2) {
+        return;
+    }
+    hb_silent_ticks = 0;
     if (stream_restart_music != 0 && stream_restart_music()) {
         zlogd("tau", "heartbeat: musica retomada (stage)", gm);
         return;

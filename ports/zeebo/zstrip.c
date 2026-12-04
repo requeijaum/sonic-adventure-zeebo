@@ -2719,7 +2719,9 @@ static int tex16_upload(int level, int w, int h, const unsigned char *p, int fmt
     int n = w * h, i, fmt = fmt_in;
     unsigned short *o;
 
-    if (!Z_TEX16 && gfx_tex_bpp != 16 && fmt == 0) {
+    /* gfx_tex_bpp == 0 indica 32 bpp (RGBA8888); em 16, 8 ou 4 bpp qualquer fallback fora da CLUT
+     * (como faixas 2D de UI h <= 64 ou dimensao impar) sobe em 16 bpp sem desperdiçar VRAM 32 bpp. */
+    if (!Z_TEX16 && gfx_tex_bpp == 0 && fmt == 0) {
         return 0;
     }
     if (fmt == 0) {
@@ -2792,11 +2794,11 @@ int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips)
 
         gl_bind_raw(name);
         fmt16 = 0;
-        /* Preserva 16 bpp sem perda (ARGB4444/RGB565) nas texturas 2D de UI/texto sem mipmap
-         * (botoes Continue/Quit do Game Over, Pause, Score, menus AVA_* e tutoriais): evita que
-         * PALETTE4 (16 cores) coma as bordas suaves das letras no Modo PS1. */
+        /* Preserva 16 bpp sem perda (ARGB4444/RGB565) nas faixas/icones 2D de UI sem mipmap (h <= 64:
+         * Continue/Quit do Game Over, Pause, Score, menus AVA_* e tutoriais), mantendo skyboxes e
+         * cenarios grandes (h > 64) em PALETTE4 no Modo PS1. */
         if (gfx_tex_bpp == 8 ||
-            (gfx_tex_bpp == 4 && (has_mips || (w == h && w > 64)))) {
+            (gfx_tex_bpp == 4 && (has_mips || h > 64))) {
             fmt16 = tex_pal_upload(gfx_tex_bpp, w, h, (const unsigned char *)rgba);
         }
         /* Texturas PALETTE4/8 sobem apenas o nivel 0 (level=0): nao usar filtro *_MIPMAP_* nelas */
