@@ -1,5 +1,7 @@
 # Port SA1 → Zeebo: plano de engenharia
 
+> **Nota de data (04/12/2026):** documento de 21/11/2026. Números, hashes, "pendente" e "não implementado" valem para aquela data e podem ter sido superados. O estado atual está em `zeebo-port-roadmap.md` (seção "Estado operacional" e seção 7); a sincronia com o upstream em `upstream-sync.md`.
+
 Roadmap canônico: `docs/zeebo-port-roadmap.md`.
 
 Estado: **Z0, Z1 e a base do Z2 concluídos** (2026-11-21). O `njDrawTexture`

@@ -1,5 +1,7 @@
 # Débito técnico — sessão de 25/11/2026
 
+> **Nota de data (04/12/2026):** documento de 25/11/2026. Números, hashes, "pendente" e "não implementado" valem para aquela data e podem ter sido superados. O estado atual está em `zeebo-port-roadmap.md` (seção "Estado operacional" e seção 7); a sincronia com o upstream em `upstream-sync.md`.
+
 Estado: levantamento. Nada aqui foi corrigido ainda, salvo onde marcado. Cada item diz o que
 foi **medido**, o que é **hipótese** e como verificar.
 

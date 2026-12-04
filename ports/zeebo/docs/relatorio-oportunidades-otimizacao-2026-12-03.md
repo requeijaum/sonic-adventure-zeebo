@@ -51,6 +51,7 @@ Prioridade indica ordem de investigação, não benefício já provado. Cada mud
 | O14 | Pacing, trabalho incremental e pré-carregamento | picos | P2, hipótese |
 | O15 | PGO, layout e especialização de hot paths | CPU | P2, hipótese; evitar flags globais inseguras |
 | O16 | Qualidade dinâmica com orçamento por quadro | CPU/GPU | P3, perfil opcional |
+| O17 | Investigar e corrigir desvio de trajetória nas demos gravadas | Determinismo de gameplay | P0, relato do usuário; causa e reprodução ainda não verificadas |
 
 ### O01 — Medição real de RAM, quadros e velocidade
 
@@ -143,6 +144,31 @@ O objetivo inicial de 30 FPS corresponde a aproximadamente 33,33 ms por quadro a
 - PGO/LTO seletivos, organização hot/cold e ajuste por arquivo são experimentos, não ganhos garantidos. `game.mk:55-57` usa `-O2 -fno-tree-vectorize` para o jogo e registra que `-O3` inchou código sem ganho naquele teste. Verificar compatibilidade com linker, overlays, relocação, `elf2mod`, memória, determinismo e geração de perfis para ARM.
 - Usar operações inteiras/ARMv6 apenas em caminhos adequados e testados. Evitar `-ffast-math` global na matemática de gameplay; preservar transbordamento, arredondamento e ABI soft-float.
 - `res3d=auto` já ajusta resolução do 3D com média móvel, limiares e cooldown (`zstrip.c:185-204`). Como extensão opcional, estudar orçamento para densidade de partículas e atualização cosmética, ou revisar a política existente; não reapresentar resolução dinâmica como inédita. Não alterar taxa de física principal, scripts, cutscenes ou controle; medir custo adicional e oscilações visuais.
+
+### O17 — Desvio de trajetória e sincronismo das demos
+
+**Relato, não causa comprovada:** o usuário observa que trajetos das demos/attracts parecem se desviar ligeiramente e falhar perto do final em várias cenas. Não foi reproduzido nem medido neste estudo; “centímetros” descreve a impressão visual e não uma distância calibrada. Não assumir que os dados de posição dos cenários estejam errados.
+
+**Funcionamento relevante:** `src/progress/demo.c:39-40,92-105,213-256` alterna seis eventos e seis reproduções de controle; eventos sem entrada gravada precisam de diagnóstico próprio. Para as gravações, `src/progress/recorder.c:88-108` lê botões, gatilhos e eixos dos `K_*.bin`; `src/system/pad.c:240,294-342` chama o replay antes de derivar direção e força do stick, incluindo orientação da câmera. A trajetória não é uma lista de posições corrigida a cada quadro. `stage_reset_play` reinicia o RNG com `srand(0)` (`src/stage/stage.c:2396-2414`), mas mudanças na sequência de chamadas ainda podem afetar a simulação.
+
+Cada amostra declarada em `src/progress/recorder.h:19-27` tem 12 bytes: `on` de 32 bits, gatilhos `l/r` de 16 bits e eixos `x1/y1` de 16 bits assinados; `on=0xffffffff` marca o fim. O replay preserva o botão Start físico e deriva `press`/`release` a partir do estado anterior (`recorder.c:93-105`): registrar também essas transições e qualquer Start externo. Comparar por índice de amostra e fase de execução, não por timestamp ou quadro apresentado, que podem ter cadências distintas.
+
+**Candidatos, sem atribuição causal:**
+
+- integridade, versão, ordenação e avanço por tick dos arquivos de entrada gravados; estado inicial e carregamento;
+- estouro de `candidates[16]`/`sorted[16]` em `player_collide_world` e `player_collide_pinball` (mais de 16 objetos próximos corrompem a pilha; o 21º sobrescreve o PR salvo). O upstream corrigiu em `4d0154c` e o port aplicou o fix em 04/12/2026 (`docs/upstream-sync.md`). **Hipótese não testada:** se o desvio das demos vem de objetos próximos acima de 16, ele deve mudar ou sumir com a build que tem o fix; comparar a mesma demo antes e depois, por tick.
+- conversão de stick, câmera e matemática de orientação/movimento, inclusive detalhes numéricos entre SH-4 e ARM;
+- colisões, normais, determinação do chão, execução de tasks ou consumo de RNG; comparar com atenção os caminhos otimizados de `polygon_find_floor`/`polygon_find_heights` em `ports/zeebo/tools/gen_patch.py` e alterações recentes de `acosf`/`asinf` em `ports/zeebo/ninja/libm.c`, sem presumir que sejam responsáveis;
+- influência das opções do usuário sobre animação/solda, simulação e câmera, mesmo com as features de `zfeat_mode` bloqueadas em attract. Em `zstrip.c:227-234`, os getters de `weld`/`anim` não contêm essa guarda; há chamadas em `gen_patch.py:703-765,1329-1362,1725-1751`, enquanto `zfpu.c:730` tem uma guarda explícita de `demo_playing`. Isso não prova efeito na trajetória: comparar `weld` e `anim` individualmente com o perfil padrão e separar mudança visual de mudança na posição.
+
+**Plano de diagnóstico e possível correção:**
+
+1. Reproduzir uma cena concreta, começando pela gravação de Sonic em Speed Highway; registrar build, hashes dos `K_*.bin` e assets/disco, perfil, emulador, ritmo e controle. Comparar boot limpo e mesma entrada no original Dreamcast/Flycast e no port, evitando state antigo com código anterior. Comparar o arquivo efetivamente servido ao jogo, inclusive quando estiver num pacote, e repetir para distinguir divergência determinística de variação entre execuções.
+2. Conferir os dados gravados e instrumentar por índice de amostra/tick e mesma fase da lógica: botões/eixos/gatilhos, `press`/`release`, posição e velocidade do jogador, ângulo da câmera, estado de colisão/chão, flags relevantes e sequência ou estado de RNG. Guardar também bits brutos de floats para detectar o primeiro desvio pequeno sem arredondamento no log. Comparar a primeira divergência, não somente o instante em que a rota falha.
+3. Se a entrada divergir, verificar arquivo, leitura, rebase e cadência; se coincidir, rastrear câmera, matemática, física e ordem de tasks no primeiro tick divergente. Fazer A/B reversível contra versões anteriores e opções visuais; preservação de `hash_ref` no port não prova equivalência com o original.
+4. Corrigir a causa comprovada sem trocar arbitrariamente coordenadas, entradas ou hashes de referência. Testar as seis gravações e os seis eventos separadamente, além de gameplay comum, física, colisão e cutscenes; validar em hardware real quando possível. Aceitação: trajetórias e transições equivalentes à referência para as cenas cobertas, ou diferenças justificadas e documentadas; não exigir que uma demo termine de modo diferente do original.
+
+**Ressalva da referência:** `engine/tests/dreamcast.md:19-21` relata no Flycast que cinco demos alcançaram o fim e a do Knuckles reiniciou após 1.046, 654 e 654 amostras tanto no build de teste quanto no disco original. O documento também relata uma comparação de aproximações de ângulo no ambiente SH-4: diferença máxima de uma unidade angular, presente em uma amostra de Amy e duas de Big. Não é uma comparação SH-4 versus ARM nem prova da causa no Zeebo. `engine/tests/stick.c` e `engine/tests/dreamcast.py:52-68` podem apoiar o experimento. Essas observações não confirmam nem descartam o problema observado nas outras cenas; comparar o mesmo disco, demo e condições.
 
 ## 5. Protocolo de comparação e gates
 

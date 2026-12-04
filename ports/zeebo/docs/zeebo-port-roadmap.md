@@ -3,11 +3,20 @@
 Repositório de trabalho: `requeijaum/sonic-adventure-zeebo`, branch `zeebo-port`
 (fork de `reshaped/sonic-adventure`), código do port em `ports/zeebo/`.
 Este é o documento canônico de **arquitetura, estado consolidado e riscos**; o diário
-detalhado de execução vive em `roadmap-ate-o-titulo.md`, o estado operacional imediato em
-`handoff-2026-12-02.md`, as fichas de débito técnico em `relatorio-debito-tecnico-2026-11-26.md`
-e as otimizações ranqueadas em `otimizacoes-propostas.md` e
-`submenu-features-fases-zmenu-2026-12-02.md`.
-Última revisão completa: **2026-12-03 (`T19–T26` concluídos e auditados)**.
+detalhado de execução vive em `roadmap-ate-o-titulo.md`. O `handoff-2026-12-02.md` é
+um snapshot histórico, não o estado operacional atual. As fichas técnicas anteriores
+estão em `relatorio-debito-tecnico-2026-11-26.md` e `otimizacoes-propostas.md`.
+Última atualização operacional: **04/12/2026**, base local `137ff23`.
+
+## Estado operacional — 04/12/2026
+
+- **Código e distribuição:** `zeebo-port` está em `137ff23`, 12 commits à frente de `origin/zeebo-port` (`862ac85`); a entrega de texturas PT-BR e do seletor está só nos commits locais. As mudanças de 04/12 (gates, ferramentas, recorte do glifo, regeração do pak EN, documentação) estão **sem commit**. Não fazer push sem pedido.
+- **Build atual:** `sa1g.mod` `a7a5083a…` (`24.138.748 B`, `.build_manifest` de 04/12 14h): `AUDIO=1`, `audio no modulo: ligado`, título normal, 249 overlays com o carimbo único `0x0e2c632b`. Gerado por `AUDIO=1 CHECK_GAME=1 check.sh` (exit 0, 2.609 quadros, 0 armadilhas), com os fixes do upstream compilados. Candidato a release no zeebx; não instalado. O áudio foi capturado no zeebx em 04/12 (`--dump-audio`, 70 s, 66 de 70 janelas de 1 s com som, 368 amostras no teto), mas BGM/vozes/SFX não foram escutados por uma pessoa. O pause em PT, EN e JP foi conferido por captura de tela no zeebx. O build limpo `-B` é reprodutível (`87c9955e…`); o do `check.sh` não bate com ele, causa em aberto (ver `todo.md`).
+- **Testes:** `host-selftest` roda `test_ztexpack`, `test_bitmap_clip`, `test_zpak_tools.py` e `hash_ref_gates_test.sh`. `CHECK_GAME=1` passou com os gates endurecidos: `752/752` objetos, `0` duplicatas e indefinidos, `novfp` 0, `hash_ref` IGUAL sem e com o pak PT-BR, `LOGO → título → menu` e `0` armadilhas. É resultado do zeebx, sem validação integral de gameplay ou do console físico.
+- **Instalação (fullset):** `sa1n.mod` `823f28fd…` com carimbo de overlays `0x5d2f0fd3`, nos dois layouts, difere do build. Os `.ztx` soltos estão em dia; no `sa1_bin.pak` da eNAND o `ptbr.ztx` é o antigo (`8066a6e1…`). Nenhum dos dois layouts tem o pak PT-BR e o `sa1_tex_en.pak` instalado é o antigo. `ports/zeebo/tools/verify_install.py` imprime a tabela atual; não misturar módulo e overlays de builds diferentes. `.ztx` e paks do build são gravados por troca de arquivo (`os.replace`): um rebuild não altera a instalação por hard link.
+- **Texturas:** `sa1_tex_ptbr.pak` (`10.054.549 B`, `~9,59 MiB`, 106 containers, 356 slots) com 0 falhas no verificador; `sa1_tex_en.pak` do build regerado com o disco USA (32 containers, GBIX do JP, sem `AVA_GTITLE0`, que corrompia o título EN). Verificados no zeebx: seletor, seleção de arquivo/personagem, cartão de missão e pause. Só por decodificação offline: cartões de missão, placares e tutoriais. Ainda não vistos em jogo: letreiros de fase, tutoriais, Chao e placares. Ver `texturas-ptbr.md`.
+- **Pendências críticas:** corte vertical das legendas (3ª/4ª linha) e paginação; desvio relatado nas demos; verificação em jogo das texturas e do áudio da build de release; validação em Zeebo físico. O estudo de áudio Hi-Fi e split-SD segue como **proposta não validada no aparelho**. Plano na seção 7.
+- A árvore tem `relatorio-oportunidades-otimizacao-2026-12-03.md` modificado e, não rastreados, `relatorio-qualidade-audio-e-sdcard-2026-12-04.md`, `checklist-teste-zeebo-fisico.md` e as ferramentas novas em `ports/zeebo/tools/` e `ports/zeebo/tests/`; preservá-los. `todo.md` e `sa1n.bmp` ficam fora do git (`.git/info/exclude`).
 
 ---
 
@@ -25,7 +34,9 @@ de textos/ativos do disco **USA Rev A** sem bytes de ROM no git.
 
 ---
 
-## 2. Alvo técnico (fatos verificados)
+## 2. Alvo técnico e medições históricas
+
+Os valores históricos de distribuição e desempenho não são medições atuais do aparelho; a memória efetivamente disponível ao SA1 no Zeebo real ainda precisa ser medida.
 
 | Item | Valor |
 |---|---|
@@ -33,9 +44,9 @@ de textos/ativos do disco **USA Rev A** sem bytes de ROM no git.
 | GPU | Adreno 130 (Imageon 3D): **GLES 1.0 core** + extensões Qualcomm/OES (`AEEIID_GLES11 = NULL` no console real, confirmado nos dumps 2–4; VBO via `eglGetProcAddress`, paletas `GL_PALETTE8/4_*_OES`, `MIRRORED_REPEAT`, `0` bits de stencil) |
 | OS / API | BREW 4.0.2, Zeebo SDK 1.2.4, `IMemCache1` (`0x0106e415`) para flush D-cache + invalidate I-cache em overlays ARM |
 | Tela | `640×480` nativa (com suporte ao vivo a `dynres` via `EGL_QUALCOMM_surface_scale`, `res3d` com HUD 480p nítido e Widescreen `16:9` anamórfico) |
-| Memória | Console: heap de **32 MB** por app (carrega o `.mod` + alocações dinâmicas), eNAND compartilhada de **1 GB**, cota recomendada de `64 KB` em `udata/`. `sa1n.mod` atual = **`24.133.548 B` (`23,02 MiB`, sha256 `823f28fd670057f5…`, stamp `0x5d2f0fd3`)** + `~3,03 MiB` dinâmicos medidos (`> 5,9 MiB` de folga no heap de 32 MB) |
-| Distribuição | Árvore solta de desenvolvimento (`2.681` arqs instalados) e **Pacote enxuto eNAND** (`76` arqs base JP = **`419,04 MiB`**, ou `79` arqs dual-audio JP+EN = **`467,05 MiB`** com `sa1_tex_en.pak` `1,89 MiB` + `sa1_sfx_en.pak` `9,82 MiB` + `event_adx_en.zva` `36,30 MiB`) |
-| Validação | `zeebx` standalone + modo de paridade `ZEEBX_CONSOLE_GL=1` (`ZeebxTeam/zeebx-emu#139`), `host-selftest` no CI (`55` asserções OK), `CHECK_GAME=1` (`2.612` quadros, `0` armadilhas), `hash_ref: IGUAL` hermético (`XDG_CONFIG_HOME` isolado) e **Maratona eNAND de `952 s` (`34.691` quadros, `+31,0%` sobre o baseline, `0` faults)** |
+| Memória | Heap de referência documentado: `32 MB` por app; capacidade real e maior bloco para SA1 precisam de medição no aparelho. A build instalada histórica tinha `24.133.548 B` (SHA `823f28fd…`, carimbo `0x5d2f0fd3`) e a atual `24.134.460 B` (`f97bcf69…`); não extrapolar uma folga física a partir disso ou do zeebx. |
+| Distribuição | Historicamente a eNAND tinha `76` arquivos / `419,04 MiB` JP, ou `79` / `467,05 MiB` JP+EN; os dois layouts instalados não estão sincronizados com o build atual e não incluem o pak PT. |
+| Validação | O último log de 04/12 (`check_full5.log`) passou no zeebx com `2.612` quadros e dois gates de desenho; a maratona histórica eNAND teve `952 s`, `34.691` quadros e `0` faults reportados. Testes no aparelho e campanha ponta a ponta continuam pendentes. |
 
 ---
 
@@ -55,15 +66,19 @@ Jogo + 249 Overlays ARM (src/, modules/, events/ do decomp, 752/752 objs, 0 inde
   |-- Sistema de Arquivos (zgdfs.c + zfile.c): GDFS -> VFS ZPAK v1 O(log N) + stubs virtuais ZVIRT
   |-- Saves, DLCs e Controles (zshinobi.c, zhid.c, zboom.c): udata/sa1vmu*.bin, PIP VMU 48x32,
   |     8 DLCs oficiais de 1999 offline, Z-Pad + Boomerang + 2 Controles USB HID (Co-op Tails)
-  |-- Localização ZLOC v1 (zloc.c + gen_ptbr.py): FNV-1a 64 bits em RAM (PT-BR 3.030, EN 3.021,
-  |     ES 3.020, JP original) + compositor UTF-8 acentuado 24x24 em tempo real
+  |-- Localização ZLOC v1 (zloc.c + gen_ptbr.py): FNV-1a 64 bits, PT-BR/EN/ES e JP original,
+  |     compositor UTF-8 24x24; limite da janela e clipping de bitmap pendentes de correção
   +-- HUD Profiler & zmenu ao vivo (zhud.c): L+R+Esquerda (profiler CPU/GPU/tasks) e L+R+Baixo
-        (22 linhas, 20 chaves em udata/gfx.cfg aplicadas sem reset)
+        (duas páginas; seletores de idioma, vozes, pacote de texturas, debug e qualidade)
 ```
+
+A estrutura representa funcionalidades existentes, não comprovação de todas as fases em hardware.
 
 ---
 
-## 4. Marcos Concluídos (`M0–M10`, `O1–O5`, `P1–P5`, `M1–M4 Math`, `QoL 1–7`, `R1`)
+## 4. Marcos históricos concluídos e validação física pendente
+
+As entradas registram entregas em código e testes históricos; `M10` no Zeebo físico permanece pendente.
 
 | Marco | Entrega Verificada | Evidência / Commit |
 |---|---|---|
@@ -108,9 +123,10 @@ Jogo + 249 Overlays ARM (src/, modules/, events/ do decomp, 752/752 objs, 0 inde
    - `T23` + `gen_ptbr.py` / `zloc.c`: `ptbr.ztx` (`3.040` entradas / `157.747 B`), `en.ztx` (`3.009` / `152.651 B`) e `es.ztx` (`3.008` / `161.630 B`) com `0` vazios, `0` `\n` em resumos, `10` slots de Chao Race alinhados nos 3 idiomas e suporte nativo a `º`, `ª`, `°` e `ß` no compositor `24×24`;
    - `T22`: `voice=jp|en` em `zfile.c`/`zaudio.c` + `extract_en_assets.py` gerando `sa1_tex_en.pak` (`1,89 MiB`, preservando `n_emerald` `256×64` do radar do Knuckles), `sa1_sfx_en.pak` (`9,82 MiB`) e `event_adx_en.zva` (`36,30 MiB`);
    - Colisão, analógico, UI 2D e BGM pós-playthrough (`1a13522`, `9c709b6`): clamp `[-1, +1]` + guarda `NaN` em `acosf`/`asinf` (`ninja/libm.c`, evitando `__aeabi_f2iz(NaN) == 0` em tetos, paredes Z e rampas), condicionamento radial 2D + ganho `1,18×` em `zhid.c` nas diagonais de analógicos circulares, ordenação Z 2D de `SOLID_TEXTURED` (`"GAME OVER"`) + 16 bpp sem perda em faixas 2D de UI (`h <= 64`) sob `bpp=4`, ocultação do PIP da VMU nos menus principais (`game_mode` 10/11), limpeza de `event_current` órfão em `event_unload()` + heartbeat de BGM de `5 s` (`zaudio_bgm_heartbeat`) + loop em `highway2`/`nights_a`/`nights_s`/`ssracing`, e LOD em `windy_dandelion_*` + `sai_step`.
-6. **Validação em hardware físico Zeebo (`M10` externo):** única etapa externa pendente (execução na
+6. **Validação em hardware físico Zeebo (`M10` externo):** pendente (execução na
    placa física: orçamento efetivo de heap BREW com serviços residentes, `IMemCache1` Harvard, EFS2
-   real com containers `.pak`, watchdog cooperativo e `MIRRORED_REPEAT`).
+   real com containers `.pak`, watchdog cooperativo e `MIRRORED_REPEAT`). Há também pendências
+   de software e testes no zeebx descritas na seção 7; T19–T26 fechados não significam projeto concluído.
 
 ---
 
@@ -118,8 +134,48 @@ Jogo + 249 Overlays ARM (src/, modules/, events/ do decomp, 752/752 objs, 0 inde
 
 | Risco | Impacto | Mitigação Atual |
 |---|---|---|
-| Heap real de 32 MB no console vs 64 MB no `zeebx` | falha de carga ou `MALLOC` nulo | `sa1n.mod` reduzido a `22,99 MiB` + `~3,03 MiB` dinâmicos (`~26,0 MiB` totais, `> 5,9 MiB` de margem); `mcache` e `scache` em buffers estáticos de teto fixo |
-| CPU ARM11 sem VFP em fases abertas (`stg01` `1-1`, `stg02` `2-0`) | quedas de 30 para 20 FPS | atacar `T20` (`polygon_find_*` fora de `asm.o` + pré-rejeito escalar em `polygon_sweep`), `T24` (ASM ARMv6/DSP), `T25` (LOD da IA do Tails) e `T26` (sub-menu de features por fase) |
-| Divergência de determinismo nas demos attract ao otimizar física/IA | quebra de `estado_hash.ref` ou desincronização de `K_*.bin` | toda poda lógica (`T25`/`T26`) desligada quando `demo_playing != 0`; toda troca matemática (`T20`/`T24`) exigindo paridade no `host-selftest` e `hash_ref: IGUAL` |
+| Heap físico vs 64 MiB no `zeebx` | falha de carga ou `MALLOC` nulo | Medir `GETRAMFREE`, maior bloco, fragmentação e alocações ao longo de cenas no SA1 físico; a margem histórica por subtração não é medição do console. |
+| CPU ARM11 sem VFP em fases abertas (`stg01` `1-1`, `stg02` `2-0`) | quedas de desempenho | T20/T24/T25/T26 foram implementados e medidos no emulador; perfis e ganhos reais no aparelho ainda exigem medição. |
+| Divergência de determinismo nas demos attract | trajetórias e transições diferentes | Poda via `zfeat_mode` é bloqueada em attract/eventos, mas não se deve generalizar a todas as opções; comparar entradas e estado por tick contra a referência. `hash_ref` cobre desenho, não toda a lógica. |
 | Cota de `64 KB` em `udata/` no Zeebo físico | falha ao salvar VMU/config | `udata/gfx.cfg` tem `~180–220 B`; cartões VMU cabem em `11,8..28,2 KB`; `tprof.log` só grava em arquivo quando pedido explicitamente com `prof=1L` |
 | Licença e higiene de repositório | vazamento de ROM ou caminhos locais | `0` bytes de disco JP/USA no git; `-ffile-prefix-map` verificado (`0` ocorrências de `/home/` ou usuário nos binários) |
+
+---
+
+## 7. Plano ativo a partir de 04/12/2026
+
+As frentes abaixo podem ser trabalhadas em paralelo quando não disputarem o diretório de build. São pendências, não indicação de conclusão; tarefas com escrita em instalação, pacotes de distribuição ou firmware exigem autorização apropriada e preservação dos arquivos do usuário.
+
+### A. Release reproduzível e instalações coerentes
+
+- [ ] Fluxo de release (README do port): `backup_install.sh`, `AUDIO=1 CHECK_GAME=1 check.sh`, conferir `build/zeebo/.build_manifest` (áudio no módulo, carimbos) e `verify_install.py`. Sem `AUDIO=1` no ambiente o `check.sh` termina com módulo de áudio desligado.
+- [ ] Executar `host-selftest`, `novfp`, `CHECK_GAME=1` e os gates de desenho com flags corretas, sem trocar referências para esconder regressões. Verificar no zeebx BGM, vozes, efeitos, FMVs e transições; registrar build, assets, entrada e resultado.
+- [ ] Antes de instalar (só com autorização): `backup_install.sh`, preservar saves/configuração e, depois da cópia, `verify_install.py --strict` nos dois layouts. Não apagar nem substituir o alpha existente.
+
+### B. Legendas e segurança da memória
+
+- [ ] Reproduzir no jogo balões de três, quatro e mais linhas, associando captura em resolução cheia a build, `.ztx` e entrada. O estudo já confirmou o corte vertical e escritas fora dos limites em sondas isoladas, mas não demonstrou corrupção em uma cena real.
+- [ ] Corrigir clipping, dimensionar buffer e textura, reposicionar a janela e permitir quatro linhas sem reduzir a fonte. O recorte do glifo à textura (escrita fora dos limites) foi feito em 04/12 (`zbitmap_clip.h`, teste de host), mas **não** resolve o corte vertical da 3ª/4ª linha. Usar largura real dos glifos para quebra e preservar JP, acentos e controles. Triagem: `ports/zeebo/tools/audit_ptbr_lines.py` (estimativa: 298 entradas com 3+ linhas, 73 com 4+).
+- [ ] Paginar mensagens de cinco/seis linhas sem perder conteúdo, tempo, controles ou sincronismo de voz; testar falas temporizadas e por botão, resumo e menus separadamente. Medir RAM/VRAM, textura e desempenho. Critérios e riscos: `relatorio-legendas-ptbr-2026-12-04.md`.
+
+### C. Texturas e localização
+
+- [ ] O `sa1_tex_en.pak` do build já foi regerado (disco USA, GBIX do JP, sem `AVA_GTITLE0`; o título EN usa o logo JP). Falta instalá-lo (com autorização) e testar pause e menus em EN.
+- [ ] Testar no jogo letreiros, tutoriais, Chao Garden/Race e placares, incluindo `ava_fscmn`, `chao_hyouji`, `obj_al_race`; revisar os slots esticados deformados (3 ícones de botão e `tutomsg_sonic_e__s030`, entre os 18 esticados aplicados; ver `texturas-ptbr.md`).
+
+### D. Demos, desempenho e regressão
+
+- [ ] Reproduzir o desvio relatado na demo de Speed Highway e comparar com a mesma versão do Dreamcast/Flycast por amostra e fase de execução: entradas, posição, velocidade, câmera, colisão e RNG. Localizar a primeira divergência antes de modificar física, dados ou gravações.
+- [ ] Medir gargalos por cena e build antes de cada otimização, com testes A/B de uma variável e checagem de correção de gameplay. `hash_ref` mede desenho, não equivalência integral. O plano O01–O17 está em `relatorio-oportunidades-otimizacao-2026-12-03.md`, atualmente modificado fora do commit.
+
+### E. Áudio Hi-Fi e distribuição em SD — pesquisa, não entregue
+
+- [ ] Auditar o relatório local `relatorio-qualidade-audio-e-sdcard-2026-12-04.md` contra fontes primárias. Media/channel sharing, custo de CPU, conversão ADX→IMA, privilégios, caminhos e comportamento de ZeeboMCP precisam de comprovação; ausência de strings ou mesma taxa de amostragem não prova compatibilidade nem áudio sem perdas.
+- [ ] O orçamento do estudo subestima o pak PT: `2,96 MiB` previstos contra `~9,59 MiB` reais. Mantidas as demais premissas, a projeção sobe para `~614,5–631,0 MiB`; recalcular com os arquivos finais e medir, não apresentar como pacote construído.
+- [ ] Antes de propor implementação/instalação, validar layout, limites de NAND, streaming e escrita de saves em ambiente seguro e hardware. `.tmp → Remove → Rename` não é atomicidade garantida: definir recuperação para interrupção entre cada etapa. Não editar firmware, MIF, Z-Wheel ou o cartão sem autorização apropriada.
+
+### F. Aceitação em Zeebo físico
+
+- [ ] Em build identificada, medir heap livre/total e maior bloco em boot, fases e transições; verificar fragmentação, cache de instrução dos overlays, watchdog e GLES. Roteiro: `checklist-teste-zeebo-fisico.md`.
+- [ ] Testar áudio simultâneo, streaming, persistência de VMU/config, Z-Pad/Boomerang, menus e gameplay representativo. Registrar firmware, pacote, logs e fotos; uma maratona no zeebx não demonstra campanha completa no aparelho.
+- [ ] Após testes e quando autorizado, preparar distribuição própria, sem arquivos proprietários no Git; manter `sa1n.bmp`, `todo.md`, relatórios e modificações preexistentes conforme sua situação real, e não commitar/push sem pedido.

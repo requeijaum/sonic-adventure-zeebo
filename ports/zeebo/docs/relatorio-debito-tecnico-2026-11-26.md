@@ -1,5 +1,7 @@
 # Relatório de débito técnico — Sonic Adventure → Zeebo (26/11/2026)
 
+> **Nota de data (04/12/2026):** documento de 26/11/2026. Números, hashes, "pendente" e "não implementado" valem para aquela data e podem ter sido superados. O estado atual está em `zeebo-port-roadmap.md` (seção "Estado operacional" e seção 7); a sincronia com o upstream em `upstream-sync.md`.
+
 Escopo: `ports/zeebo` (branch `zeebo-port`, HEAD `0a805ea`, árvore limpa salvo `todo.md`, `sa1n.bmp` e
 `handoff-2026-11-25.md`, não rastreados por decisão do Rafael).
 Método: consolida `debito-tecnico-2026-11-25.md` (D1–D14), `debito-tecnico-lod-draw-distance-2026-11-25.md`,

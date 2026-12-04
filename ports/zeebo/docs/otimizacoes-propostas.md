@@ -1,5 +1,7 @@
 # Otimizacoes propostas para o port (2026-11-24)
 
+> **Nota de data (04/12/2026):** documento de 24/11/2026. Números, hashes, "pendente" e "não implementado" valem para aquela data e podem ter sido superados. O estado atual está em `zeebo-port-roadmap.md` (seção "Estado operacional" e seção 7); a sincronia com o upstream em `upstream-sync.md`.
+
 Base de medicao: **Chaos 0** (`DEBUG_TITLE=35`), 80 s de zeebx, **2443 quadros
 apresentados**, 23,1 bi de instrucoes. Perfil por amostragem de PC (652 mil amostras) e
 histograma de chamadas do guest. Nada aqui esta implementado; cada item diz como provar o

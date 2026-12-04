@@ -1,5 +1,7 @@
 # Roadmap: do estado atual até o título, jogo completo e otimização final
 
+> **Nota de data (04/12/2026):** documento de 03/12/2026 (diário cumulativo). Números, hashes, "pendente" e "não implementado" valem para aquela data e podem ter sido superados. O estado atual está em `zeebo-port-roadmap.md` (seção "Estado operacional" e seção 7); a sincronia com o upstream em `upstream-sync.md`.
+
 Complementa `zeebo-port-roadmap.md` (estado canônico, arquitetura, riscos) e
 `handoff-2026-12-02.md`. Este arquivo registra a **ordem de execução**, histórico
 verificado de marcos, métricas de performance e o backlog ativo (`T19–T26`).

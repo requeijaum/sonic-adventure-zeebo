@@ -47,6 +47,8 @@ git) ou `ports/zeebo/tools/env.sh.example`:
 
     # Opcional: extrair vozes EN (event_adx_en.zva + sa1_sfx_en.pak) e texturas de menu EN (sa1_tex_en.pak) do disco USA Rev A
     python3 ports/zeebo/tools/extract_en_assets.py --jobs 8
+    # So as texturas EN, num diretorio de rascunho (nao toca no build): --only tex|sfx|voice, --jp-dir = de onde ler os .prs/.pvr JP
+    python3 ports/zeebo/tools/extract_en_assets.py --out-dir "$SCRATCH" --jp-dir build/zeebo --only tex
 
     # Instalar na biblioteca do zeebx (.mod + todos os 249 .ovl correspondentes)
     ports/zeebo/tools/release.sh
@@ -59,6 +61,39 @@ git) ou `ports/zeebo/tools/env.sh.example`:
     python3 ports/zeebo/tools/pack_enand.py \
       "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo Port)/mod/199258115" \
       "$HOME/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo eNAND)" --sync-code
+
+### Fluxo seguro de release (ordem recomendada)
+
+    ports/zeebo/tools/backup_install.sh                 # 1. copia da instalacao e do build, com SHA256SUMS
+    AUDIO=1 CHECK_GAME=1 ports/zeebo/check.sh           # 2. gates; o check.sh refaz o build ao fim e herda AUDIO do ambiente
+    cat build/zeebo/.build_manifest                     # 3. audio no modulo = ligado? carimbos sem MISTURADOS?
+    python3 ports/zeebo/tools/verify_install.py         # 4. instalacao x build, so leitura (--strict reprova)
+
+Sem `AUDIO=1` no ambiente o `check.sh` termina com um módulo de áudio **desligado** (`AUDIO=0` é o padrão do
+`Makefile`): foi o que o manifesto mostrou em 04/12 depois de um `CHECK_GAME=1` sem a variável. Confira sempre o
+passo 3 antes de `release.sh`.
+
+`release.sh` recusa um `sa1g.mod` sem áudio (`RELEASE_FORCE=1` ignora). Os `.ztx` e paks do build são gravados por
+troca de arquivo (`.tmp` + `os.replace`), então um rebuild não altera uma instalação feita com hard links.
+
+### Variáveis e ferramentas dos gates
+
+- `CHECK_GAME=1 check.sh` falha em símbolos indefinidos, em armadilhas acima de `GAME_TRAPS_MAX` (padrão `0`), se a pilha da
+  corrotina do jogo passar de `GAME_STACK_MAX_PCT` (padrão `75`) de 128 KiB e se as
+  legendas PT-BR piorarem contra `tools/ptbr_lines_baseline.json`. Exige o gate PT-BR (`sa1_tex_ptbr.pak` +
+  `tools/estado_hash_ptbr.ref`); `CHECK_PTBR=0` o pula de forma explícita. Exporta `HASH_REF_STRICT=1`.
+- `hash_ref.sh`: `PTBR=1` mantém o pak PT-BR (recusa com saída 5 se ele não existir); `HASH_REF_BUILD=DIR` troca a
+  pasta do build (usado pelos testes de falha induzida); um `.hash_hold` órfão é devolvido ao iniciar.
+- `tools/audit_ptbr_lines.py [--where] [--baseline F]`: estima legendas com 3+ linhas ou linha > 512 px num `.ztx`
+  (métrica de fonte, não contagem em jogo); `--where` aponta banco/pessoa/ramo/item para reproduzir a fala.
+- `tools/ram_summary.py LOG`: resume `sa1z: ram livre=`, `mem ...` e o pico da pilha do jogo (`--max-stack-pct`) de um log.
+- `tools/upstream_check.sh [--add] [--fetch]`: commits do upstream depois da base (`tools/upstream.base`), por área; ver
+  `docs/upstream-sync.md`. `tools/doc_state_check.py`: avisa quando o "Build atual" dos docs difere de `.build_manifest`.
+- `tools/verify_install.py` (só leitura) e `tools/backup_install.sh`: instalação x build e cópia de segurança.
+- `tools/zpak_strip.py PAK NOME...`: remove containers de um ZPAK sem os discos de origem.
+- `tools/verify_tex_ptbr_pak.py [--sheets DIR]`: estrutura, decodificação, GBIX contra o JP e exclusões dos paks.
+- Testes de host: `make -C ports/zeebo host-selftest` roda `test_ztexpack`, `test_bitmap_clip`, `test_zpak_tools.py`,
+  `hash_ref_gates_test.sh`, `upstream_fixes_test.sh` e `legend_window_test.py`.
 
 ## Configuração em runtime (`udata/` e Menu ao Vivo `L+R+Baixo`)
 
@@ -108,8 +143,11 @@ Configuração em `mod/<id>/udata/gfx.cfg` (quando ausente ou sem nenhuma chave 
     `es` = Espanhol via `es.ztx` com `¡`/`¿` invertidos e `ñ`/`ü`; `jp` = Japonês original,
     trocando o arquivo `.ztx` em RAM na hora sem resetar a partida);
   - `voice=jp|en`: idioma das vozes (`event_adx.zva` / `event_adx_en.zva` + bancos de gameplay
-    `sa1_sfx_en.pak`) e texturas ocidentais de menu/HUD/tutoriais (`sa1_tex_en.pak`, gerados
-    localmente por `tools/extract_en_assets.py`);
+    `sa1_sfx_en.pak`, gerados localmente por `tools/extract_en_assets.py`). Controla só o áudio
+    (e o pacote de texturas quando `textures=auto` e `lang=jp`);
+  - `textures=auto|jp|en|pt`: pacote de texturas (linha `PACOTE TEXTURAS` do `zmenu`). `auto` segue o idioma
+    das legendas (PT-BR → `sa1_tex_ptbr.pak`; EN/ES → `sa1_tex_en.pak`; JP → originais). Os paks PT e EN são
+    mutuamente exclusivos em runtime; ver `docs/texturas-ptbr.md`;
   - `vmu=0|1|2|3`: Picture-in-Picture da tela LCD `48×32` da VMU do Dreamcast no canto
     inferior direito (`0` = desligado por padrão, `1` = LCD clássico 2×, `2` = backlit verde 2×,
     `3` = LCD grande 3×);
