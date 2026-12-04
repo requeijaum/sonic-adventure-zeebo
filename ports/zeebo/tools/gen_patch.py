@@ -1513,6 +1513,66 @@ PATCHES = {
         ('#include "system/util.h"\n',
          '#include "system/util.h"\n#include "system/frame.h"\n#include "system/port.h"\n#include "zfeat.h"\n'
          'extern int zlive_point_in_view(float x, float y, float z, float r);\n'),
+        ('    if (placement_try_leave(task)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    switch (work->mode) {\n',
+         '    if (placement_try_leave(task)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    switch (work->mode) {\n'),
+        ('    case FLOWER_RUN:\n'
+         '        windy_dandelion_draw(task);\n'
+         '        windy_dandelion_find_head(work);\n',
+         '    case FLOWER_RUN:\n'
+         '        windy_dandelion_draw(task);\n'
+         '        if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) == 1 && (zfeat_frame_seq & 1u) != 0u, 0)) {\n'
+         '            break;\n'
+         '        }\n'
+         '        windy_dandelion_find_head(work);\n'),
+        ('static void windy_dandelion_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    NJS_OBJECT *head = &windy_dandelion_head_object;\n'
+         '    Float *at;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void windy_dandelion_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    NJS_OBJECT *head = &windy_dandelion_head_object;\n'
+         '    Float *at;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !FRAME_DRAWS() || !zlive_point_in_view(work->pos.x, work->pos.y, work->pos.z, 35.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
+        ('static void windy_dandelion_seed_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    struct task_work *parent = task->parent->work;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    texture_set_stage();\n',
+         'static void windy_dandelion_seed_draw(struct task *task)\n'
+         '{\n'
+         '    struct task_work *work = task->work;\n'
+         '    struct task_work *parent = task->parent->work;\n'
+         '    Angle ang;\n'
+         '\n'
+         '    if (__builtin_expect(zfeat_mode(ZFEAT_FLORA_FAUNA) >= 2, 0) ||\n'
+         '        !FRAME_DRAWS() ||\n'
+         '        !zlive_point_in_view(work->pos.x + HEAD(parent).x, work->pos.y + HEAD(parent).y,\n'
+         '                             work->pos.z + HEAD(parent).z, 25.0F)) {\n'
+         '        return;\n'
+         '    }\n'
+         '    texture_set_stage();\n'),
         ('static void windy_popo_draw(struct task *task)\n'
          '{\n'
          '    struct task_work *work = task->work;\n'
@@ -1535,6 +1595,41 @@ PATCHES = {
          '        return;\n'
          '    }\n'
          '    texture_set_stage();\n'),
+    ],
+    'src/enemy/sai.c': [
+        ('#include "system/util.h"\n',
+         '#include "system/util.h"\n#include "event/play.h"\n#include "progress/demo.h"\n'),
+        ('static void sai_update(struct task_work *work, struct lockon_target *record)\n'
+         '{\n'
+         '    sai_roll_treads(work, record);\n'
+         '    sai_move(work, record);\n'
+         '    enemy_collide(work, record);\n'
+         '    sai_take_hit(work, record);\n'
+         '    sai_animate(work, record);\n'
+         '}\n',
+         'static void sai_update(struct task_work *work, struct lockon_target *record)\n'
+         '{\n'
+         '    /* LOD de patrulha distante: fora de demos/cutscenes, quando o RhinoTank passeia\n'
+         '     * longe do jogador (> 350 u, fora do alcance de sai_look), decima em 4x o sweep\n'
+         '     * pesado de enemy_collide mantendo sai_take_hit, sai_animate e collision_register. */\n'
+         '    if (!demo_playing && !event_in_control() &&\n'
+         '        (work->mode == SAI_DRIVE || work->mode == SAI_TURN) &&\n'
+         '        player_work[0] != NULL && (work->tick & 3) != 0) {\n'
+         '        Float dx = player_work[0]->pos.x - work->pos.x;\n'
+         '        Float dy = player_work[0]->pos.y - work->pos.y;\n'
+         '        Float dz = player_work[0]->pos.z - work->pos.z;\n'
+         '        if (dx * dx + dy * dy + dz * dz > 122500.0F) {\n'
+         '            sai_take_hit(work, record);\n'
+         '            sai_animate(work, record);\n'
+         '            return;\n'
+         '        }\n'
+         '    }\n'
+         '    sai_roll_treads(work, record);\n'
+         '    sai_move(work, record);\n'
+         '    enemy_collide(work, record);\n'
+         '    sai_take_hit(work, record);\n'
+         '    sai_animate(work, record);\n'
+         '}\n'),
     ],
     'modules/stg02/grass.c': [
         ('#include "system/util.h"\n',

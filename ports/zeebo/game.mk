@@ -83,7 +83,7 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                sdk/ninja/njMotSrc.c sdk/ninja/njMotLinkSrc.c src/draw/pose.c \
                src/draw/tree.c src/draw/action.c src/draw/action_link.c \
                src/player/player.c src/player/sonic.c src/player/tails.c src/player/npc.c src/player/amy_bird.c src/player/weld.c src/camera/camera.c \
-               src/collision/ground.c src/animal/animal.c src/object/ring.c src/effect/lens.c src/effect/dust.c src/effect/spark.c \
+               src/collision/ground.c src/animal/animal.c src/enemy/sai.c src/object/ring.c src/effect/lens.c src/effect/dust.c src/effect/spark.c \
                src/object/common.c src/object/placement.c src/system/util.c modules/advertise/dialog.c \
                modules/adv00/street_light.c modules/adv00/crowd.c modules/adv00/traffic.c modules/adv00/shadow.c \
                modules/adv0130/hall_lights.c \
@@ -188,7 +188,7 @@ $(OUT)/obj/src/object/placement.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/object/placement.c 2>$(@:.o=.err) || { echo "FALHOU placement.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }
 PAT_GAME_C := src/player/tails.c src/player/npc.c src/player/amy_bird.c src/collision/ground.c \
-              src/animal/animal.c src/object/ring.c src/effect/lens.c src/effect/dust.c src/effect/spark.c
+              src/animal/animal.c src/enemy/sai.c src/object/ring.c src/effect/lens.c src/effect/dust.c src/effect/spark.c
 $(patsubst %.c,$(OUT)/obj/%.o,$(PAT_GAME_C)): $(OUT)/obj/%.o: $(PT)/.done
 	@mkdir -p $(@D)
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/$*.c 2>$(@:.o=.err) || { echo "FALHOU $*.c"; head -20 $(@:.o=.err); rm -f $@; exit 1; }

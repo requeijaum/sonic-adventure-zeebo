@@ -1963,6 +1963,75 @@ def collect_all_languages(repo_root: str) -> tuple[dict[int, bytes], dict[int, b
             if 0 < len(enc) < 500:
                 pt_map[int(h_hex, 16)] = enc
 
+    # 6. Remove hashes falsos-positivos da varredura binaria de .PRS US (frances/alemao orfaos)
+    #    e alinha os 10 slots da tela de instrucoes de Chao Race (content.c / al_main) em PT/EN/ES,
+    #    trocando o byte de marcador 0xA1 do disco US (que virava '¡' em ingles) por "- ".
+    dead_usa_hashes = (
+        0x127FF106C1735F5C, 0x17B1A64E06034AA7, 0x1CD614121B69ABF0, 0x1E46D8CE9B6B6809,
+        0x1E52FDB89404C9BC, 0x5E3E3625F6A50734, 0x5FB78A1CBBD908D0, 0x98EA324C7D9D13F6,
+        0xA6EA21D38AEEB461, 0xCAAD5BEB5B8BA116, 0xEB0C5ED5BE5FC73F, 0xEBB3CDE93307A59E,
+    )
+    for dh in dead_usa_hashes:
+        en_map.pop(dh, None)
+        es_map.pop(dh, None)
+
+    chao_race_help = {
+        0x22A81250CCD33F49: (
+            "[Corrida Chao]",
+            "[Chao Race]",
+            "[Carrera de Chao]",
+        ),
+        0xE924D035CDF73E63: (
+            "- Coloque seu Chao na corrida e\n  dispute quem chega primeiro ao fim!",
+            "- Let your Chao enter a race,\n  and aim for the goal!",
+            "- ¡Deja a tu Chao participar en\n  una carrera hacia la meta!",
+        ),
+        0x35F1F00412D599BF: (
+            "- Na [Corrida Chao - Joia -],\n  se você chegar em 1º lugar,",
+            "- In Chao Race -Jewel-,\n  if you come in 1st place,",
+            "- En la Carrera Chao -Joya-,\n  si llegas en 1er lugar,",
+        ),
+        0x7D6F0FAF1AB801B8: (
+            "  ganhará um Pingente de Joia.",
+            "  you will get a Jewel Pendant.",
+            "  ¡ganarás un Colgante Joya!",
+        ),
+        0xE60392CCF72231D3: (
+            "- Torça pelo seu Chao! Ao torcer\n  quando o seu Chao piscar,",
+            "- Cheer for your Chao! When you\n  cheer while your Chao flashes,",
+            "- ¡Anima a tu Chao! Si lo animas\n  justo cuando tu Chao destella,",
+        ),
+        0xAE121F8A11D5545A: (
+            "  ele dará uma arrancada!\n  Torcer: Botões A, B, X ou Y",
+            "  it will dash a little faster.\n  Cheer: A, B, X, Y Buttons",
+            "  correrá un poco más rápido.\n  Animar: Botones A, B, X, Y",
+        ),
+        0x88A6A5A08A8827FB: (
+            "- Mova o cursor triangular para\n  mudar a câmera e escolher o Chao",
+            "- Move the triangular cursor to\n  switch cameras and pick the Chao",
+            "- Mueve el cursor triangular para\n  cambiar la cámara y elegir el Chao",
+        ),
+        0x45D0512C58224211: (
+            "  que deseja acompanhar.\n  Câmera: Botões direcionais",
+            "  you wish to watch.\n  Camera: Directional Buttons",
+            "  que quieres ver.\n  Cámara: Botón direccional",
+        ),
+        0xE2DD6150CF248303: (
+            "- Se remover o Cartão de Memória,\n  o resultado não será salvo.",
+            "- If you remove the Memory Card,\n  race results will not be saved.",
+            "- Si sacas la Tarjeta de Memoria,\n  no se guardará el resultado.",
+        ),
+        0x6E2C05DC3C477AB9: (
+            "  Reinsira o Cartão, volte ao\n  Jardim Chao e inscreva-se de novo.",
+            "  Re-insert the Memory Card, return\n  to the Chao Garden and enter again.",
+            "  Vuelve a insertar la Tarjeta, ve\n  al Jardín Chao y participa de nuevo.",
+        ),
+    }
+    for ch_h, (pt_s, en_s, es_s) in chao_race_help.items():
+        pt_map[ch_h] = pt_s.encode("utf-8")
+        en_map[ch_h] = en_s.encode("utf-8")
+        es_map[ch_h] = es_s.encode("utf-8")
+
     return pt_map, en_map, es_map
 
 
