@@ -30,16 +30,35 @@ EVENT_NEW = ('        /* zeebo: a cabeça ARM do evento sobre o binário SH-4 */
              '        zevent_head(number, EVENT_MODULE);\n' + EVENT_OLD)
 
 
+EVENT_UNLOAD_OLD = '        event_module = NULL;\n    }\n}\n'
+EVENT_UNLOAD_NEW = ('        event_module = NULL;\n'
+                    '    }\n'
+                    '    event_current = -1;\n'
+                    '    event_controlling = NULL;\n'
+                    '}\n\n'
+                    'int zevent_sanitize_orphan(void)\n'
+                    '{\n'
+                    '    if (event_controlling == NULL && loaded_event.thread == NULL && event_current >= 0) {\n'
+                    '        int old = event_current;\n'
+                    '        event_current = -1;\n'
+                    '        return old;\n'
+                    '    }\n'
+                    '    return -1;\n'
+                    '}\n')
+
+
 def event_hook(path):
     """event_load lê o evento do disco (SH-4) em EVENT_MODULE; o código
     ARM do evento está no .mod, e zevent_head (zprogs.c) põe a tabela dele
     por cima, como gen_patch.py faz com advertise e summary."""
     text = open(path, encoding='utf-8').read()
-    if 'zevent_head' in text:
-        return
-    assert text.count(EVENT_OLD) == 1, path
-    text = text.replace(EVENT_OLD, EVENT_NEW)
-    text = text.replace('#include', 'void zevent_head(int number, void *module);\n#include', 1)
+    if 'zevent_head' not in text:
+        assert text.count(EVENT_OLD) == 1, path
+        text = text.replace(EVENT_OLD, EVENT_NEW)
+        text = text.replace('#include', 'void zevent_head(int number, void *module);\n#include', 1)
+    if 'zevent_sanitize_orphan' not in text:
+        assert text.count(EVENT_UNLOAD_OLD) == 1, path
+        text = text.replace(EVENT_UNLOAD_OLD, EVENT_UNLOAD_NEW, 1)
     open(path, 'w', encoding='utf-8').write(text)
 
 

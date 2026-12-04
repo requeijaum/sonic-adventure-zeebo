@@ -1520,6 +1520,15 @@ void zau_reset_all(void)
     nat_stop_all();
 }
 
+static int is_base_stage_loop(const char *mp3)
+{
+    /* Faixas continuas de fase/mesa que no disco original nao possuem arquivo _lp separado */
+    return sfx_name_eq(mp3, "highway2.mp3") ||
+           sfx_name_eq(mp3, "nights_a.mp3") ||
+           sfx_name_eq(mp3, "nights_s.mp3") ||
+           sfx_name_eq(mp3, "ssracing.mp3");
+}
+
 void zaudio_play_file(const char *name)
 {
 #ifdef ZAUDIO_OFF
@@ -1534,8 +1543,9 @@ void zaudio_play_file(const char *name)
     nat_free(&nat_music);
     if (native_name(name, ".mp3", mp3, sizeof mp3)) {
         int has_lp = native_name(name, "_lp.mp3", lp, sizeof lp);
+        const char *loop_target = has_lp ? lp : (is_base_stage_loop(mp3) ? mp3 : 0);
 
-        if (nat_start_file(&nat_music, mp3, has_lp ? lp : 0, music_gain)) {
+        if (nat_start_file(&nat_music, mp3, loop_target, music_gain)) {
             zst.mus_nat++;
             return;
         }
@@ -1859,4 +1869,94 @@ Sint32 ADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nfile)
     zlog("tvoz", "ADXF_LoadPartition ignorado (arquivos)", nfile);
     (void)fname;
     return 0;
+}
+
+/* Heartbeat de BGM a cada 5 s: limpa event_current orfao deixado por demo de titulo abortada
+ * (ex.: ev0012 bloqueando event_check_music() nos campos) e religa o stream de musica caso tenha
+ * parado silenciosamente durante o jogo normal (STAGE_RUN, fora de demos/cutscenes/menus). */
+void zaudio_bgm_heartbeat(void)
+{
+#ifndef ZAUDIO_OFF
+    extern int game_mode __attribute__((weak));
+    extern short stage_mode __attribute__((weak));
+    extern short stage_current __attribute__((weak));
+    extern short act_current __attribute__((weak));
+    extern int demo_playing __attribute__((weak));
+    extern int event_in_control(void) __attribute__((weak));
+    extern int zevent_sanitize_orphan(void) __attribute__((weak));
+    extern int stream_restart_music(void) __attribute__((weak));
+    extern int stream_restore_music(void) __attribute__((weak));
+    extern void stream_request_music(int music) __attribute__((weak));
+    extern void stream_request_and_save_music(int music) __attribute__((weak));
+    static uint32 hb_last_ms;
+    uint32 now_ms = GETUPTIMEMS();
+    int gm, sm, stg, act, bgm_alive;
+
+    if (now_ms - hb_last_ms < 5000u) {
+        return;
+    }
+    hb_last_ms = now_ms;
+
+    if (&demo_playing != 0 && demo_playing != 0) {
+        return;
+    }
+    gm = (&game_mode != 0) ? game_mode : 0;
+    sm = (&stage_mode != 0) ? (int)stage_mode : 0;
+    /* Atua apenas em fase/campo em execucao ativa (STAGE_RUN = 14), fora de cutscenes */
+    if ((gm != 4 && gm != 5) || sm != 14) {
+        return;
+    }
+    if (event_in_control != 0 && event_in_control()) {
+        return;
+    }
+    if (zevent_sanitize_orphan != 0) {
+        int ev = zevent_sanitize_orphan();
+
+        if (ev >= 0) {
+            zlogd("tau", "heartbeat: limpou event_current orfao", ev);
+        }
+    }
+    if (music_gain <= 0) {
+        return;
+    }
+    bgm_alive = (nat_music.m != 0 && (!nat_music.done || nat_music.loop || nat_music.looped)) ||
+                zmix_stream_playing(0);
+    if (bgm_alive) {
+        return;
+    }
+    if (stream_restart_music != 0 && stream_restart_music()) {
+        zlogd("tau", "heartbeat: musica retomada (stage)", gm);
+        return;
+    }
+    if (gm != 5) {
+        return;
+    }
+    stg = (&stage_current != 0) ? (int)stage_current : -1;
+    act = (&act_current != 0) ? (int)act_current : 0;
+    if (stg == 34) {
+        return; /* STAGE_PAST: santuario do passado nao tem BGM por design */
+    }
+    if (stg >= 39 && stg <= 41) {
+        if (stream_request_music != 0) {
+            stream_request_music(16); /* MUSIC_CHAO */
+            zlogd("tau", "heartbeat: musica retomada (chao garden)", stg);
+        }
+        return;
+    }
+    if (stream_restore_music != 0 && stream_restore_music()) {
+        zlogd("tau", "heartbeat: musica do campo restaurada", stg);
+        return;
+    }
+    if (stream_request_and_save_music != 0) {
+        int def_bgm = -1;
+
+        if (stg == 26) def_bgm = 76; /* MUSIC_S_SQUARE */
+        else if (stg == 33) def_bgm = (act == 3) ? 42 : 67; /* MUSIC_FINALEG1 : MUSIC_MSTCLN */
+        else if (stg >= 29 && stg <= 32) def_bgm = 31; /* MUSIC_EGCARER1 */
+        if (def_bgm >= 0) {
+            stream_request_and_save_music(def_bgm);
+            zlogd("tau", "heartbeat: musica padrao do campo iniciada", def_bgm);
+        }
+    }
+#endif
 }

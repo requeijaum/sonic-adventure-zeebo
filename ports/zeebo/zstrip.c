@@ -2297,7 +2297,7 @@ void zstrip_end(void)
         vert_count = 0;
         return;
     }
-    if (sub3d_in_vp && !sprite_3d && !screen_depth_test) {
+    if ((sub3d_in_vp || t_count > 0) && !sprite_3d && !screen_depth_test) {
         zstrip_stat_opaque++;
         defer_strip_ex(1);
         vert_count = 0;
@@ -2792,7 +2792,11 @@ int zstrip_tex_new_mips(int w, int h, const void *rgba, int has_mips)
 
         gl_bind_raw(name);
         fmt16 = 0;
-        if (gfx_tex_bpp == 4 || gfx_tex_bpp == 8) {
+        /* Preserva 16 bpp sem perda (ARGB4444/RGB565) nas texturas 2D de UI/texto sem mipmap
+         * (botoes Continue/Quit do Game Over, Pause, Score, menus AVA_* e tutoriais): evita que
+         * PALETTE4 (16 cores) coma as bordas suaves das letras no Modo PS1. */
+        if (gfx_tex_bpp == 8 ||
+            (gfx_tex_bpp == 4 && (has_mips || (w == h && w > 64)))) {
             fmt16 = tex_pal_upload(gfx_tex_bpp, w, h, (const unsigned char *)rgba);
         }
         /* Texturas PALETTE4/8 sobem apenas o nivel 0 (level=0): nao usar filtro *_MIPMAP_* nelas */

@@ -2244,6 +2244,7 @@ static void format_feat_row_value(int row, const struct zgfx_cfg *c, char *out, 
 
 void zvmu_pip_draw(void)
 {
+    extern int game_mode __attribute__((weak));
     static unsigned last_seq = 0xffffffffu;
     static unsigned last_tex;
     static int last_mode = -1;
@@ -2254,6 +2255,10 @@ void zvmu_pip_draw(void)
     int scale, sw, sh, x0, y0;
 
     if (bits == 0 || mode <= 0) {
+        return;
+    }
+    /* Oculta o PIP nas telas de menu principal (ava_vmssel Port D, ava_filesel, ava_option) */
+    if (&game_mode != 0 && (game_mode == 10 || game_mode == 11)) {
         return;
     }
     tex = ensure_atlas();

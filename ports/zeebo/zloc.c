@@ -198,9 +198,13 @@ static int utf8_latin1_map(int code, char *out_base, int *out_acc)
     switch (u) {
     case 0xa0: *out_base = ' '; return 1;
     case 0xa1: *out_base = '!'; *out_acc = 7; return 1;
+    case 0xaa: *out_base = 'a'; *out_acc = 9; return 1; /* ª ordinal feminino */
     case 0xab: *out_base = '"'; return 1;
+    case 0xb0: *out_base = 'o'; *out_acc = 8; return 1; /* ° grau */
+    case 0xba: *out_base = 'o'; *out_acc = 10; return 1; /* º ordinal masculino */
     case 0xbb: *out_base = '"'; return 1;
     case 0xbf: *out_base = '?'; *out_acc = 7; return 1;
+    case 0xdf: *out_base = 's'; return 1; /* ß */
     case 0xc0: *out_base = 'A'; *out_acc = 2; return 1;
     case 0xc1: *out_base = 'A'; *out_acc = 1; return 1;
     case 0xc2: *out_base = 'A'; *out_acc = 3; return 1;
@@ -276,6 +280,9 @@ int zloc_utf8_width(int code, const unsigned char *font_widths)
     if (!utf8_latin1_map(code, &base, &acc)) {
         return -1;
     }
+    if (acc >= 8 && acc <= 10) {
+        return 10;
+    }
     return (int)font_widths[(int)base - ' '] + 1;
 }
 
@@ -288,6 +295,33 @@ const unsigned char *zloc_utf8_glyph(int code, const unsigned char *font_ascii_b
 
     if (!utf8_latin1_map(code, &base, &acc)) {
         return 0;
+    }
+    /* Simbolos sobrescritos ° (8), ª (9) e º (10), ex.: "nº 1" nas dicas da Tikal */
+    if (acc >= 8 && acc <= 10) {
+        int x;
+        for (i = 0; i < 72; i++) {
+            zloc_glyph_buf[i] = 0;
+        }
+        /* Anel superior compacto (x=2..7, y=3..8) */
+        for (x = 3; x <= 6; x++) {
+            set_dot(zloc_glyph_buf, x, 3);
+            set_dot(zloc_glyph_buf, x, 8);
+        }
+        for (i = 4; i <= 7; i++) {
+            set_dot(zloc_glyph_buf, 2, i);
+            set_dot(zloc_glyph_buf, 7, i);
+        }
+        if (acc == 9) { /* perna direita do 'a' em ª */
+            set_dot(zloc_glyph_buf, 8, 7);
+            set_dot(zloc_glyph_buf, 8, 8);
+        }
+        if (acc == 9 || acc == 10) { /* traco sublinhado de ª / º */
+            for (x = 2; x <= 7; x++) {
+                set_dot(zloc_glyph_buf, x, 10);
+                set_dot(zloc_glyph_buf, x, 11);
+            }
+        }
+        return zloc_glyph_buf;
     }
     src = font_ascii_bytes + ((int)base - ' ') * 72;
     w = (int)font_widths[(int)base - ' '];

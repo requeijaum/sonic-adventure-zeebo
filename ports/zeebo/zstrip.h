@@ -247,5 +247,6 @@ int zmenu_wants_draw(void);
 void zmenu_toggle(void);
 void zmenu_input(unsigned raw_press, unsigned raw_on, int lx, int ly);
 void zmenu_draw(unsigned now_ms);
+void zaudio_bgm_heartbeat(void);
 
 #endif /* SA1Z_ZSTRIP_H */

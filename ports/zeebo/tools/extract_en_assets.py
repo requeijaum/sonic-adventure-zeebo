@@ -206,22 +206,21 @@ def build_tex_en_pak(repo: str, out_dir: str, prscomp: str, fh, sa_dir: dict[str
             uf, uh, up = us_parsed
             if len(uh) < len(jh):
                 continue
-            if len(uh) == len(jh) and uf == jf:
-                # Preserva nomes exatos do JP para qualquer busca por nome, mantendo pixels/GBIX US
-                merged_h = []
-                for i in range(len(jh)):
-                    he = bytearray(uh[i])
-                    if (uf & 8) and (jf & 8):
-                        he[2:30] = jh[i][2:30]
-                    merged_h.append(he)
-            else:
-                merged_h = []
-                for i in range(len(jh)):
-                    he = bytearray(uh[i])
-                    if (uf & 8) and (jf & 8):
-                        he[2:30] = jh[i][2:30]
-                    merged_h.append(he)
-            rebuilt = build_pvm(uf, merged_h, up[: len(jh)])
+            merged_h = []
+            merged_p = []
+            for i in range(len(jh)):
+                # Em TUTOMSG_KNUCKLES_E.PRS o disco US pos tprf_06_e no slot 0 (onde o JP espera o icone n_emerald 256x64)
+                # e prf_null0..7 nos slots 19..23, 26: preserva a fatia JP nesses slots para nao quebrar o radar/dicas.
+                us_nm = uh[i][2:30].split(b"\x00", 1)[0].decode("ascii", "ignore").lower() if (uf & 8) else ""
+                jp_nm = jh[i][2:30].split(b"\x00", 1)[0].decode("ascii", "ignore").lower() if (jf & 8) else ""
+                use_jp = (jp_nm == "n_emerald" and us_nm != "n_emerald") or us_nm.startswith("prf_null")
+                src_h = jh[i] if (use_jp and len(jh[i]) == len(uh[i])) else uh[i]
+                he = bytearray(src_h)
+                if (uf & 8) and (jf & 8):
+                    he[2:30] = jh[i][2:30]
+                merged_h.append(he)
+                merged_p.append(_jp[i] if use_jp else up[i])
+            rebuilt = build_pvm(uf, merged_h, merged_p)
             open(out_pvm_p, "wb").write(rebuilt)
             subprocess.run([prscomp, "c", out_pvm_p, out_prs_p], check=True, stdout=subprocess.DEVNULL)
             items.append((stem_jp, open(out_prs_p, "rb").read()))

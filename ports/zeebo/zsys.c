@@ -323,6 +323,7 @@ void pdExecPeripheralServer(void)
     zdebug_menu_watch(now);
     zport_menu_watch(now);
     zprof_hud_watch(now);
+    zaudio_bgm_heartbeat();
     {
         Uint32 raw_press = now & ~raw_old;
         int was_open = zmenu_is_open();

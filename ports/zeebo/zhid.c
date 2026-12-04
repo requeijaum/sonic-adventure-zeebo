@@ -239,9 +239,6 @@ static int norm_slot(const struct zhid_slot *s, int axis, const AEEHIDPositionIn
         return 0;
     }
     v = (int)(((long long)(field_of(p, f) - s->axis_min[f]) * 255) / span) - 128;
-    if (v > -16 && v < 16) {
-        v = 0;
-    }
     if (v < -128) {
         v = -128;
     }
@@ -249,6 +246,30 @@ static int norm_slot(const struct zhid_slot *s, int axis, const AEEHIDPositionIn
         v = 127;
     }
     return v;
+}
+
+/* Condicionamento radial 2D para analogicos circulares modernos (DS4, DualSense, Xbox, Z-Pad):
+ * 1) Deadzone radial pequena (r < 10) sem degrau axial (src/system/pad.c ja subtrai PAD_DEAD_ZONE=12);
+ * 2) Ganho radial de circulo -> gate do Dreamcast (~1.18x = 302/256, clampado em [-128, +127]),
+ *    garantindo stroke >= 1.0 nas diagonais de 45 graus para nao cortar a aceleracao em rampas. */
+static void condition_stick(int *px, int *py)
+{
+    int x = *px, y = *py;
+    int r2 = x * x + y * y;
+
+    if (r2 < 100) {
+        *px = 0;
+        *py = 0;
+        return;
+    }
+    x = (x * 302) >> 8;
+    y = (y * 302) >> 8;
+    if (x < -128) x = -128;
+    if (x > 127)  x = 127;
+    if (y < -128) y = -128;
+    if (y > 127)  y = 127;
+    *px = x;
+    *py = y;
 }
 
 #define ZHID_EVENTS 64
@@ -323,6 +344,8 @@ unsigned int zhid_poll_port(int idx, int *lx, int *ly, int *rx, int *ry)
         *ly = norm_slot(s, 1, &p);
         *rx = norm_slot(s, 2, &p);
         *ry = norm_slot(s, 3, &p);
+        condition_stick(lx, ly);
+        condition_stick(rx, ry);
         if (idx == 0) {
             in_polls++;
             if ((*lx | *ly | *rx | *ry) != 0) {
