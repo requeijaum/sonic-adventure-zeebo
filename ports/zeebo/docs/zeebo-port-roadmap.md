@@ -183,3 +183,24 @@ As frentes abaixo podem ser trabalhadas em paralelo quando não disputarem o dir
 - [ ] Em build identificada, medir heap livre/total e maior bloco em boot, fases e transições; verificar fragmentação, cache de instrução dos overlays, watchdog e GLES. Roteiro: `checklist-teste-zeebo-fisico.md`.
 - [ ] Testar áudio simultâneo, streaming, persistência de VMU/config, Z-Pad/Boomerang, menus e gameplay representativo. Registrar firmware, pacote, logs e fotos; uma maratona no zeebx não demonstra campanha completa no aparelho.
 - [ ] Após testes e quando autorizado, preparar distribuição própria, sem arquivos proprietários no Git; manter `sa1n.bmp`, `todo.md`, relatórios e modificações preexistentes conforme sua situação real, e não commitar/push sem pedido.
+
+### G. Débito técnico (registrado em 08/12/2026)
+
+Itens conhecidos que **não** bloqueiam a release atual (`4ecbf924…`, gates verdes, instalada), mas continuam abertos. Cada um diz como fechar e o que o prova.
+
+| # | Item | Como fechar | Evidência de fechamento |
+|---|---|---|---|
+| D1 | Desvio relatado na demo de Speed Highway | Reproduzir e comparar com o Dreamcast/Flycast por entradas, posição, velocidade, câmera, colisão e RNG; achar a primeira divergência | Quadro e amostra da primeira divergência, causa e correção com A/B |
+| D2 | Texturas PT-BR em jogo (letreiros, tutoriais, Chao, placares, slots esticados) | Sequência de teclas até o placar de uma fase curta e cartões de tutorial; captura em resolução cheia | Capturas PT-BR com build, `.ztx` e entrada associados |
+| D3 | Legendas: NPC reais de 3/4 linhas, 1–2 linhas sob o código novo, falas temporizadas e por botão, resumo (TAB: 24/58/119 linhas > 512 px PT/EN/ES), RAM/VRAM (+64 KiB) | Capturas em jogo de Station Square/Mystic Ruins/Past; ajuste do resumo à parte | Capturas por caso e medida de RAM no console |
+| D4 | Corte seco de ~200 ms aos 79 s do corte inicial (áudio) | Trace de `IMedia` completo (o atual está truncado) e repetição da captura para ver se é determinístico | Causa (troca de cena, emenda de laço ou buffer do emulador) e, se for do port, correção |
+| D5 | Áudio: escuta humana dos 10 trechos, vozes EN (`voice=en`), FMVs, SFX por cena | `~/zeebo-audio-verificacao-20261208/`; capturas com `voice=en` e dos filmes | Checklist preenchido e novas capturas medidas |
+| D6 | Medir gargalos por cena antes de otimizar (plano O01–O17) | Medição A/B de uma variável por vez; `hash_ref` mede desenho, não gameplay | Tabela por cena e build |
+| D7 | `make test` completo desde 04/12 (1.459 OK, 172 pulados); causa dos pulos não investigada | Rodar e listar o que é pulado e por quê | Log novo e lista dos pulos |
+| D8 | Hash instável do `sa1g.mod`: causa (`ls` por localidade) sem contraprova | Build com `LC_ALL=pt_BR.UTF-8` removendo o `export` e comparar o carimbo | Dois hashes diferentes com `pt_BR` e iguais com `C` |
+| D9 | Orçamento do estudo de áudio Hi-Fi/SD: pak PT previsto em 2,96 MiB, real ~9,59 MiB | Recalcular com os arquivos finais e medir; validar layout, NAND e saves em ambiente seguro antes de propor | Novo orçamento e relatório corrigido |
+| D10 | Alpha `~/SA1-Zeebo-alpha-20261125-3cde956.7z` não está no caminho antigo | Rafael localiza; não substituir | Caminho novo registrado |
+| D11 | Limpeza: cópia antiga do build no pendrive (`/media/…/sa1_build`) e `build/zeebo/ptbr.ztx.test` | Só com autorização de Rafael | Espaço liberado e `verify_install --strict` ainda rc 0 |
+
+Fora desta lista, por exigirem o aparelho: toda a seção F (Zeebo físico).
+
