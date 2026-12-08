@@ -151,7 +151,8 @@ As frentes abaixo podem ser trabalhadas em paralelo quando não disputarem o dir
 ### A. Release reproduzível e instalações coerentes
 
 - [x] **08/12:** fluxo de release cumprido: `backup_install.sh` (0 falhas), `AUDIO=1 CHECK_GAME=1 CHECK_PTBR=0 check.sh` (exit 0), gate PT-BR à parte (`IGUAL`), `.build_manifest` conferido (áudio ligado, carimbo único), `release.sh`, `pack_enand.py --sync-code` e `verify_install.py --strict` (rc 0) nos dois layouts. Sem trocar referências de hash.
-- [ ] Verificar no zeebx BGM, vozes, efeitos, FMVs e transições da build de release (captura de áudio e escuta humana); registrar build, assets, entrada e resultado.
+- [x→ escuta humana pendente] **08/12:** áudio da release medido no zeebx (`relatorio-verificacao-audio-2026-12-08.md`): título, menu, corte inicial com vozes e 5 cenas de jogo; faixa certa e andamento exato (correlação 0,90–1,00 com os MP3, desvio ≤ 4,5 ms), vozes JP casam com `event_adx.zva` (clipes 931–941), sem falha de reprodução; estouro do título vem da fonte. **Não resolvido:** corte seco de ~200 ms aos 79 s do corte inicial (causa desconhecida). Falta: escuta humana dos 10 trechos (`~/zeebo-audio-verificacao-20261208/`), SFX além de presença, FMVs, vozes EN e o aparelho físico.
+- [ ] Escuta humana, FMVs, vozes EN e SFX por cena: registrar build, assets, entrada e resultado.
 - [ ] Explicar a causa exata do hash instável: a hipótese (ordem do `ls` por localidade no `ld -r`) tem suporte indireto (4 builds iguais com `LC_ALL=C`), mas falta a contraprova com `pt_BR`. Não apagar nem substituir o alpha (`~/SA1-Zeebo-alpha-20261125-3cde956.7z` não está nesse caminho em 08/12; localizar).
 
 ### B. Legendas e segurança da memória
