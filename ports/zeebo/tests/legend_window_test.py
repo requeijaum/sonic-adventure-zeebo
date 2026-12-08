@@ -9,6 +9,8 @@ k comeca em y = 28k: as linhas 0 e 1 aparecem inteiras, a 2 so com 8 das 24 linh
 aparecem (a escrita e recortada, ver zbitmap_clip.h). Este teste:
   1. confere no fonte que as constantes do modelo ainda valem (se mudarem, o modelo e o relatorio precisam rever);
   2. aplica o modelo as falas do build/zeebo/ptbr.ztx e imprime/valida o total de linhas perdidas.
+(Esse e o modelo da janela ORIGINAL do decomp. O port a amplia para 512 x 128 em gen_patch.py; o bloco final deste teste
+confere a janela patchada: nenhuma fala com 5+ linhas e nenhuma linha > 512 px fora do resumo.)
 Nao e uma captura em jogo; e a consequencia aritmetica do codigo. Sai com 1 se uma constante do fonte mudou ou se o
 corpus deixou de bater com o baseline (tools/ptbr_lines_baseline.json). Pula (0) sem build/zeebo/ptbr.ztx ou sem a tabela
 de larguras.
@@ -87,6 +89,16 @@ def main() -> int:
     n5 = sum(1 for _, n, _, _ in rows if n >= 5)
     lost4 = sum(max(0, n - 4) for _, n, _, _ in rows)
     print('com a janela de 4 linhas: %d falas com 5 ou mais linhas (%d linhas ainda sem pagina)' % (n5, lost4))
+    if n5:
+        print('FALHA: %d falas com 5 ou mais linhas nao cabem na janela de 4 linhas (gen_ptbr._fit_px)' % n5)
+        fails += 1
+    wl = A.load_widths(widths)
+    wide = sum(1 for _, t in A.read_ztx(ztx)
+               if not t.startswith('\t') and max(A.line_px(l, wl) for l in t.lstrip('\a').split('\n')) > A.TEXTURE_W)
+    print('falas com linha > 512 px fora do resumo (TAB): %d' % wide)
+    if wide:
+        print('FALHA: %d falas com linha > 512 px (o renderer quebraria no meio da palavra)' % wide)
+        fails += 1
     print('legend_window: ok' if not fails else '%d falhas' % fails)
     return 1 if fails else 0
 

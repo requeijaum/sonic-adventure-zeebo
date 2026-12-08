@@ -2065,12 +2065,67 @@ def write_zloc(dst_path: str, entries: dict[int, bytes]) -> tuple[int, int]:
     return cnt, len(idx_buf) + len(pool)
 
 
+FIT_PX = 504   # a janela e uma textura de 512 px; margem para o espacamento final
+
+
+def _fit_px(m: dict[int, bytes], widths: list[int], limit: int = FIT_PX) -> tuple[int, int]:
+    """Ajusta as falas a janela de mensagens SEM mexer no ritmo das quebras manuais.
+
+    1. Linha mais larga que `limit` px: o que estoura vai para uma linha propria, quebrando em
+       palavra (o renderer, sem isto, quebraria no meio da palavra e seguiria com a proxima
+       quebra manual: mesmo numero de linhas, so que alinhado a palavra). As outras linhas ficam iguais.
+    2. Fala que ainda passa de 4 linhas (o maximo da janela): re-quebra o texto corrido em `limit` px.
+    Pula o resumo (prefixo TAB, passo proprio) e textos com controles alem de quebra de linha.
+    Devolve (falas com estouro tratado, falas re-quebradas por passar de 4 linhas)."""
+    import audit_ptbr_lines as A
+    split_n = rewrap_n = 0
+    for h, enc in list(m.items()):
+        cur = enc.decode("utf-8")
+        if cur.startswith("\t") or any(ord(c) < 32 and c != "\n" for c in cur):
+            continue
+        trailing = cur.endswith("\n")
+        lines = cur.rstrip("\n").split("\n")
+        out: list[str] = []
+        touched = False
+        for ln in lines:
+            while ln and A.line_px(ln, widths) > limit and " " in ln.strip():
+                head = ln
+                while " " in head and A.line_px(head, widths) > limit:
+                    head = head.rsplit(" ", 1)[0]
+                if not head or head == ln or A.line_px(head, widths) > limit:
+                    break
+                out.append(head.rstrip())
+                ln = ln[len(head):].lstrip()
+                touched = True
+            out.append(ln)
+        if touched:
+            split_n += 1
+        if len(out) > 4:
+            flat = " ".join(l.strip() for l in out if l.strip())
+            cand = A.wrap_px(flat, limit, widths)
+            if len(cand) < len(out):
+                out = cand
+                rewrap_n += 1
+                touched = True
+        if touched:
+            m[h] = ("\n".join(out) + ("\n" if trailing else "")).encode("utf-8")
+    return split_n, rewrap_n
+
+
 def main():
     repo = sys.argv[1] if len(sys.argv) > 1 else "."
     arg2 = sys.argv[2] if len(sys.argv) > 2 else os.path.join(repo, "build", "zeebo")
     out_dir = os.path.dirname(arg2) if arg2.endswith(".ztx") else arg2
 
     pt_map, en_map, es_map = collect_all_languages(repo)
+    wpath = os.path.join(repo, "build", "gen", "src", "system", "util", "font_widths.inc")
+    if os.path.isfile(wpath):
+        widths = [int(x) for x in re.findall(r"\d+", open(wpath).read())]
+        for nm, mp in (("ptbr", pt_map), ("en", en_map), ("es", es_map)):
+            sp, rw = _fit_px(mp, widths)
+            print(f"gen_loc: {nm}: {sp} falas com linha > {FIT_PX} px quebradas por palavra, {rw} re-quebradas (> 4 linhas)")
+    else:
+        print(f"gen_loc: AVISO: sem {wpath}; ajuste por largura em pixels pulado")
     for fname, mp in (("ptbr.ztx", pt_map), ("en.ztx", en_map), ("es.ztx", es_map)):
         dst = os.path.join(out_dir, fname)
         cnt, sz = write_zloc(dst, mp)
