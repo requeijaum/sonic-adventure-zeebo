@@ -34,7 +34,11 @@ char _BSG_END[4];
  * restauram; o .bss volta a zero. */
 extern unsigned char zovl_region[] __attribute__((weak));
 extern unsigned char zovl_end[] __attribute__((weak));
+#ifdef __ZX86__
+#define ZPROG_MAX 320 /* x86: todos os programas viram copia do .data (sem overlay) */
+#else
 #define ZPROG_MAX 16
+#endif
 static struct {
     char *data;
     char *copy;

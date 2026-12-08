@@ -72,7 +72,7 @@ int _builtin_strcmp(const char *s1, const char *s2)
 }
 
 /* FSCA/FSRRA como o play_math os dá */
-void _builtin_fsca(int32_t angle, float *sine, float *cosine)
+void _builtin_fsca(long angle, float *sine, float *cosine)
 {
     float out[2];
 

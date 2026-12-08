@@ -25,8 +25,13 @@ int zdc_selftest(void)
  * endereço fixo do DC (0x0cb48000) dentro da arena: o arquivo ss_mes_*.bin é
  * lido inteiro ali e seus ponteiros internos são do DC (zgdfs.c os reloca).
  * O 1ST_READ não a define; os programas de campo a leem por nome. */
-__asm__(".globl field_messages\n"
-        ".set field_messages, zdc_ram + 0xbc000\n"); /* ZDC_OFF(0x0cb48000), conferido no selftest */
+#ifdef __ZX86__
+#define ZSYM(s) "_" s /* i686 PE decora os simbolos C */
+#else
+#define ZSYM(s) s
+#endif
+__asm__(".globl " ZSYM("field_messages") "\n"
+        ".set " ZSYM("field_messages") ", " ZSYM("zdc_ram") " + 0xbc000\n"); /* ZDC_OFF(0x0cb48000), conferido no selftest */
 
 /* shtpath1/2.PRS (Sky Chase), ja descomprimido em EXTRA_AREA: a primeira palavra
  * e cada cena {kind, path, begin, end} trazem ponteiros absolutos do DC. Anda as

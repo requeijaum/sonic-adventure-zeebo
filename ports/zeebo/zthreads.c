@@ -12,6 +12,48 @@
 
 void *malloc(unsigned int n);
 
+#ifdef __ZX86__
+/* i686 (BREW Simulator): cdecl; guarda ebp/ebx/esi/edi, grava esp em *from e continua em to */
+void zctx_switch(void **from, void *to);
+__asm__(".text\n"
+        ".globl _zctx_switch\n"
+        "_zctx_switch:\n"
+        "    movl 4(%esp), %eax\n"
+        "    movl 8(%esp), %edx\n"
+        "    pushl %ebp\n"
+        "    pushl %ebx\n"
+        "    pushl %esi\n"
+        "    pushl %edi\n"
+        "    movl %esp, (%eax)\n"
+        "    movl %edx, %esp\n"
+        "    popl %edi\n"
+        "    popl %esi\n"
+        "    popl %ebx\n"
+        "    popl %ebp\n"
+        "    ret\n");
+
+/* chama fn(arg) com esp = new_sp (alinhado a 16 na chamada), depois volta a pilha atual */
+void zctx_call_on(void (*fn)(void *), void *arg, void *new_sp);
+__asm__(".text\n"
+        ".globl _zctx_call_on\n"
+        "_zctx_call_on:\n"
+        "    pushl %ebp\n"
+        "    movl %esp, %ebp\n"
+        "    pushl %ebx\n"
+        "    movl 16(%ebp), %eax\n"
+        "    movl 8(%ebp), %ecx\n"
+        "    movl 12(%ebp), %edx\n"
+        "    movl %esp, %ebx\n"
+        "    movl %eax, %esp\n"
+        "    andl $-16, %esp\n"
+        "    subl $12, %esp\n"
+        "    pushl %edx\n"
+        "    call *%ecx\n"
+        "    movl %ebx, %esp\n"
+        "    popl %ebx\n"
+        "    popl %ebp\n"
+        "    ret\n");
+#else
 /* guarda r4-r11 e lr na pilha atual, grava sp em *from e continua em to */
 void zctx_switch(void **from, void *to);
 __asm__(".text\n"
@@ -39,6 +81,8 @@ __asm__(".text\n"
         "    mov sp, r4\n"
         "    pop {r4, pc}\n");
 
+#endif
+
 #define CANARY 0x5a1c0de5u
 
 /* contexto novo: ao ser retomado, começa em entry com a pilha limpa */
@@ -55,10 +99,18 @@ static void *make(unsigned char *stack, unsigned long size, void (*entry)(void))
         *w = FILL;
     }
     *(unsigned long *)stack = CANARY;
+#ifdef __ZX86__
+    *--sp = 0;                    /* endereco de retorno falso: entry nunca volta */
+    *--sp = (unsigned long)entry; /* o ret do zctx_switch cai aqui, esp = 12 (mod 16) */
+    for (i = 0; i < 4; i++) {     /* ebp, ebx, esi, edi */
+        *--sp = 0;
+    }
+#else
     *--sp = (unsigned long)entry; /* pc */
     for (i = 0; i < 8; i++) {     /* r11..r4 */
         *--sp = 0;
     }
+#endif
     return sp;
 }
 

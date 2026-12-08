@@ -361,6 +361,9 @@ GDFS gdFsOpen(const char *fname, GDFS_DIRREC gf_dirrec)
             zovl_ok = 0;
             low[dot] = 0;
             zovl_load(low);
+#ifdef __ZX86__
+            zovl_ok = 1; /* build x86: todos os programas estao linkados na DLL (sem overlay) */
+#endif
             /* advertise e summary nao tem overlay (ARM linkado no .mod), mas o SH-4 deles em
              * MODULE_AREA tambem nao e lido: o jogo so poe a tabela de entrada por cima */
             if ((zovl_ok || zstreq(low, "advertise") == 0 || zstreq(low, "summary") == 0) && dot > 0 &&
