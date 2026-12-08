@@ -144,6 +144,8 @@ As entradas registram entregas em código e testes históricos; `M10` no Zeebo f
 
 ## 7. Plano ativo a partir de 04/12/2026
 
+> **Decisão de 08/12/2026:** o simulador BREW/x86 (`ports/zeebo-x86/`, `plano-simulador-x86.md`, `relatorio-simulador-brew-2026-12-04.md`) está **em pausa**: fora do plano ativo até nova ordem. O trabalho fica commitado como está (o jogo ainda não roda no simulador; faltam overlays `.ovl` e `IMediaMA5.dll`).
+
 As frentes abaixo podem ser trabalhadas em paralelo quando não disputarem o diretório de build. São pendências, não indicação de conclusão; tarefas com escrita em instalação, pacotes de distribuição ou firmware exigem autorização apropriada e preservação dos arquivos do usuário.
 
 ### A. Release reproduzível e instalações coerentes
