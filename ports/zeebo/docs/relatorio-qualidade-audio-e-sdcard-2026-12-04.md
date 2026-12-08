@@ -28,6 +28,26 @@ Revisão feita depois da primeira versão deste relatório, contra os artefatos 
 
 ---
 
+## 0.1. Auditoria de 08/12/2026 contra fontes primárias
+
+Conferido agora (sem build, sem teste, sem hardware): código do port, `zsdk-src` (`554bc93`), `zeebx-emu`, `1.1.2_APPS.bin` (`~/projects/zeebo-lle/nand/`), `minmemnode.dat` real (`~/projects/zeebo-exploit-z2shell/mod/274755/`), a wiki TripleOxygen local e os `.mp3` em `~/.Tuxality/Infuse/brew/`.
+
+**Confirmado:**
+- `zaudio.c` não chama `IMEDIA_EnableChannelShare` e usa `ISHELL_CreateInstance(AEECLSID_MEDIA)` (linhas `304, 851, 955, 1294`); `zsdk` chama `EnableChannelShare` em `zeebo_audio.cpp:80,113,260,285` e cria a mídia por `AEEMediaUtil_CreateMedia`; o `docs/08` do `zsdk` cita o Developer Guide 9.5.1.1. A necessidade no hardware continua **hipótese** (item 9).
+- Referências de linha: `zaudio.c:943` (limite `1 MiB`), `1018` (4 objetos), `1023` (`SFX_MAXCLIP`), `fname/loopfile[48]`, `zfile.c:404` (`Remove` antes de gravar). `AEEMediaUtil.c` do SDK abre `MMD_FILE_NAME` com `IFILEMGR_OpenFile(..., _OFM_READ)` (linhas `190` e `233`).
+- ROM `1.1.2_APPS.bin`: `OggS`/`vorbis`/`opus` com `0` ocorrências; `audio/aac` `3`; `audio/mp3` `4`; `audio/wav` `4`; `HCC_FAT_LFN_UNI` `1`; `0x0101414E = r  / rw :/card0` presente. Presença de string não prova funcionamento (item 7).
+- `zsdk`: template do `.mif` traz `0x07AF` e a dependência `0x0101414E`; trava de escrita só em `fs:/~/` e `fs:/card0/` (`zeebo_fs.cpp:53`); `IFILEMGR_Rename` **falha se o destino existe**, e a recuperação do `.tmp` só foi testada no emulador (`docs/07`).
+- Wiki: NAND com `30–60 MB` livres, `ZeeboMCP` copiando o jogo da eNAND para a NAND só ao abrir pela Z-Wheel, e `Memory Copy` copiando só `mif`, `mod` e `lctsys`. `minmemnode.dat` fica em `mod/274755/`, com `DEFAULT = 12M`.
+- Aritmética: `23,02 + 222,04 + 82,66 + 81,45 + 57,89 = 467,06`; `614,6` e `631,1` MiB e os deltas `+147,5/+164,0` batem; `1,53 MiB` de pico e `4,37 MiB` de sobra batem; `82,66 = 61,20 + 21,46`.
+
+**Corrigido neste arquivo:** (a) "`70/70` CBR" era falso: `track5.mp3` do `quake2res` é VBR (`Xing`); (b) o motivo de `minmemnode` "`> 32 MB` força reinício" é inferência, e `32.666.000 B` é menor que `32 MiB`; (c) `35403000` para o SA1 é cópia do Ridge Racer; (d) linha do `file.rs` imprecisa; (e) a lista "10 trilhas de FMV" tem muito mais de 10 nomes.
+
+**Contrapeso do próprio `zsdk`:** `docs/12` diz que `fs:/card0/udata` é "suposição sem respaldo no guia" e recomenda `fs:/~/udata/`; `docs/07` marca `fs:/card0/` como "sim, não comprovado no console". Isto reforça o item 12: a escrita de saves no SD é hipótese, e o plano deve manter `udata/` local como caminho primário até teste no aparelho.
+
+**Não reverificado:** métricas STFT da seção 2 (nem o script, que não está versionado), a afirmação de que as vozes do GD-ROM JP/USA são nativamente `22.050 Hz` (itens 5 e 6), os tamanhos dos pacotes, o `AEECLSID_MEDIA` sem construtor na ROM, o custo de CPU de MP3/IMA no QDSP-5 e todo o comportamento no console físico.
+
+---
+
 ## 1. Diagnóstico do estado atual e causa dos artefatos (> 8 kHz)
 
 ### 1.1. Inventário real medido nos pacotes atuais
@@ -118,7 +138,7 @@ Cruzamento direto contra a imagem de firmware real `1.1.2_APPS.bin` (`zeebo-lle`
 
 | Codec / Caminho | Firmware físico `1.1.2_APPS.bin` (`QDSP-5`) | Emulador `zeebx` atual | Custo CPU ARM11 | Riscos e observações medidas |
 |---|---|---|---|---|
-| **MP3 CBR (`128k` / `160k`, `44,1 kHz`)** | **[CONF] Nativo no QDSP-5** (`audio/mp3`) | **[CONF] Nativo** (`symphonia`) | **`0%`** (DSP) | **Escolha recomendada.** `70/70` (`100%`) dos `.mp3` comerciais do Zeebo usam **CBR** (`0` arquivos VBR no catálogo comercial). Evitar VBR evita erro de `GetTotalTime`/transição `intro -> _lp` no AMSS. |
+| **MP3 CBR (`128k` / `160k`, `44,1 kHz`)** | **[CONF] Nativo no QDSP-5** (`audio/mp3`) | **[CONF] Nativo** (`symphonia`) | **`0%`** (DSP) | **Escolha recomendada.** dos `70` `.mp3` extraídos em `~/.Tuxality/Infuse/brew/`, `69` não têm cabeçalho `Xing` e `1` (`mod/quake2res/music/track5.mp3`, `~50 kbps` médio) tem **`Xing`, ou seja, é VBR** (auditoria de 08/12; CBR dos outros `69` não conferido quadro a quadro; o texto anterior dizia `70/70` CBR). A maioria comercial ser CBR é indício, não regra. Evitar VBR evita erro de `GetTotalTime`/transição `intro -> _lp` no AMSS. |
 | **MP3 VBR (`-V4`)** | Decodifica, mas duração/seek sem `Xing` no AMSS é arriscado | **[CONF]** (`mp3.rs:112` lê tag `Xing`) | `0%` (DSP) | Descartado em favor de **CBR `128k/160k`**: mesma qualidade nos pratos sem risco de corte prematuro no console real. |
 | **WAV IMA ADPCM `0x0011` (`14k..44,1k`)** | **[CONF] Nativo no QDSP-5** (`audio/wav`, até 4 vozes simultâneas com 1 MP3) | **[CONF] Nativo** (`wav.rs`) | **`0%`** (DSP) | **Escolha recomendada para Vozes (`22,05 kHz`) e SFX (`18–22,05 kHz`).** Custo de CPU não medido no console (a decodificação ocorreria no QDSP-5, segundo a documentação); perda frente ao GD-ROM não demonstrada (seção 0, item 6). |
 | **Ogg Vorbis (`.ogg`)** | **AUSENTE** (`0` hits para `OggS`/`vorbis` na ROM) | **[CONF] Nativo** (`symphonia`) | `~6–9%` ARM11 se usar `Tremor` | No console físico exigiria decodificar em software (`Tremor` -> `AEECLSID_MEDIAPCM`), roubando CPU do jogo **e** ocupando 1 dos 4 slots `IMedia` do DSP. |
@@ -147,7 +167,7 @@ Cruzamento direto contra a imagem de firmware real `1.1.2_APPS.bin` (`zeebo-lle`
    - Se `mod/199258115/` contiver `467–650 MB`, iniciá-lo pela Z-Wheel estoura imediatamente os `30–60 MB` livres da NAND interna (causando o defeito clássico de *"NAND cheia"* / boot travado). Já pelo **BREW AppMgr** (`FIRSTAPP:0` em `flixfile.dat`), o `ZeeboMCP` não roda.
 3. **Requisito de RAM na Z-Wheel (`fs:/mod/274755/minmemnode.dat`):**
    - Verificado diretamente no arquivo real `mod/274755/minmemnode.dat` (`2.527 B`) e nas strings de `tectoy.mod`: **`minmemnode.dat` não fica na pasta do jogo (`mod/199258115/`), e sim dentro da própria pasta da Z-Wheel (`fs:/mod/274755/minmemnode.dat`)**, em formato texto INI `ClassID = nodesize` (com `DEFAULT = 12M`).
-   - Jogos pesados da própria TecToy como *Ridge Racer* (`0x01087B73 = 35403000`) e *Bejeweled Twist* (`0x0108C1E1 = 32666000`) declaram propositalmente um valor `> 32 MB` nesse arquivo central para forçar a Z-Wheel a **sempre reiniciar o console e abrir o jogo como 1º aplicativo** com os `32 MB` de heap limpos. No cadastro do SA1 na Z-Wheel (`tt_game_info`), deve-se acrescentar `0x0BE07003 = 35403000` (nosso `AEECLSID_SA1Z` = `199258115`) ao `fs:/mod/274755/minmemnode.dat`.
+   - Jogos pesados da própria TecToy como *Ridge Racer* (`0x01087B73 = 35403000`) e *Bejeweled Twist* (`0x0108C1E1 = 32666000`) têm valores de `35.403.000` e `32.666.000` bytes nesse arquivo central. **Inferência** de que isso force a Z-Wheel a reiniciar e abrir o jogo como 1º aplicativo com o heap limpo: o arquivo só descreve a coluna como "minimum node size required" (padrão `12M`, interno `5M`) e não diz isso. Além disso `32.666.000 B` = `31,15 MiB`, **abaixo** de `32 MiB` (`33.554.432 B`), então "`> 32 MB`" só vale em MB decimal. No cadastro do SA1 na Z-Wheel (`tt_game_info`), a proposta é acrescentar `0x0BE07003 = 35403000` (`0x0BE07003` = `199258115` = nosso `AEECLSID_SA1Z`, conferido; o valor `35403000` é o do Ridge Racer copiado, sem medição do SA1) ao `fs:/mod/274755/minmemnode.dat`.
 4. **Degradação da eNAND original (`1 GB` `moviNAND` em `fs:/mmc4/`):**
    - Falha crônica dos Zeebos (*"amnésia anterógrada"*): trava permanentemente em **read-only** (tentar gravar save causa reboot) ou exige mod de microSD interno (até `32 GB` FAT32 via driver `HCC_FAT_LFN_UNI ver:3.23`, confirmado em `1.1.2_APPS.bin`).
 
@@ -156,14 +176,14 @@ Cruzamento direto contra a imagem de firmware real `1.1.2_APPS.bin` (`zeebo-lle`
 Separar o binário executável dos containers de dados resolve simultaneamente o limite de `30–60 MB` do `ZeeboMCP` na Z-Wheel, o desgaste/lentidão do `EMAPPLET > Memory Copy` e os consoles com eNAND em read-only:
 
 1. **Parte 1 — Instalada no console (`sd:/mif/` + `sd:/mod/199258115/` -> `~23,1 MiB`):**
-   - `mif/199258115.mif`: hoje `ports/zeebo/tools/gen_mif.py` gera um `.mif` mínimo de `60 B` (1 seção, sem privilégios nem dependências); deve ser estendido (ou compilado via `cifc.exe` seguindo `zsdk_template.mif.in`) para gravar `privs = 0x07AF` (sem `PL_SHARED_WRITE`) e dependência **`0x0101414E` (`AEECLSID_CARD0_ACCESS`**, regra literal `0x0101414E = r / rw :/card0` em `1.1.2_APPS.bin`), preservando compatibilidade com `miffile.rs` no `zeebx`.
+   - `mif/199258115.mif`: hoje `ports/zeebo/tools/gen_mif.py` gera um `.mif` mínimo de `60 B` (1 seção, sem privilégios nem dependências); deve ser estendido (ou compilado via `cifc.exe` seguindo `zsdk_template.mif.in`) para gravar `privs = 0x07AF` (sem `PL_SHARED_WRITE`) e dependência **`0x0101414E` (`AEECLSID_CARD0_ACCESS`**, string literal `0x0101414E = r  / rw :/card0` em `1.1.2_APPS.bin`, conferida; o significado de `r / rw` não foi decodificado), preservando compatibilidade com `miffile.rs` no `zeebx`.
    - `mod/199258115/sa1n.mod` (`23,02 MiB`) + `sa1n.sig` (+ instrução/script opcional para registrar `tt_game_info` e `0x0BE07003 = 35403000` em `mod/274755/minmemnode.dat` caso o usuário use Z-Wheel em vez do BREW AppMgr).
    - Com apenas `23,1 MiB` (mesmo porte de *Tekken 2* `22,4 MB` e *Ridge Racer* `21,6 MB`), **cabe nos `30–60 MB` livres da NAND mesmo sob `ZeeboMCP` na Z-Wheel** e copia rápido via `EMAPPLET > Field Test > Memory Copy`.
 2. **Parte 2 — Assets externos direto no cartão SD frontal (`sd:/sa1/` -> `fs:/card0/sa1/`, `~592–608 MiB` projetados — abaixo de 700 MB, mas com margem de só `~69–85 MB`; cabe em SD FAT16 de 1 GB):**
    - Posicionada em `sd:/sa1/` (**fora** de `sd:/mif/` e `sd:/mod/`) de propósito: o `Memory Copy` do `EMAPPLET` copia apenas `mif`, `mod` e `lctsys`, ignorando `sd:/sa1/`. O mesmo cartão SD serve para instalar os `23,1 MiB` uma única vez e já fica no slot frontal fornecendo os assets em tempo de execução.
    - Contém todos os `.pak`, `.zva` e `.mp3` de alta qualidade.
 3. **Resolução em cascata e guarda de escrita (`ports/zeebo/zfile.c` + `zaudio.c`):**
-   - **Leitura (2 níveis automáticos — essencial para o `zeebx`):** no `zeebx` (`src/machine/file.rs:239`), `fs:/card0/` não é montado por padrão; testar primeiro o diretório local do módulo (`""`) mantém **100% de compatibilidade imediata com o `zeebx`** e com instalações unificadas em microSD interno `mmc4`. Só quando `sa1_ovl.pak` não existir localmente é que `zfile.c` ativa o prefixo `"fs:/card0/sa1/"` (ampliando `n->fname` e `n->loopfile` em `zaudio.c` de `48` para `96` bytes).
+   - **Leitura (2 níveis automáticos — essencial para o `zeebx`):** no `zeebx` (`src/machine/file.rs`, comentário de `GetFreeSpaceEx` por volta das linhas `239–250`; não há outra referência a `card0` em `src/`), `fs:/card0/` não é montado e o aparelho é tratado como sem cartão periférico; testar primeiro o diretório local do módulo (`""`) mantém **100% de compatibilidade imediata com o `zeebx`** e com instalações unificadas em microSD interno `mmc4`. Só quando `sa1_ovl.pak` não existir localmente é que `zfile.c` ativa o prefixo `"fs:/card0/sa1/"` (ampliando `n->fname` e `n->loopfile` em `zaudio.c` de `48` para `96` bytes).
    - **Saves e configuração (`udata/`):**
      - Portar a trava `ZSDK_NAND_WRITE_GUARD` (`zeebo_fs.cpp:52–71`): nenhuma escrita/remoção/mkdir é aceita em caminhos `fs:/...` fora de `fs:/~/` ou `fs:/card0/`.
      - Sonda real de escrita no boot: se `fs:/card0/sa1/` existir, tenta criar/gravar um arquivo de sonda em `fs:/card0/sa1/udata/`. Se suceder, grava `gfx.cfg` e `sa1vmu*.bin` no SD (salvando até em consoles cuja eNAND travou em read-only); se o firmware recusar escrita no SD, faz fallback automático para `udata/` local.
@@ -210,7 +230,7 @@ Separar o binário executável dos containers de dados resolve simultaneamente o
 2. **Fase 2 — Reencode Hi-Fi não destrutivo (`ports/zeebo/tools/pack_enand.py` + `extract_en_assets.py` + `bench_audio_codecs.py`):**
    - Versionar o script reprodutível `ports/zeebo/tools/bench_audio_codecs.py` (sem bytes de ROM no git) para regerar a qualquer momento os espectrogramas comparativos a partir da pasta local `Sonic Adventure 1 (Zeebo Port)`, já que `$TMPDIR/audio_study/*.png` expira em 24 h.
    - Parametrizar `--audio-profile hifi|compact` (padrão `hifi`):
-     - `BGM`: `libmp3lame` **CBR `160k`** nas faixas prioritárias/rock/jazz fusion e nas **10 trilhas de FMV CG** (`mainthem`, `title`, `title2`, `sonic`, `sprsonic`, `slh448_1`, `sah448_6`, `sa1_600..sa8_600`, `sa7_300`, `ecoast1..3`, `wndyvly1..3`, `highway1..3`, `skydeck1..2`, `redmntn1..2`, `s_square`, `mstcln`, `boss*`, `chaos*`, `finaleg*`) e **CBR `128k`** nas demais, sempre `44,1 kHz` Joint-Stereo com corte exato nos pontos de loop do ADX;
+     - `BGM`: `libmp3lame` **CBR `160k`** nas faixas prioritárias/rock/jazz fusion e nas **10 trilhas de FMV CG** — a lista que segue tem bem mais de `10` nomes e mistura BGM de fase, então o conjunto `160k` não está definido (`mainthem`, `title`, `title2`, `sonic`, `sprsonic`, `slh448_1`, `sah448_6`, `sa1_600..sa8_600`, `sa7_300`, `ecoast1..3`, `wndyvly1..3`, `highway1..3`, `skydeck1..2`, `redmntn1..2`, `s_square`, `mstcln`, `boss*`, `chaos*`, `finaleg*`) e **CBR `128k`** nas demais, sempre `44,1 kHz` Joint-Stereo com corte exato nos pontos de loop do ADX;
      - `Vozes JP + EN`: `22.050 Hz` IMA ADPCM mono (`0,0 dB` de LSD contra a referência do estudo; **não** é medida de perda contra o ADX do disco, ver seção 0, item 6);
      - `SFX JP + EN`: `22.050 Hz` IMA ADPCM mono nativo (ou `18.000 Hz`) deduplicado em `ZSF2`.
    - Adicionar flag `--layout split-sd|unified` em `pack_enand.py` gerando:
