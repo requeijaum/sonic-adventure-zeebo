@@ -4,6 +4,9 @@
 # flock e espera a outra terminar.
 #   ports/zeebo/tools/build.sh [argumentos do make de game.mk, ex.: DEBUG_TITLE=0]
 set -eu
+# Ordem de `ls`/`sort` do game.mk depende da localidade (pt_BR ordena "mode_table.o" depois de
+# "mode.o" etc.), muda a ordem do ld -r e o carimbo do .mod. Fixa C para o build ser reprodutivel.
+export LC_ALL=C
 cd "$(dirname "$0")/../../.."
 mkdir -p build/zeebo
 exec 9>build/zeebo/.build.lock
