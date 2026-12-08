@@ -3,7 +3,7 @@
 Build: `sa1n.mod` `4ecbf924…` (`AUDIO=1`, carimbo `0x134a28d4`), instalado em `~/zeebo-roms-fullset/Sonic Adventure 1 (Zeebo Port)/mod/199258115`.
 Método: `zeebx run … --dump-audio` (44,1 kHz, estéreo), idioma PT-BR. Corte inicial com as teclas do `check.sh` mais `b1` a cada 4 s; fases pelo
 menu de debug (`DEBUG_TITLE` = linhas 3, 40, 65, 66 e 69, `.mod` e `.ovl` do build de debug sobre uma cópia por hard link da instalação, que não foi
-alterada). Resultado do emulador, **sem escuta humana** e sem hardware.
+alterada). Resultado do emulador, com escuta humana dos 10 trechos (ver o fim) e sem hardware.
 
 ## Medições objetivas
 
@@ -50,7 +50,7 @@ As falas do corte inicial vêm de `event_adx.zva` (JP): os clipes 931–941 casa
 
 - **Corte seco de ~200 ms aos 78,99 s** no corte inicial (música a −13 dB antes e −10 dB depois, silêncio digital no meio, sem evento de `IMedia` no trace
   disponível, que está truncado). Pode ser troca de cena, emenda de laço ou fome do buffer do emulador; **causa não determinada**.
-- Sem escuta humana: 10 trechos em FLAC e espectrogramas em `~/zeebo-audio-verificacao-20261208/` (com checklist em `LEIA-ME.txt`).
+- Escuta humana (Rafael, 08/12): os 10 trechos em FLAC de `~/zeebo-audio-verificacao-20261208/` foram ouvidos e **nada de errado foi percebido**, inclusive o 09 (Sky Chase, o mais carregado). O corte de ~200 ms aos 79 s **não está em nenhum trecho** (o 02 vai de 20 a 60 s e o 03 começa em 84 s), então segue sem avaliação auditiva.
 - Não cobertos: SFX avaliados só por presença (trace `tsfx` de 24/11 e as capturas), FMVs, latência, streaming do cartão, polifonia no aparelho, vozes EN,
   estágios além dos cinco acima. O estudo de áudio Hi-Fi/SD continua proposta não validada.
 - Ferramentas usadas (scratch, não versionadas): `~/.hermes/cache/scratch/aud/{match,gain,jingles,voices}.py`.
