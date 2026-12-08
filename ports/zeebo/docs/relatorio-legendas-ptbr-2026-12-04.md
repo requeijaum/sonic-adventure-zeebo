@@ -1,6 +1,6 @@
 # Diagnóstico — legendas e diálogos PT-BR cortados
 
-Data: 04/12/2026, madrugada, fuso -03. Escopo: inspeção das capturas e miniaturas locais, leitura do código, análise do corpus e prova isolada da rotina de bitmap. **Nenhuma correção foi implementada**. O problema foi relatado por Rafael: frases parecem perder linhas; proposta desejada é até quatro linhas, mais largura, sem reduzir a fonte.
+Data: 04/12/2026, madrugada, fuso -03. Escopo: inspeção das capturas e miniaturas locais, leitura do código, análise do corpus e prova isolada da rotina de bitmap. **Nenhuma correção foi implementada** (atualização de 08/12: o remendo da janela de 4 linhas entrou em `gen_patch.py`, ainda sem build nem teste; ver roadmap, seção 7.B; reflow por pixel e paginação seguem pendentes). O problema foi relatado por Rafael: frases parecem perder linhas; proposta desejada é até quatro linhas, mais largura, sem reduzir a fonte.
 
 ## 1. Resultado
 

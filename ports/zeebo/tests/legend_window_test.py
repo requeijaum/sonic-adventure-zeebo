@@ -75,6 +75,18 @@ def main() -> int:
     if s['ge3'] > base['ge3'] or s['ge4'] > base['ge4']:
         print('FALHA: o corpus piorou contra o baseline (%s)' % base)
         fails += 1
+    # janela patchada (gen_patch.py): textura 512x128, MESSAGE_HEIGHT 108; so a 5a linha em diante se perde
+    gp = open(os.path.join(HERE, '..', 'tools', 'gen_patch.py'), encoding='utf-8').read()
+    if '#define MESSAGE_HEIGHT 108' not in gp or '(512 * 128)' not in gp:
+        print('FALHA: gen_patch.py nao traz mais a janela de 4 linhas (MESSAGE_HEIGHT 108, 512 * 128)')
+        fails += 1
+    vis4 = [visible_rows(k, step, c['GLYPH_SIZE'], 128) for k in range(6)]
+    if vis4 != [24, 24, 24, 24, 16, 0]:
+        print('FALHA: modelo da janela de 4 linhas: %s' % vis4)
+        fails += 1
+    n5 = sum(1 for _, n, _, _ in rows if n >= 5)
+    lost4 = sum(max(0, n - 4) for _, n, _, _ in rows)
+    print('com a janela de 4 linhas: %d falas com 5 ou mais linhas (%d linhas ainda sem pagina)' % (n5, lost4))
     print('legend_window: ok' if not fails else '%d falhas' % fails)
     return 1 if fails else 0
 

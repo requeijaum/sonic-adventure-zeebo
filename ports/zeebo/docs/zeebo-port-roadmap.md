@@ -156,6 +156,8 @@ As frentes abaixo podem ser trabalhadas em paralelo quando não disputarem o dir
 
 ### B. Legendas e segurança da memória
 
+- [x→ teste pendente] **08/12:** janela de 4 linhas em `gen_patch.py` (`MESSAGE_HEIGHT 108`, textura 512×128, `zmsg_extra` faz a janela crescer para cima a partir da 3ª linha; 1–2 linhas idênticas ao original). Só verificado: os remendos casam com `util.c` e o `util.c` remendado passa em `gcc -fsyntax-only` (includes gerados substituídos por stubs vazios). **Não compilado nem rodado**; custa +64 KiB no buffer estático. Falta reflow por pixel e paginação no `gen_ptbr.py` (precisa regenerar o `.ztx`), a 5ª linha ainda sai cortada (16/24 px), e conferir que nenhum texto termina em `\n` (a janela cresceria uma linha a mais).
+
 - [ ] Reproduzir no jogo balões de três, quatro e mais linhas, associando captura em resolução cheia a build, `.ztx` e entrada. O estudo já confirmou o corte vertical e escritas fora dos limites em sondas isoladas, mas não demonstrou corrupção em uma cena real.
 - [ ] Corrigir clipping, dimensionar buffer e textura, reposicionar a janela e permitir quatro linhas sem reduzir a fonte. O recorte do glifo à textura (escrita fora dos limites) foi feito em 04/12 (`zbitmap_clip.h`, teste de host), mas **não** resolve o corte vertical da 3ª/4ª linha. Usar largura real dos glifos para quebra e preservar JP, acentos e controles. Triagem: `ports/zeebo/tools/audit_ptbr_lines.py` (estimativa: 298 entradas com 3+ linhas, 73 com 4+).
 - [ ] Paginar mensagens de cinco/seis linhas sem perder conteúdo, tempo, controles ou sincronismo de voz; testar falas temporizadas e por botão, resumo e menus separadamente. Medir RAM/VRAM, textura e desempenho. Critérios e riscos: `relatorio-legendas-ptbr-2026-12-04.md`.

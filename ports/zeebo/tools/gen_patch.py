@@ -217,7 +217,49 @@ PATCHES = {
          '{\n'
          '    struct thread *thread;\n'
          '\n'
-         '    text = zloc_translate(text);\n')],
+         '    text = zloc_translate(text);\n'),
+        # janela de mensagens de ate 4 linhas (512x128, MESSAGE_HEIGHT 108). Com 1-2 linhas fica
+        # exatamente como no original (faixa de 52 px a partir de MESSAGE_Y); a 3a e a 4a linha
+        # fazem a janela crescer para CIMA (zmsg_extra), nunca para baixo da borda da tela.
+        ('#define MESSAGE_HEIGHT 52\n',
+         '#define MESSAGE_HEIGHT 108 /* zeebo: 4 linhas (3 x 28 + 24) */\n'
+         '#define MESSAGE_BASE_HEIGHT 52 /* altura de 2 linhas, a do original */\n'),
+        ('#define MESSAGE_TEXTURE_PIXELS (512 * 64)\n',
+         '#define MESSAGE_TEXTURE_PIXELS (512 * 128)\n'),
+        ('void bitmap_draw(struct bitmap *bitmap)\n'
+         '{\n',
+         '/* zeebo: quanto a janela de mensagens sobe alem das 2 linhas originais, conforme o texto ja\n'
+         ' * impresso (cursor_y = topo da ultima linha). 0 em qualquer outro bitmap. */\n'
+         'static int zmsg_extra(const struct bitmap *bitmap)\n'
+         '{\n'
+         '    int extra;\n'
+         '\n'
+         '    if (bitmap->index != MESSAGE_TEXTURE || bitmap->texture_height <= 64) {\n'
+         '        return 0;\n'
+         '    }\n'
+         '    extra = bitmap->cursor_y + GLYPH_SIZE - MESSAGE_BASE_HEIGHT;\n'
+         '    if (extra < 0) {\n'
+         '        extra = 0;\n'
+         '    }\n'
+         '    if (extra > MESSAGE_HEIGHT - MESSAGE_BASE_HEIGHT) {\n'
+         '        extra = MESSAGE_HEIGHT - MESSAGE_BASE_HEIGHT;\n'
+         '    }\n'
+         '    return extra;\n'
+         '}\n'
+         '\n'
+         'void bitmap_draw(struct bitmap *bitmap)\n'
+         '{\n'),
+        ('    x = bitmap->x;\n'
+         '    y = bitmap->y;\n'
+         '    right = x + bitmap->texture_width;\n',
+         '    x = bitmap->x;\n'
+         '    y = bitmap->y - zmsg_extra(bitmap);\n'
+         '    right = x + bitmap->texture_width;\n'),
+        ('        points[1].y = points[2].y = y + bitmap->height + 4.0F;\n',
+         '        points[1].y = points[2].y = y +\n'
+         '            (bitmap->index == MESSAGE_TEXTURE && bitmap->texture_height > 64\n'
+         '                 ? MESSAGE_BASE_HEIGHT + zmsg_extra(bitmap)\n'
+         '                 : bitmap->height) + 4.0F;\n')],
     'src/player/sonic.c': [
         ('#include "sound/sound.h"\n',
          '#include "sound/sound.h"\n#include "sound/stream.h"\n#include "progress/demo.h"\n'),
