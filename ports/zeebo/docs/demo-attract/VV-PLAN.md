@@ -14,6 +14,7 @@ Nunca se escreve PASS para teste que não rodou.
 - **Saída:** SHA-256 de `K_SONIC.BIN` do disco original igual ao instalado (e dos outros cinco); leitura de `progress_init` e `demo_set_flags` mostrando que o save não entra, ou fixação do save em LF-1.
 - **Kill:** se um `K_*.BIN` instalado difere do original, o veredito é "dado de entrada" e o pacote para aqui com um relatório de uma página.
 - **Custo:** meia sessão.
+- **Resultado (08/12/2026):** A-3 decidida: os seis `K_*.BIN` do disco JP são idênticos aos da instalação e aos da eNAND (E-12); a classe "dado de entrada" sai da lista. A-9 **parcial**: `progress_init` zera as flags de história e os recordes; as opções do port (`gfx.cfg`, `zfeat`) não são zeradas e entram como variáveis de ablação (LF-11). O G0 está aprovado; o kill não disparou.
 
 ## G1 — Modelo lógico e harness de host
 

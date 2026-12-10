@@ -1,0 +1,4 @@
+# portao | teste | data-hora | alvo | build | SHA-256 da gravacao | resultado | observacao
+G0 | A-3 gravacoes x disco | 2026-12-10 11:38 | disco JP (sa1jp_t3.bin) x instalacao Port | commit df05a88 | 6 K_*.BIN (ver annex E-12) | PASS | 6 de 6 identicos byte a byte; script g0_check_recordings.py
+G0 | A-3 gravacoes x eNAND | 2026-12-10 11:38 | disco JP x sa1_bin.pak da eNAND | commit df05a88 | 6 K_*.BIN (ver annex E-12) | PASS | 6 de 6 identicos byte a byte (leitura por verify_install.zpak_read)
+G0 | A-9 estado inicial | 2026-12-10 11:38 | leitura de codigo (progress.c:315) | commit df05a88 | K_SONIC.BIN 1122c41b870f... | PARTIAL | progress_init zera event_flags, story_records, stage_clears e os blocos dat_*; opcoes do port (gfx.cfg, zfeat) NAO sao zeradas: entram como variaveis de ablacao (LF-11)

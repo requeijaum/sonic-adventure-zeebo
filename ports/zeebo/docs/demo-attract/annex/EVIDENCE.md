@@ -35,9 +35,11 @@ Fatos lidos nas fontes primárias em 08/12/2026 (repo na branch `demo-attract-te
 
 **E-11 Build casado e build GCC.** `SHA256SUMS` na raiz lista SHA-256 de saídas do build (por exemplo `build/1st_read/sdk/ninja/*.bin`); o cabeçalho de `dc.mk` descreve o `make dc` como "GCC's objects", e nenhum objeto SHC depende dele. O build casado (SHC) reproduz o original e não é instrumentável sem perder o casamento.
 
+**E-12 Resultado do G0 (08/12/2026).** `g0_check_recordings.py` lê a trilha 3 do disco JP (`~/projects/sa1-zeebo/extract/jp/sa1jp_t3.bin`, 2.106 arquivos; os `K_*.BIN` ficam em `SONICADV/`) e compara com a instalação: os seis arquivos são **idênticos byte a byte** (tamanhos e SHA-256 de E-6, mais `K_MILES` `bc5d84b7b9e0…`, `K_KNUCK` `b93e74491553…`, `K_AMY` `7c033a09285a…`, `K_E102` `e7277d5295c9…`, `K_BIG` `4f16731fdf57…`). Os seis dentro de `sa1_bin.pak` da eNAND também são idênticos ao disco. `progress_init()` (`src/progress/progress.c:315`) zera `story_records`, `event_flags`, `stage_clears` e os blocos `dat_8c7a2b20/2d20/2d30/2f30` antes de `demo_set_flags()`.
+
 ## O que não foi achado
 
-- A **procedência** dos `K_*.BIN` instalados: o `orig/` do checkout `~/projects/sa1-zeebo/thirdparty/sonic-adventure/` não tem arquivos `K_*` (busca sem diferenciar caixa). Não sei se são idênticos ao disco original (A-3).
+- ~~Procedência dos `K_*.BIN`~~: resolvida em E-12 (idênticos ao disco JP; os arquivos ficam em `SONICADV/`, por isso o `orig/` extraído não os mostra). Resta saber se o disco **internacional** tem gravações diferentes (não verificado).
 - **Qual das cinco chamadas de `pad_scan` em `stage.c` é a do laço de ação** durante a demo (A-1) e se há mais de uma por passo.
 - **Quais duas implementações** o teste de stick comparou (E-8), e o critério de "amostra ativa" (a contagem de amostras com `x1` ou `y1` diferente de zero nos seis arquivos instalados dá 12.145, não 11.845).
 - Se o Flycast desta máquina entrega o serial do SA1 em arquivo; só há o precedente da Mania (A-4, D-4).

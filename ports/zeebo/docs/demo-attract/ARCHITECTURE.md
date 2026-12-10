@@ -42,7 +42,7 @@ Níveis adicionais (LF-8), só quando ligados: S1 ângulo do stick e rumo calcul
 
 | Classe | Primeiro campo a divergir | Por que (evidência) |
 |---|---|---|
-| Dado de entrada | `on`/`l`/`r`/`x1`/`y1` já no primeiro passo | `K_*.BIN` diferente ou lido com tamanho errado (E-6) |
+| Dado de entrada | `on`/`l`/`r`/`x1`/`y1` já no primeiro passo | `K_*.BIN` diferente ou lido com tamanho errado (E-6). **Descartada para os seis arquivos do disco JP no G0 (E-12);** resta a leitura no alvo, que o traço confere
 | Estado inicial | posição ou flags no passo 0 | `progress_init`, `demo_set_flags` e o save (E-5, A-9) |
 | Sequência de RNG | contagem de `rand` antes de qualquer posição | a repetição só segue a gravação se as chamadas a `rand` forem as mesmas; `pace.c` já avisa que passos que sorteiam só o que está em vista mudam com a janela (E-3, E-7) |
 | Numérica | posição ou velocidade, com `rand` igual | float do ARM mole, trigonometria rápida e `FSCA`/`FSRRA` do SH-4; diferença de 1 unidade de ângulo em 148 de 64.911 posições de stick já medida entre implementações (E-8) |
