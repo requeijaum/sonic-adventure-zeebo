@@ -1,6 +1,6 @@
 # Estado dos requisitos
 
-**Portão G0 aprovado em 08/12/2026** (`runs.log`): A-3 decidida (gravações idênticas ao disco JP, nos dois layouts); A-9 parcial. Nenhum requisito `SN`/`LF`/`LQ`/`AT`/`ST` está VERIFIED.
+**Portão G0 aprovado em 08/12/2026** (`runs.log`): A-3 decidida (gravações idênticas ao disco JP, nos dois layouts); A-9 parcial. G1 parcial: A-1 e A-2 decididas por leitura de código (E-13); harness ainda não escrito. Nenhum requisito `SN`/`LF`/`LQ`/`AT`/`ST` está VERIFIED.
 
 Modelo lógico escrito e auditado (`check_requirements.py`: 0 problemas; 12 de 12 mutações detectadas). **Nenhum requisito foi implementado nem verificado.**
 Estados: NOT STARTED, PARTIAL, NOT MET, NOT VERIFIED, VERIFIED. Só se escreve VERIFIED depois de o teste formal rodar (registrar em `runs.log`).

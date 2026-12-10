@@ -35,6 +35,7 @@ Um cabeçalho por sessão (LQ-5) e uma linha por passo. Campos por linha, nível
 | Câmera | posição x, y, z; ângulo x, y, z |
 | RNG | contagem acumulada de `rand`, contagem de `srand`, último valor, etiqueta do último ponto de chamada |
 | Hash | hash rolante de 32 bits sobre todos os campos acima, do passo 0 ao atual |
+| Cadência (informativo, fora do diff) | `frame` (quadros exibidos), `frame_step` e `extra` (passo extra por tempo, E-13), para o F7 distinguir cadência de simulação |
 
 Níveis adicionais (LF-8), só quando ligados: S1 ângulo do stick e rumo calculados; S2 parcelas da integração de velocidade; S3 resultado de colisão e normal do chão; S4 alvo e distância da câmera.
 
@@ -56,8 +57,8 @@ A tabela é conjectura até o G4: o diff decide qual linha vale. Se mais de uma 
 ### D-1 Comparar pelo índice da amostra de pad
 O eixo comum é o índice da amostra, porque é o que a gravação define e é igual nos três alvos. Rejeitado: tempo de parede e número de quadro, porque 30 e 60 por segundo e a divisão de quadros (E-7) os desalinham.
 
-### D-2 Um ponto de amostragem por passo lógico, depois da atualização das tarefas
-Rejeitado: dentro de `pad_scan`, que tem 17 chamadores e roda também no título e em menus (E-2); e no fim do render (`host_serve_request`, E-10), cuja cadência muda com a divisão de quadros.
+### D-2 Um ponto de amostragem por passo lógico, no fim de `stage_run_step`
+O ponto é o fim de `stage_run_step()` (E-13), executado uma vez por passo, com o `pad_scan` do mesmo passo já aplicado. Rejeitado: dentro de `pad_scan`, que tem 17 chamadores e roda também no título e em menus (E-2); e no fim do render (`host_serve_request`, E-10), cuja cadência muda com a divisão de quadros.
 
 ### D-3 Comparação bit a bit
 O diff principal compara os padrões de bits dos floats com tolerância zero. Rejeitado: comparar com épsilon, que esconde justamente o início de uma divergência que a dinâmica depois amplifica. O tamanho do erro em ulps é só relatório secundário.

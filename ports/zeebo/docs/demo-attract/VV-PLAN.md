@@ -23,6 +23,7 @@ Nunca se escreve PASS para teste que não rodou.
 - **Saída:** analisador e diff funcionando no host contra traços sintéticos; ST-4 (adulterar 1 bit, remover 1 linha, cadências diferentes) e ST-6 verdes; mutações plantadas no diff reprovam por falha de teste nomeada; leitura do laço de ação mostrando qual `pad_scan` e qual ponto de amostragem valem.
 - **Kill:** se não há um ponto único por passo lógico nos três alvos (A-2 falsa), redesenhar D-2 antes de qualquer gancho.
 - **Custo:** 1 sessão.
+- **Resultado parcial (08/12/2026, leitura de código):** A-1 e A-2 decididas em E-13: `stage_run_step()` chama `pad_scan()` uma vez por passo e termina em um ponto único, a amostragem fica no fim dele; o número de passos por quadro depende do relógio (passo extra por `timer_elapsed()`), por isso o eixo é o passo, não o quadro. Faltam ST-4 e ST-6, que exigem o harness.
 
 ## G2 — PC e ZEEBO
 
