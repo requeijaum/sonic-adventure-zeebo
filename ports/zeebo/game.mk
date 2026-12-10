@@ -27,6 +27,11 @@ SPLITS   := $(UPSTREAM)/config/1st_read/splits.txt
 # present, port, skip e o model.c que substitui model.src
 EXTRA_C  := sdk/shinobi/vmsutil.c src/system/pace.c src/system/port.c src/system/present.c \
             src/event/skip.c src/draw/model.c
+# TRACE=1: traco SA1TRACE v1 das demos (ports/trace; TRACE_DEMO=N forca a demo N, impar). So
+# para investigacao: o build normal nao tem nenhum simbolo trace_ (CON-5, TR-17)
+ifneq ($(TRACE),)
+EXTRA_C += ports/trace/sa1_trace.c ports/trace/sa1_trace_core.c
+endif
 ALL_C    := $(EXTRA_C) $(shell awk '!/^[#]/ && NF {print $$1}' $(SPLITS) | grep '\.c$$' | grep -v '^gen/' | grep -v '^sdk/shinobi/' | grep -v '_kamui_lib\.c$$' | grep -v '^sdk/ninja/njModelE\.c$$' | grep -v '^sdk/ninja/njModelS\.c$$' | sort -u)
 # njModelE.c (modelos "easy") exige o backend SH-4 do SH4ZAM: fase C5
 # njModelS.c (modelos "simple") escreve cada vertice na store queue (R8 + PREF) e chama
@@ -62,6 +67,12 @@ CFLAGS := -std=gnu89 -march=armv6 -mcpu=arm1136j-s -mfloat-abi=soft $(OPT) \
           -DNONMATCHING -DZEEBO_PORT -DSHZ_TLS_MODEL=0 -DINFINITY=__builtin_inff\(\) -fms-extensions -ffp-contract=off -fno-strict-aliasing \
           -fwrapv -Wimplicit-function-declaration -include zrebase.h \
           -include engine/native/prelude.h -include zmath_decl.h $(INC)
+ifneq ($(TRACE),)
+CFLAGS += -DSA1_TRACE -DSA1_TRACE_TARGET=\"ZEEBO\" -DSA1_TRACE_EMU=\"zeebx\" -DSA1_TRACE_COMMIT=\"$(shell git -C $(ROOT) rev-parse --short HEAD)\" -I$(UPSTREAM)/ports/trace
+ifneq ($(TRACE_DEMO),)
+CFLAGS += -DSA1_TRACE_DEMO=$(TRACE_DEMO)
+endif
+endif
 # dependencias de cabecalho: sem isto, editar um .h nao recompilava nada e o .mod
 # saia com objetos velhos (medido: tocar sdk/include/ninja.h nao recompilou nem 1 objeto)
 CFLAGS += -MMD -MP
@@ -484,7 +495,9 @@ $(OUT)/obj/sdk/ninja/njModelE.o: CFLAGS += -std=gnu99 -include zmath_decl.h
 .DEFAULT_GOAL := all
 all: $(OUT)/game.o
 
-$(RB)/.done: $(CURDIR)/tools/gen_rebase.py
+# as fontes reescritas tambem entram: editar src/stage/stage.c nao refazia a copia em $(RB), e o
+# build seguia com o stage.c antigo sem aviso (visto ao ligar o gancho do traco)
+$(RB)/.done: $(CURDIR)/tools/gen_rebase.py $(addprefix $(UPSTREAM)/,$(REBASE_F))
 	@mkdir -p $(RB)
 	@python3 $(CURDIR)/tools/gen_rebase.py $(UPSTREAM) $(RB) $(REBASE_F) >/dev/null
 	@python3 $(CURDIR)/tools/gen_rebase.py $(UPSTREAM)/build/gen $(RB)/gen $(REBASE_GEN) >/dev/null

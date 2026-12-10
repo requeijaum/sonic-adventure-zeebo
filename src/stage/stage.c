@@ -2506,6 +2506,10 @@ static void stage_start(void)
 /* a step of play: the pads, the tasks, the collisions and the particles.
  * after them, hud_hidden becomes -1 while an event is in control, and 0
  * otherwise. it returns 0 */
+#ifdef SA1_TRACE
+extern void trace_step(void);
+#endif
+
 static int stage_run_step(void)
 {
     int i;
@@ -2544,6 +2548,9 @@ static int stage_run_step(void)
         stage_current > STAGE_ACTION_LAST) {
         lives_shown = -1;
     }
+#ifdef SA1_TRACE
+    trace_step();
+#endif
     return 0;
 }
 

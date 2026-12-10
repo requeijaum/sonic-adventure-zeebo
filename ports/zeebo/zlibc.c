@@ -278,3 +278,24 @@ double frexp(double value, int *exp)
     n.u = (n.u & 0x800fffffffffffffULL) | 0x3fe0000000000000ULL;
     return n.d;
 }
+
+#ifdef SA1_TRACE
+/* transporte ZEEBO do traco SA1TRACE v1 (ports/trace): uma chamada DBGPRINTF por linha, sem o \n */
+void sa1_trace_out(const char *line, int len)
+{
+    char buf[416];
+    int i;
+
+    if (len > (int)sizeof buf - 1) {
+        len = (int)sizeof buf - 1;
+    }
+    if (len > 0 && line[len - 1] == '\n') {
+        len--;
+    }
+    for (i = 0; i < len; i++) {
+        buf[i] = line[i];
+    }
+    buf[len] = 0;
+    zhost_call(print_line, buf);
+}
+#endif

@@ -690,6 +690,13 @@ void title_setup(void)
     njRotateY(NULL, -12683);
     njCalcPoint(NULL, &point, &dat_8c7a9808);
     njPopMatrix(1);
+#ifdef SA1_TRACE_DEMO
+    /* investigation only (ports/trace): start demo SA1_TRACE_DEMO at once, by the
+     * path an idle title takes, TITLE_DEMO into demo_advance */
+    demo_next = SA1_TRACE_DEMO;
+    title_debug = FALSE;
+    title_mode = TITLE_DEMO;
+#endif
 }
 
 /* move the choice with left and right or the triggers, wrapping at the
@@ -1038,7 +1045,12 @@ Sint16 title_step(void)
         stream_destroy();
         task_destroy_all();
         demo_advance();
+#ifndef SA1_TRACE_NO_LOADING_DRAW
+        /* the native slice has released title_texlist by now, so this sprite draw faults there
+         * (investigation build only: the PC trace build leaves it out; it draws, and changes no
+         * game state) */
         title_draw_loading();
+#endif
         return TITLE_PLAY;
     case TITLE_CONTROLS:
         title_fade_step(step);

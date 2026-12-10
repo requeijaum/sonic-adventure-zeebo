@@ -5,7 +5,7 @@ Este é o único canal que o projeto controla e por isso tem versão (`v1`). O a
 ## Cabeçalho (uma chave por linha, começando com `#`)
 
 ```
-#SA1TRACE v1
+#SA1TRACE=v1
 #target=ZEEBO            PC | DC | ZEEBO
 #commit=<hex>            commit do repositório que gerou o build
 #flags=<texto sem espaço>  ex.: SA1_TRACE_LEVEL=0,AUDIO=1

@@ -138,6 +138,14 @@ NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(N
 	-include engine/native/prelude.h $(NATIVE_OPT) -g -fcommon \
 	-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv -ffp-contract=off -fno-builtin -fms-extensions \
 	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
+# TRACE=1: traco SA1TRACE v1 das demos (ports/trace; TRACE_DEMO=N forca a demo N, impar). Use um NATIVE
+# proprio (NATIVE=build/engine/native_trace) para nao misturar objetos: o make nao rastreia estas flags.
+# So para investigacao: o build normal nao tem simbolo trace_ (CON-5)
+ifneq ($(TRACE),)
+NATIVE_CFLAGS += -DSA1_TRACE -DSA1_TRACE_TARGET=\"PC\" -DSA1_TRACE_EMU=\"native\" \
+	-DSA1_TRACE_COMMIT=\"$(shell git rev-parse --short HEAD)\" -Iports/trace \
+	$(if $(TRACE_DEMO),-DSA1_TRACE_DEMO=$(TRACE_DEMO) -DSA1_TRACE_NO_LOADING_DRAW -DSA1_DEBUG_TITLE=0)
+endif
 # The game's C, its data and the SDK's pass through make dc's float pass,
 # which gives each constant and static initializer SHC's value and wraps each
 # product SHC wouldn't fuse, so -ffp-contract=on fuses as R26 and R32 do and FMA
@@ -236,6 +244,19 @@ NATIVE_OBJ := $(NATIVE_GAME_C:%.c=$(NATIVE)/obj/%.o) $(NATIVE_GEN_C:build/%.c=$(
 	$(NATIVE_RUNTIME_C:%.c=$(NATIVE)/obj/%.o) $(NATIVE_SHIM_C:%.c=$(NATIVE)/obj/%.o) \
 	$(NATIVE_SA1_C:%.c=$(NATIVE)/obj/%.o) \
 	$(NATIVE_SDK_C:%.c=$(NATIVE)/obj/%.o) $(call play_math_fast,$(NATIVE_PLAY_MATH)) $(NATIVE)/asm.o
+ifneq ($(TRACE),)
+# o gancho e o nucleo do traco (C do jogo: passam pelos mesmos passes) e o transporte do host
+NATIVE_TRACE_C := ports/trace/sa1_trace.c ports/trace/sa1_trace_core.c
+$(NATIVE_TRACE_C:%.c=$(NATIVE)/obj/%.o): $(NATIVE)/obj/%.o: %.c $(NATIVE_PASSES)
+	@$(call status,native,$<)
+	$(Q)mkdir -p $(@D)
+	$(Q)$(call native_pass,$(NATIVE_DEFS) $(addprefix -I,$(NATIVE_GAME_INC)),r32,$(GAME))
+$(NATIVE)/obj/ports/trace/sa1_trace_native.o: ports/trace/sa1_trace_native.c $(NATIVE_NEEDS)
+	@$(call status,native,$<)
+	$(Q)mkdir -p $(@D)
+	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -Wall -Wextra -Werror -MD -MP -MT $@ -MF $(@:.o=.d) -c -o $@ $<
+NATIVE_OBJ += $(NATIVE_TRACE_C:%.c=$(NATIVE)/obj/%.o) $(NATIVE)/obj/ports/trace/sa1_trace_native.o
+endif
 
 # The host's main is the runner's, so the game's main links as sa1_main
 $(NATIVE)/obj/src/main.o: private NATIVE_DEFS := -Dmain=sa1_main
