@@ -6,7 +6,7 @@
   check_requirements.py --counts   imprime as contagens por nível
 
 Confere: método e aceitação presentes; testes citados existem; simetria requisito↔teste; pareamento de nível
-(SN/CON↔AT, LF/LQ↔ST); a célula Satisfaz resolve; toda SN coberta por LF/LQ; portões citados existem; riscos e
+(SN/CON↔AT, LF/LQ↔ST, TR↔IT); a célula Satisfaz resolve; toda SN coberta por LF/LQ e todo LF/LQ realizado por TR; portões citados existem; riscos e
 suposições nomeiam portão; decisões D-n e evidências E-n citadas existem uma única vez; IDs sem duplicata.
 """
 from __future__ import annotations
@@ -37,11 +37,12 @@ def ids(cell: str):
 
 def main() -> int:
     errors: list[str] = []
-    req_md = D / 'REQUIREMENTS.md'
+    req_files = [D / 'REQUIREMENTS.md', D / 'TECHNOLOGY.md']
     reqs: dict[str, list[str]] = {}
     tests: dict[str, list[str]] = {}
     assumptions: dict[str, list[str]] = {}
-    for c in rows(req_md):
+    allrows = [c for f in req_files if f.exists() for c in rows(f)]
+    for c in allrows:
         k = c[0].split('-')[0]
         bucket = reqs if k in ('SN', 'CON', 'LF', 'LQ', 'TR', 'IM') else tests if k in ('AT', 'ST', 'IT', 'CT') else assumptions if k == 'A' else None
         if bucket is None:
@@ -75,13 +76,14 @@ def main() -> int:
                 errors.append(f'{rid}: nível errado, {level} cita {t} (esperado {PAIR[level]})')
             if rid not in ids(tests[t][2]):
                 errors.append(f'{rid}: {t} não cita {rid} de volta')
-        if level in ('LF', 'LQ'):
+        if level in ('LF', 'LQ', 'TR', 'IM'):
             parents = ids(sat)
+            allowed = ('SN', 'CON') if level in ('LF', 'LQ') else ('LF', 'LQ') if level == 'TR' else ('TR',)
             if not parents:
                 errors.append(f'{rid}: Satisfaz vazio')
             for p in parents:
-                if p not in reqs or p.split('-')[0] not in ('SN', 'CON'):
-                    errors.append(f'{rid}: Satisfaz {p} não resolve para SN/CON')
+                if p not in reqs or p.split('-')[0] not in allowed:
+                    errors.append(f'{rid}: Satisfaz {p} não resolve para {"/".join(allowed)}')
     # testes
     for tid, c in tests.items():
         if len(c) < 4:
@@ -101,6 +103,10 @@ def main() -> int:
     for sid in [r for r in reqs if r.startswith('SN-')]:
         if not any(sid in ids(c[4]) for r, c in reqs.items() if r.split('-')[0] in ('LF', 'LQ')):
             errors.append(f'{sid}: nenhum LF/LQ a satisfaz')
+    if any(r.startswith('TR-') for r in reqs):
+        for lid in [r for r in reqs if r.split('-')[0] in ('LF', 'LQ')]:
+            if not any(lid in ids(c[4]) for r, c in reqs.items() if r.startswith('TR-')):
+                errors.append(f'{lid}: nenhum TR o realiza')
     # suposições e riscos
     for aid, c in assumptions.items():
         if not re.findall(r'G\d+', c[2]) or any(g not in gates for g in re.findall(r'G\d+', c[2])):
@@ -130,7 +136,7 @@ def main() -> int:
                 errors.append(f'{p.name}: cita {r} sem linha em RISK.md')
 
     if '--counts' in sys.argv:
-        for k in ('SN', 'CON', 'LF', 'LQ', 'AT', 'ST'):
+        for k in ('SN', 'CON', 'LF', 'LQ', 'TR', 'AT', 'ST', 'IT'):
             print(k, sum(1 for i in {**reqs, **tests} if i.startswith(k + '-')))
         print('A', len(assumptions), 'R', len(risks), 'D', len(decisions), 'E', len(evidences), 'G', len(gates))
     if '--write' in sys.argv:

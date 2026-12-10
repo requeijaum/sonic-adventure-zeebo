@@ -11,4 +11,4 @@ Fases mapeadas aos portões; esforço em sessões de bancada. Sem datas: cada po
 | P4 Causa | G4 | primeira divergência, localização S1–S4, classe e ablação | 1 | não localizável: relatório negativo |
 | P5 Demais demos | G5 | tabela das seis demos e decisão | 1 | causa não generaliza: casos separados |
 
-Total estimado: 6,5 sessões. Os níveis de tecnologia (`TR` ↔ `IT`) e de implementação (`IM` ↔ `CT`) são escritos entre P0 e P1, depois da aprovação deste nível.
+Total estimado: 6,5 sessões. O nível de tecnologia (`TR` ↔ `IT`) foi escrito em 08/12/2026 (`TECHNOLOGY.md`, `INTERFACES.md`); o de implementação (`IM` ↔ `CT`) vem depois da aprovação.

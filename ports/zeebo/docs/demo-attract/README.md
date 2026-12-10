@@ -1,6 +1,6 @@
 # Instrumentação das demos attract — pacote de projeto (modelo V, níveis de conceito e lógica)
 
-Branch: `demo-attract-tests`. Estado: **conceito e lógica modelados; tecnologia e implementação ainda não escritas** (ver `STATUS.md`).
+Branch: `demo-attract-tests`. Estado: **conceito, lógica e tecnologia modelados; implementação (`IM` ↔ `CT`) ainda não escrita; G0 aprovado** (ver `STATUS.md` e `runs.log`).
 Idioma: PT-BR, como o resto de `ports/zeebo/docs/`.
 
 ## Pergunta que o pacote precisa decidir
@@ -53,5 +53,5 @@ Os alvos (ver `annex/EVIDENCE.md`, E-1 a E-4):
 
 ## Documentos
 
-`REQUIREMENTS.md` (necessidades, restrições, requisitos lógicos, testes, suposições) · `TRACE.md` (matriz gerada) · `ARCHITECTURE.md` (decomposição lógica, esquema do traço, decisões) ·
+`REQUIREMENTS.md` (necessidades, restrições, requisitos lógicos, testes, suposições) · `TECHNOLOGY.md` (requisitos de tecnologia e testes de integração) · `INTERFACES.md` (formato do traço e canais) · `TRACE.md` (matriz gerada) · `ARCHITECTURE.md` (decomposição lógica, esquema do traço, decisões) ·
 `VV-PLAN.md` (portões G0–G5) · `RISK.md` · `ROADMAP.md` · `STATUS.md` · `annex/EVIDENCE.md` (fatos das fontes primárias e o que **não** foi achado) · `check_requirements.py` (auditoria mecânica).

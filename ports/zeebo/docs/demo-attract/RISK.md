@@ -15,3 +15,5 @@ Todo risco nomeia o portão em que ele se torna decidível. Um risco que nenhum 
 | R-9 | RNG ou cadência (A-6, A-7) invalidam o alinhamento pela amostra | baixa/alta | G2 | contagem de `rand` por passo e ablação de 30 e 60 por segundo |
 | R-10 | O build `make dc` com `SA1_TRACE` desloca endereços e perde o casamento com `SHA256SUMS` | certa/baixa | G3 | aceitável: o comportamento não muda; a conferência é por captura, não por hash |
 | R-11 | O sintoma é de apresentação ou câmera, não de simulação | baixa/média | G4 | campos de câmera no nível base; captura ligada ao passo |
+| R-12 | O estado herdado da demo anterior no ciclo natural diferencia o traço forçado do traço real (A-10) | média/alta | G2 | rodar as duas formas no mesmo alvo e comparar |
+| R-13 | O serial do DC atrasa o passo ou perde linhas por velocidade ou posição de bit errada (A-12, A-13) | média/média | G3 | medir o atraso por passo; escolher entre baud menor, fila em RAM ou GDB |

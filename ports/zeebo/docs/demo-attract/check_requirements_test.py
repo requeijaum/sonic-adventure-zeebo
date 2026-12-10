@@ -26,6 +26,10 @@ MUTATIONS = [
     ('decisão sem heading', 'README.md', '## Documentos', '## Documentos\n\nVer D-42.', 'cita D-42'),
     ('evidência fantasma', 'ARCHITECTURE.md', '## Decomposição funcional', '## Decomposição funcional\n\nVer E-77.', 'cita E-77'),
     ('risco fantasma', 'README.md', '## Documentos', '## Documentos\n\nVer R-77.', 'cita R-77'),
+    ('TR com nível errado', 'TECHNOLOGY.md', '| LF-1 | IT-1 |', '| LF-1 | ST-1 |', 'nível errado'),
+    ('TR Satisfaz inválido', 'TECHNOLOGY.md', '| LF-9 | IT-6 |', '| SN-1 | IT-6 |', 'não resolve para LF/LQ'),
+    ('LF sem TR', 'TECHNOLOGY.md', '| LF-12 | IT-9 |', '| LF-11 | IT-9 |', 'LF-12: nenhum TR o realiza'),
+    ('IT assimétrico', 'TECHNOLOGY.md', '| TR-15 | G4 |', '| TR-14 | G4 |', 'não cita TR-15 de volta'),
 ]
 
 

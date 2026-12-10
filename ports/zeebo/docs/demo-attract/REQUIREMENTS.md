@@ -1,7 +1,7 @@
 # Requisitos — níveis de conceito e lógica
 
 Modelo V: **conceito** (`SN` necessidades, `CON` restrições) ↔ **aceitação** (`AT`); **lógico** (`LF` funções, `LQ` qualidade) ↔ **teste de sistema** (`ST`).
-Os níveis de tecnologia (`TR` ↔ `IT`) e implementação (`IM` ↔ `CT`) **ainda não foram escritos**; ver "O que ainda não existe".
+O nível de tecnologia está em `TECHNOLOGY.md`; o de implementação (`IM` ↔ `CT`) **ainda não foi escrito**; ver "O que ainda não existe".
 Método: `I` inspeção, `A` análise, `D` demonstração, `T` teste. Formato das linhas é lido por `check_requirements.py`.
 
 ## Necessidades e restrições (conceito)
@@ -80,6 +80,10 @@ Método: `I` inspeção, `A` análise, `D` demonstração, `T` teste. Formato da
 | A-7 | A cadência de renderização (30 ou 60 por segundo, divisão de quadros) não altera a simulação | G2 | O alinhamento por amostra continua válido, mas a cadência vira variável de ablação |
 | A-8 | Instrumentar não muda o tempo do passo a ponto de ativar o pacing ou pular passos | G2 | Emitir só um hash por passo e guardar o detalhe sob demanda |
 | A-9 | O estado inicial do jogador ao começar a demo depende só de `progress_init` e `demo_set_flags`, não do save do usuário | G0 | Fixar o save no estímulo (LF-1) e repetir |
+| A-10 | Forçar a demo 1 a partir do título reproduz o estado inicial da demo real do ciclo de atração (que vem depois de um evento e de um filme) | G2 | A divergência pode depender de estado herdado da demo anterior; rodar também a sequência natural e comparar os dois traços |
+| A-11 | `zeebx run --serial=ARQUIVO` recebe todas as chamadas `DBGPRINTF` do `.mod`, sem o corte do resumo | G2 | Trocar por `zlog` em arquivo ou por um canal de memória lido ao fim |
+| A-12 | O serial do SCIF a 1,5625 Mbaud não perturba o passo (espera < 4 ms por passo) e o Flycast o entrega sem perda | G3 | Descer o baud, enfileirar em RAM e drenar entre passos, ou usar o GDB do Flycast (E-15) |
+| A-13 | O alias P4 `0xFFE8xxxx` e o bit de FIFO vazio de `SCFSR2` do manual valem no Flycast | G3 | Ajustar o acesso ao SCIF ao que o Flycast modela (E-15) |
 
 ## O que ainda não existe
 

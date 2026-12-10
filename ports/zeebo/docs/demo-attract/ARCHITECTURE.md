@@ -64,7 +64,7 @@ O ponto é o fim de `stage_run_step()` (E-13), executado uma vez por passo, com 
 O diff principal compara os padrões de bits dos floats com tolerância zero. Rejeitado: comparar com épsilon, que esconde justamente o início de uma divergência que a dinâmica depois amplifica. O tamanho do erro em ulps é só relatório secundário.
 
 ### D-4 Transporte do DC pelo serial (SCIF) até o log do Flycast
-Precedente no ryzen: logs serial do Flycast da Mania (E-4). Rejeitado: `host_save_file`, que exige um host de desenvolvimento e espera um vsync por pedido (E-10), e o despejo da RAM por estado salvo, que fica como alternativa se o serial perder linhas (R-4).
+O Flycast escreve os bytes do SCIF na saída padrão com `Debug.SerialConsoleEnabled` (E-15); a velocidade se escolhe com `SCBRR2`. Rejeitado: `host_save_file`, que exige um host de desenvolvimento e espera um vsync por pedido (E-10), e o despejo da RAM por estado salvo, que fica como alternativa se o serial perder linhas (R-4).
 
 ### D-5 Rastrear o RNG por contagem e etiqueta, não pelo estado interno
 O `rand` é o mesmo código nos três alvos (E-7), então contagem, último valor e ponto de chamada bastam e não dependem da implementação. Rejeitado: ler `_rnext` diretamente, que já está implícito no último valor.
