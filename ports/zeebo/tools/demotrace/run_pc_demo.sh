@@ -12,11 +12,11 @@ export SA1_TRACE_FILE="$OUT"
 rm -f "$OUT"
 cd "$ROOT"
 if [ "$N" = 1 ]; then
-    nice -n 19 build/engine/native_trace/play --card "$W/card.bin" --settings "$W/settings.txt" "$DISC" "$V" > "$W/run.log" 2>&1
+    nice -n 19 ${PLAY:-build/engine/native_trace/play} --card "$W/card.bin" --settings "$W/settings.txt" "$DISC" "$V" > "$W/run.log" 2>&1
 else
     nice -n 19 gdb -q -batch -ex 'handle SIGSEGV stop nopass' -ex 'tbreak demo_advance' -ex run \
         -ex "set var demo_next = $N" -ex continue \
-        --args build/engine/native_trace/play --card "$W/card.bin" --settings "$W/settings.txt" "$DISC" "$V" > "$W/run.log" 2>&1
+        --args ${PLAY:-build/engine/native_trace/play} --card "$W/card.bin" --settings "$W/settings.txt" "$DISC" "$V" > "$W/run.log" 2>&1
 fi
 grep -v '^sa1: stub' "$W/run.log" | tail -2 | cut -c1-160
 rm -rf "$W"

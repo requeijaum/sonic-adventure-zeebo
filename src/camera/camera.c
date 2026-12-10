@@ -134,6 +134,16 @@ static NJS_COLOR tint_colors[4] = {
 
 static void camera_start_at_player(void);
 static void camera_set_default_mode(void);
+#ifdef SA1_TRACE
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+static unsigned probe_bits(Float f)
+{
+    unsigned u;
+
+    __builtin_memcpy(&u, &f, 4);
+    return u;
+}
+#endif
 static void camera_task_destroy(struct task *task);
 static void camera_task_draw(struct task *task);
 static void camera_task_step(struct task *task);
@@ -700,6 +710,26 @@ static void camera_run_mode(struct task_work *work)
     camera_state->pos.x = work->pos.x;
     camera_state->pos.y = work->pos.y;
     camera_state->pos.z = work->pos.z;
+#ifdef SA1_TRACE
+    {
+        unsigned w[12];
+
+        w[0] = probe_bits(work->pos.x);
+        w[1] = probe_bits(work->pos.y);
+        w[2] = probe_bits(work->pos.z);
+        w[3] = probe_bits(camera_state->target.x);
+        w[4] = probe_bits(camera_state->target.y);
+        w[5] = probe_bits(camera_state->target.z);
+        w[6] = probe_bits(camera_state->distance);
+        w[7] = (unsigned)camera_state->view | ((unsigned)camera_state->phase << 8) |
+               ((unsigned)(Uint16)camera_state->flags << 16);
+        w[8] = (unsigned)camera_control->level | ((unsigned)(Uint8)camera_control->collision << 8);
+        w[9] = (unsigned)camera_state->ang_x;
+        w[10] = (unsigned)camera_state->ang_y;
+        w[11] = (unsigned)camera_state->ang_z;
+        trace_probe("cm0", 12, w);
+    }
+#endif
     if (camera_control->level == CAMERA_LEVEL_DEBUG) {
         camera_step_editor(&camera_step_view);
         camera_control->step(&camera_step_view);
@@ -714,6 +744,25 @@ static void camera_run_mode(struct task_work *work)
         camera_view_from_collision(collision);
         camera_control->step(&camera_step_view);
     }
+#ifdef SA1_TRACE
+    {
+        unsigned w[12];
+
+        w[0] = probe_bits(camera_state->pos.x);
+        w[1] = probe_bits(camera_state->pos.y);
+        w[2] = probe_bits(camera_state->pos.z);
+        w[3] = probe_bits(camera_state->target.x);
+        w[4] = probe_bits(camera_state->target.y);
+        w[5] = probe_bits(camera_state->target.z);
+        w[6] = probe_bits(camera_state->distance);
+        w[7] = (unsigned)camera_control->type;
+        w[8] = (unsigned)camera_state->ang_x;
+        w[9] = (unsigned)camera_state->ang_y;
+        w[10] = (unsigned)camera_state->ang_z;
+        w[11] = 0;
+        trace_probe("cm1", 12, w);
+    }
+#endif
     switch (camera_control->type) {
     case CAMERA_AT_ANGLES:
         camera_place_at_angles(work);
@@ -725,6 +774,19 @@ static void camera_run_mode(struct task_work *work)
         camera_place_from_target(work);
         break;
     }
+#ifdef SA1_TRACE
+    {
+        unsigned w[6];
+
+        w[0] = probe_bits(work->pos.x);
+        w[1] = probe_bits(work->pos.y);
+        w[2] = probe_bits(work->pos.z);
+        w[3] = (unsigned)work->ang.x;
+        w[4] = (unsigned)work->ang.y;
+        w[5] = (unsigned)work->ang.z;
+        trace_probe("cm2", 6, w);
+    }
+#endif
     if (camera_control->steps ||
         !(camera_control->flags & CAMERA_ADJUST_WAITS)) {
         if (camera_steps > ADJUST_DELAY) {

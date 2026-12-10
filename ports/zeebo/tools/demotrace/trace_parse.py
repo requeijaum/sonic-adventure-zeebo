@@ -50,6 +50,7 @@ class Trace:
     steps: list[dict[str, int]] = field(default_factory=list)
     end: dict[str, int] | None = None
     path: str = ''
+    probes: list[str] = field(default_factory=list)
 
     @property
     def by_key(self) -> dict[tuple[int, int], dict[str, int]]:
@@ -124,6 +125,9 @@ def parse_lines(lines, *, known=KNOWN_RECORDINGS, path: str = '', require_end: b
             if key in header:
                 raise TraceError(f'chave de cabecalho repetida: {key}', ln)
             header[key] = val
+            continue
+        if line.startswith('P ') and seen_t:
+            tr.probes.append(line)  # sonda S: fora do diff dos passos, vira 'P s=<passo> <tag> <palavras hex>'
             continue
         if tr.end is not None:
             raise TraceError('linha depois da linha E', ln)

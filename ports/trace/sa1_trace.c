@@ -103,6 +103,40 @@ static void trace_header(void)
     emit(b, trace_format_kv(b, sizeof b, "controls", SA1_TRACE_CONTROLS));
 }
 
+/* S-level probe: "P seq=<step to come> tag=<name> v=<hex words>". Only the first PROBE_STEPS steps of a
+ * session are probed, so a probe costs nothing in a long run. Meant for localising a divergence that
+ * the T lines already found: the same probes sit in every target's build of the same source. */
+#define PROBE_STEPS 4
+
+void trace_probe(const char *tag, int n, const unsigned *w)
+{
+    static const char hex[] = "0123456789abcdef";
+    char line[TRACE_LINE_MAX];
+    int len = 0, i, sh;
+    unsigned seq = ts_seq;
+
+    if (ts_state != TS_RUN || seq >= PROBE_STEPS) {
+        return;
+    }
+    line[len++] = 'P';
+    line[len++] = ' ';
+    line[len++] = 's';
+    line[len++] = '=';
+    line[len++] = (char)('0' + seq % 10);
+    line[len++] = ' ';
+    for (i = 0; tag[i] && len < 40; i++) {
+        line[len++] = tag[i];
+    }
+    for (i = 0; i < n && len < TRACE_LINE_MAX - 12; i++) {
+        line[len++] = ' ';
+        for (sh = 28; sh >= 0; sh -= 4) {
+            line[len++] = hex[(w[i] >> sh) & 15];
+        }
+    }
+    line[len++] = '\n';
+    emit(line, len);
+}
+
 void trace_step(void)
 {
     struct trace_rec r;

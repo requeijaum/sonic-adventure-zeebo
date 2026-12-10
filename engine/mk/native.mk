@@ -146,6 +146,9 @@ NATIVE_CFLAGS += -DSA1_TRACE -DSA1_TRACE_TARGET=\"PC\" -DSA1_TRACE_EMU=\"native\
 	-DSA1_TRACE_COMMIT=\"$(shell git rev-parse --short HEAD)\" -Iports/trace \
 	$(if $(TRACE_DEMO),-DSA1_TRACE_DEMO=$(TRACE_DEMO) -DSA1_TRACE_NO_LOADING_DRAW -DSA1_DEBUG_TITLE=0)
 endif
+# NOSHC=1 (the same investigation): the float pass is left out, so a constant reads as GCC and clang read it,
+# round to nearest, and not as SHC does. NOFMA=1 (investigation of the demos' divergence, with TRACE): no pass fuses a multiply-add, as a
+# build with no FMAC would, to see how much of a trace's divergence from it is the fusion alone
 # The game's C, its data and the SDK's pass through make dc's float pass,
 # which gives each constant and static initializer SHC's value and wraps each
 # product SHC wouldn't fuse, so -ffp-contract=on fuses as R26 and R32 do and FMA
@@ -159,7 +162,7 @@ NATIVE_PASS_CFLAGS := $(filter-out -ffp-contract=off,$(NATIVE_CFLAGS)) -mfma -fr
 # whose double is a float calls the runtime's frexp, which takes a float, as
 # native_frexp: the host's frexp takes a double, and the host's C keeps the
 # name
-native_pass_flags = $(NATIVE_PASS_CFLAGS) -ffp-contract=$(if $(filter r26 r32,$1),on,off) \
+native_pass_flags = $(NATIVE_PASS_CFLAGS) -ffp-contract=$(if $(and $(filter r26 r32,$1),$(if $(NOFMA),,y)),on,off) \
 	$(if $(filter -fpu=single -double=float,$2),-Ddouble=float -Dfrexp=native_frexp)
 # The pass reads each source under the release and the flags SHC builds it
 # with, as make dc's float pass reads it. The Makefile's routes give them:
@@ -180,7 +183,7 @@ NATIVE_DOUBLE_FLOAT := $(shell awk '/SDK \+= .*-double=float/ { for (i = 1; i <=
 $(foreach s,$(NATIVE_DOUBLE_FLOAT),$(eval $(NATIVE)/obj/$s.o: private SDK += -double=float))
 native_pass = $(NATIVE_CC) $(call native_pass_flags,$2,$3) $1 -E -MD -MP -MT $@ -MF $(@:.o=.d) \
 	-o $(@:.o=.i) $< && \
-	python3 tools/floats.py --shc $2 $(filter -fpu=single -double=float -aggressive=2,$3) $(@:.o=.i) && \
+	$(if $(NOSHC),true,python3 tools/floats.py --shc $2 $(filter -fpu=single -double=float -aggressive=2,$3) $(@:.o=.i)) && \
 	python3 engine/tools/marks.py mark $(NATIVE_TREE) $(@:.o=.i) && \
 	$(NATIVE_CC) $(call native_pass_flags,$2,$3) -S -emit-llvm -Xclang -disable-llvm-passes -o $(@:.o=.ll) $(@:.o=.i) && \
 	python3 engine/tools/refs.py $(@:.o=.ll) $(NATIVE_REFS) && \

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trace_parse as tp  # noqa: E402
 
 PREFIX = re.compile(r'^\[\s*\d+ ms\]\s?')
-KEEP = re.compile(r'^(#[A-Za-z_0-9]+=|T seq=|E seq=)')
+KEEP = re.compile(r'^(#[A-Za-z_0-9]+=|T seq=|E seq=|P s=)')
 
 
 def sessions(lines):

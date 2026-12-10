@@ -182,6 +182,11 @@ static void map_domain(void)
 static void set_fpu(void)
 {
     unsigned int csr = __builtin_ia32_stmxcsr();
+    /* investigation of a port's divergence: SA1_TRACE_NEAREST=1 leaves the host's round to nearest, as a
+     * port with no FPSCR to set has it, to see how much of the divergence that is */
+    if (getenv("SA1_TRACE_NEAREST")) {
+        return;
+    }
     csr |= MXCSR_RC_ZERO | MXCSR_FTZ;
     csr &= ~MXCSR_DAZ;
     __builtin_ia32_ldmxcsr(csr);

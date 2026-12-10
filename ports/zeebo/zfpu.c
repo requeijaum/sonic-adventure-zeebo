@@ -4,17 +4,43 @@
 #include <stdint.h>
 #include "zarm11_asm.h"
 
-float sa_fmac(float f0, float fm, float fn)
+/* Ablation A1 of the demo investigation (build with ZEXACT=1; never in the release): during a recorded demo
+ * the four SH-4 operations below run engine/numeric's bit-exact versions (exact_*, renamed in game.mk);
+ * everywhere else, and in the release, they stay the cheap float forms. */
+#ifdef ZEEBO_EXACT_DEMO
+extern int32_t demo_playing;
+float exact_fmac(float f0, float fm, float fn);
+float exact_fipr(const float a[4], const float b[4]);
+void exact_ftrv(const float m[16], const float v[4], float out[4]);
+float exact_fsrra(float a);
+#define FAST(n) fast_##n
+#if ZEEBO_EXACT_DEMO >= 2
+/* A2: the vector helpers the game's SH-4 asm builds from FIPR, FTRV and FSRRA (sdk/ninja/*.c) take the
+ * exact forms too while a demo plays */
+float sa_fipr(const float a[4], const float b[4]);
+void sa_ftrv(const float m[16], const float v[4], float out[4]);
+float sa_fsrra(float a);
+float sa_fsqrt(float a);
+#define DEMO_EXACT2() (demo_playing != 0)
+#endif
+#else
+#define FAST(n) sa_##n
+#endif
+#ifndef DEMO_EXACT2
+#define DEMO_EXACT2() 0
+#endif
+
+float FAST(fmac)(float f0, float fm, float fn)
 {
     return f0 * fm + fn;
 }
 
-float sa_fipr(const float a[4], const float b[4])
+float FAST(fipr)(const float a[4], const float b[4])
 {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 }
 
-void sa_ftrv(const float m[16], const float v[4], float out[4])
+void FAST(ftrv)(const float m[16], const float v[4], float out[4])
 {
     float v0 = v[0], v1 = v[1], v2 = v[2], v3 = v[3];
     union {
@@ -80,7 +106,7 @@ float sa_fsqrt(float a)
 }
 
 /* FSRRA: 1/raiz em inteiros UMULL (~24 bits, sem sqrtf nem __aeabi_fdiv: ~15x mais rapida) */
-float sa_fsrra(float a)
+float FAST(fsrra)(float a)
 {
     return zmath_rsqrtf_fast(a);
 }
@@ -161,6 +187,18 @@ void njCalcPoint(void *m, zp3_t *src, zp3_t *dst)
     const float *x = m != 0 ? (const float *)m : native_xmtrx();
     float px = src->x, py = src->y, pz = src->z;
 
+#ifdef ZEEBO_EXACT_DEMO
+    if (DEMO_EXACT2()) {
+        float in[4] = {px, py, pz, 1.0f}, out[4];
+
+        sa_ftrv(x, in, out);
+        dst->x = out[0];
+        dst->y = out[1];
+        dst->z = out[2];
+        return;
+    }
+#endif
+
     dst->x = x[0] * px + x[4] * py + x[8] * pz + x[12];
     dst->y = x[1] * px + x[5] * py + x[9] * pz + x[13];
     dst->z = x[2] * px + x[6] * py + x[10] * pz + x[14];
@@ -170,6 +208,18 @@ void matrix_calc_point(zp3_t *point)
 {
     const float *x = native_xmtrx();
     float px = point->x, py = point->y, pz = point->z;
+
+#ifdef ZEEBO_EXACT_DEMO
+    if (DEMO_EXACT2()) {
+        float in[4] = {px, py, pz, 1.0f}, out[4];
+
+        sa_ftrv(x, in, out);
+        point->x = out[0];
+        point->y = out[1];
+        point->z = out[2];
+        return;
+    }
+#endif
 
     point->x = x[0] * px + x[4] * py + x[8] * pz + x[12];
     point->y = x[1] * px + x[5] * py + x[9] * pz + x[13];
@@ -341,22 +391,55 @@ float njInvertSqrt(float n)
 
 float njInnerProduct(const zp3_t *v1, const zp3_t *v2)
 {
+#ifdef ZEEBO_EXACT_DEMO
+    if (DEMO_EXACT2()) {
+        float a[4] = {v1->x, v1->y, v1->z, 0.0f}, b[4] = {v2->x, v2->y, v2->z, 0.0f};
+
+        return sa_fipr(a, b);
+    }
+#endif
     return v1->x * v2->x + v1->y * v2->y + v1->z * v2->z;
 }
 
 float njScalor2(const zp3_t *v)
 {
+#ifdef ZEEBO_EXACT_DEMO
+    if (DEMO_EXACT2()) {
+        float a[4] = {v->x, v->y, v->z, 0.0f};
+
+        return sa_fipr(a, a);
+    }
+#endif
     return v->x * v->x + v->y * v->y + v->z * v->z;
 }
 
 float njScalor(const zp3_t *v)
 {
+#ifdef ZEEBO_EXACT_DEMO
+    if (DEMO_EXACT2()) {
+        float a[4] = {v->x, v->y, v->z, 0.0f};
+
+        return sa_fsqrt(sa_fipr(a, a));
+    }
+#endif
     return sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
 }
 
 float njUnitVector(zp3_t *v)
 {
     float vx = v->x, vy = v->y, vz = v->z;
+#ifdef ZEEBO_EXACT_DEMO
+    if (DEMO_EXACT2()) {
+        float a[4] = {vx, vy, vz, 0.0f};
+        float sq = sa_fipr(a, a);
+        float inv = sa_fsrra(sq);
+
+        v->x = vx * inv;
+        v->y = vy * inv;
+        v->z = vz * inv;
+        return inv * sq;
+    }
+#endif
     float sq = vx * vx + vy * vy + vz * vz;
     float inv;
 
@@ -1009,3 +1092,29 @@ int32_t njInvertMatrix(float (*mat)[16])
         return 1;
     }
 }
+
+#ifdef ZEEBO_EXACT_DEMO
+float sa_fmac(float f0, float fm, float fn)
+{
+    return demo_playing ? exact_fmac(f0, fm, fn) : fast_fmac(f0, fm, fn);
+}
+
+float sa_fipr(const float a[4], const float b[4])
+{
+    return demo_playing ? exact_fipr(a, b) : fast_fipr(a, b);
+}
+
+void sa_ftrv(const float m[16], const float v[4], float out[4])
+{
+    if (demo_playing) {
+        exact_ftrv(m, v, out);
+    } else {
+        fast_ftrv(m, v, out);
+    }
+}
+
+float sa_fsrra(float a)
+{
+    return demo_playing ? exact_fsrra(a) : fast_fsrra(a);
+}
+#endif

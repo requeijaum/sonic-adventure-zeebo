@@ -17,10 +17,10 @@ fi
 # O make nao rastreia flags passadas por ambiente: um build com STATECACHE=0 deixava o
 # zstrip.o antigo no build seguinte sem flag (ja aconteceu). Guarda o conjunto usado e,
 # se mudou, forca a recompilacao dos .c do applet que leem essas flags.
-FLAGS="TRACE=${TRACE:-}${TRACE_DEMO:-} STATECACHE=${STATECACHE:-} HOTOPT=${HOTOPT:-} DYNRES=${DYNRES:-} FPSHUD=${FPSHUD:-} PROF=${PROF:-} AUDIO=${AUDIO:-} OPT=${OPT:--O2 -fno-tree-vectorize} HOTFILES=${HOTFILES:-} TEX16=${TEX16:-} MENUFPS30=${MENUFPS30:-}"
+FLAGS="TRACE=${TRACE:-}${TRACE_DEMO:-} ZEXACT=${ZEXACT:-} STATECACHE=${STATECACHE:-} HOTOPT=${HOTOPT:-} DYNRES=${DYNRES:-} FPSHUD=${FPSHUD:-} PROF=${PROF:-} AUDIO=${AUDIO:-} OPT=${OPT:--O2 -fno-tree-vectorize} HOTFILES=${HOTFILES:-} TEX16=${TEX16:-} MENUFPS30=${MENUFPS30:-}"
 if [ "$(cat build/zeebo/.flags 2>/dev/null)" != "$FLAGS" ]; then
     echo "build.sh: flags mudaram ($FLAGS); recompilando os .c que as leem" >&2
-    touch src/stage/stage.c src/progress/title.c sdk/runtime/rand.c sdk/runtime/srand.c ports/zeebo/zlibc.c ports/zeebo/zstrip.c ports/zeebo/zkamui.c ports/zeebo/app.c ports/zeebo/zhud.c \
+    touch ports/zeebo/zfpu.c src/stage/stage.c src/progress/title.c sdk/runtime/rand.c sdk/runtime/srand.c ports/zeebo/zlibc.c ports/zeebo/zstrip.c ports/zeebo/zkamui.c ports/zeebo/app.c ports/zeebo/zhud.c \
         ports/zeebo/ztexture.c ports/zeebo/zthreads.c ports/zeebo/zfile.c ports/zeebo/zsys.c \
         ports/zeebo/zgdfs.c ports/zeebo/zrebase.c ports/zeebo/zaudio.c ports/zeebo/zlive.c \
         ports/zeebo/zloc.c ports/zeebo/platform/brew_egl.c

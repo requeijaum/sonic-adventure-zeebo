@@ -67,6 +67,10 @@ CFLAGS := -std=gnu89 -march=armv6 -mcpu=arm1136j-s -mfloat-abi=soft $(OPT) \
           -DNONMATCHING -DZEEBO_PORT -DSHZ_TLS_MODEL=0 -DINFINITY=__builtin_inff\(\) -fms-extensions -ffp-contract=off -fno-strict-aliasing \
           -fwrapv -Wimplicit-function-declaration -include zrebase.h \
           -include engine/native/prelude.h -include zmath_decl.h $(INC)
+# ZEXACT=1: ablacao A1 da investigacao das demos (FMAC/FIPR/FTRV/FSRRA exatos so durante a demo; zfpu.c)
+ifneq ($(ZEXACT),)
+CFLAGS += -DZEEBO_EXACT_DEMO=$(ZEXACT)
+endif
 ifneq ($(TRACE),)
 CFLAGS += -DSA1_TRACE -DSA1_TRACE_TARGET=\"ZEEBO\" -DSA1_TRACE_EMU=\"zeebx\" -DSA1_TRACE_COMMIT=\"$(shell git -C $(ROOT) rev-parse --short HEAD)\" -I$(UPSTREAM)/ports/trace
 ifneq ($(TRACE_DEMO),)
