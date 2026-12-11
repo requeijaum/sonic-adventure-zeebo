@@ -285,7 +285,7 @@ $(OUT)/obj/zrz.o: $(CURDIR)/zrz.c
 	@$(CC) -std=gnu99 -march=armv6 -mcpu=arm1136j-s -mfloat-abi=soft -marm -O2 -fno-builtin -ffreestanding -c -o $@ $<
 $(OUT)/obj/zrz_wrap.o: $(CURDIR)/zrz_wrap.S
 	@mkdir -p $(@D)
-	@$(CC) -mcpu=arm1136j-s -mfloat-abi=soft -marm $(if $(filter 2,$(ZRZ)),-Wa$(comma)--defsym$(comma)ZRZ_ALWAYS=1) -c -o $@ $<
+	@$(CC) -mcpu=arm1136j-s -mfloat-abi=soft -marm $(if $(or $(filter 2,$(ZRZ)),$(filter 1,$(ZRZW))),-Wa$(comma)--defsym$(comma)ZRZ_ALWAYS=1) $(if $(filter 2,$(ZRZW)),-Wa$(comma)--defsym$(comma)ZRZ_FMAF_ALWAYS=1) -c -o $@ $<
 
 # shims do slice nativo que já compilam em ARM, e o asm do SH-4 em C (asm2c.py)
 SHIMS := engine/native/loads engine/native/names engine/native/vibration \
