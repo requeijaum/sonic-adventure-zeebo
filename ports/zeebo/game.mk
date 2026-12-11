@@ -471,7 +471,7 @@ $(OUT)/obj/asm.o: $(UPSTREAM)/build/engine/native/asm.c $(CURDIR)/game.mk
 	@$(CC) $(filter-out -std=gnu89 -nostdinc,$(CFLAGS)) -std=gnu99 -D_GNU_SOURCE -DNATIVE_DOMAIN=0 -O2 \
 	    -include engine/native/prelude.h -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU asm.c"; rm -f $@; exit 1; }
 	@# o desenho do asm (PVR) cede ao njDraw.c do sabor Dreamcast (DC_SET)
-	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,$(ZWEAK_MATRIX) $(ZWEAK_VECTOR) njDrawPolygon njDrawTexture njDrawTextureMemList njPushMatrix njPopMatrix njGetTranslation njSin njCos njTan njFraction njRoundOff njSqrt njInvertSqrt njInnerProduct njScalor njScalor2 njUnitVector njInitMatrix njProjectScreen njClipZ njInitView njSetPerspective njRotateViewXAbsolute njRotateViewXRelative njRotateViewYRelative njRotateViewZAbsolute njRotateViewZRelative njTranslateViewAbsolute njTranslateViewRelative njSetCameraAngle njRollCameraInterest njMirror njSetLightAngle njSetLightRange                     angle_arc_tan2 angle_arc_sin   color_to_argb color_from_argb color_multiply color_to_argb_unit color_from_argb_unit       polygon_find_floor polygon_find_heights     matrix_load_parent palette_get palette_mix    ) --redefine-sym njCalcPoint=njCalcPoint_asm --redefine-sym njCalcVector=njCalcVector_asm $@
+	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,$(ZWEAK_MATRIX) $(ZWEAK_VECTOR) njDrawPolygon njDrawTexture njDrawTextureMemList njPushMatrix njPopMatrix njGetTranslation njSin njCos njTan njFraction njRoundOff njSqrt njInvertSqrt njInnerProduct njScalor njScalor2 njUnitVector njInitMatrix njProjectScreen njClipZ njInitView njSetPerspective njRotateViewXAbsolute njRotateViewXRelative njRotateViewYRelative njRotateViewZAbsolute njRotateViewZRelative njTranslateViewAbsolute njTranslateViewRelative njSetCameraAngle njRollCameraInterest njMirror njSetLightAngle njSetLightRange                     angle_arc_tan2 angle_arc_sin   color_to_argb color_from_argb color_multiply color_to_argb_unit color_from_argb_unit       polygon_find_floor polygon_find_heights     matrix_load_parent palette_get palette_mix    ) --redefine-sym njCalcPoint=njCalcPoint_asm $(if $(filter 2,$(ZMAT)),,--redefine-sym njCalcVector=njCalcVector_asm) $@
 
 # os shims do host usam libc: headers do newlib (o SDK do jogo fica por último)
 SHIM_CFLAGS := $(filter-out -std=gnu89 -nostdinc -isystem%,$(CFLAGS)) -std=gnu99 -D_GNU_SOURCE \
@@ -601,6 +601,10 @@ INTEGRATE_DROP := adx_dcd adx_dcd2 adx_dcda adx_xpnd adx_qtbl port_shim asset_ad
 # ZRZ: o fmaf do jogo (zrz_wrap.S, exato durante a demo) vence o de ninja/fmaf.c, que soma o produto arredondado
 ifneq ($(ZRZ),)
 INTEGRATE_DROP += fmaf
+endif
+# ZMAT=2: o njCalcVector do SDK (asm2c, FTRV/FIPR exatos) em vez do de SH4ZAM SW (njm-njCalcVector, float comum)
+ifeq ($(ZMAT),2)
+INTEGRATE_DROP += njm-njCalcVector
 endif
 
 # os objetos do applet vêm da lista do Makefile (make objs), não de um wildcard:

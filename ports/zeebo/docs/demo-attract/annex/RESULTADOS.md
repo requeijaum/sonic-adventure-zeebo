@@ -128,7 +128,8 @@ Medida contra o PC com fusão (`d1_1`), demo 1, build de investigação `ZMAT=2 
 |---|---|---|
 | antes (ZRZ + literais + TCNT1) | smp=31, `cy` (1 ulp) | `camera_step_point`: `pos.y = target.y + distance*direction.y` é uma FMA no PC |
 | ZFMA com o `fmaf` antigo | smp=31 (igual) | o link usava `ninja/fmaf.c` (`a*b+c` separado): o `integrate.py` enfraquece o símbolo do jogo e vence o do applet |
-| `fmaf` exato (`INTEGRATE_DROP += fmaf` com ZRZ) | **smp=100**, `vx` (1 ulp) | a investigar |
+| `fmaf` exato (`INTEGRATE_DROP += fmaf` com ZRZ) | smp=100, `vx` (1 ulp) | `njCalcVector` de `engine/dc/ninja` (SH4ZAM SW, float comum) em `player_turn_back`: sonda `tbk.out` difere com a entrada igual |
+| `njCalcVector` do SDK (FTRV/FIPR exatos; `ZMAT=2`: `INTEGRATE_DROP += njm-njCalcVector`) | **jogador igual ao PC até smp=535** (`px..vz` primeiro desvio em 536); câmera `cy` em 283 (2 ulps); `rn` em 1228; **a demo 1 completa os 2580 passos numa tentativa (E=sim)** | a investigar |
 
 - Plugin GCC `ports/zeebo/tools/gcc-zfma/zfma.cc`: refaz o `-ffp-contract=on` do GCC como `fmaf`, só nas fontes r26/r32 do SHC. Contra o GCC com FMA de verdade (`-mfpu=vfpv4`): 205 `.i`, 1543 FMAs, 3 funções com contagem diferente (duas por duplicação do otimizador, `iron_ball_step` por hoist). Regras do front end reproduzidas: `Float*Float + 0.5F` não funde, `Float*Float + Float` funde; com dois produtos tenta-se o primeiro e depois o segundo; `x*1.0F` é dobrado antes.
 - `zrz_fmaf` (`zrz.c`): FMA exata com arredondamento a zero, resultado minúsculo a zero; 20M triplas contra o FMA do SSE com RZ+FTZ: 0 falhas; mutantes mortos (o sobrevivente é equivalente).

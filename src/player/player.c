@@ -1005,6 +1005,27 @@ void player_turn_to_target(struct task_work *work, struct task_motion *motion,
     work->ang.y = angle_approach(work->ang.y, ang, 0x1000);
 }
 
+#ifdef SA1_TRACE
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+static void probe_f(const char *tag, int n, const float *f)
+{
+    unsigned w[8];
+    int k;
+
+    for (k = 0; k < n && k < 8; k++) {
+        w[k] = *(const unsigned *)&f[k];
+    }
+    trace_probe(tag, n, w);
+}
+#define PROBE_F(tag, n, ...) \
+    do { \
+        float pf_[8] = {__VA_ARGS__}; \
+        probe_f(tag, n, pf_); \
+    } while (0)
+#else
+#define PROBE_F(tag, n, ...) ((void)0)
+#endif
+
 void player_accel_ground(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -1037,9 +1058,12 @@ void player_accel_ground(struct task_work *work, struct task_motion *motion,
     acc.x += world_gravity.x * record->consts.gravity;
     acc.y += world_gravity.y * record->consts.gravity;
     acc.z += world_gravity.z * record->consts.gravity;
+    PROBE_F("ga", 6, acc.x, acc.y, acc.z, world_gravity.z, record->consts.gravity, motion->accel.z);
     player_turn_back(work, &acc);
+    PROBE_F("gb", 3, acc.x, acc.y, acc.z);
     pushed = player_read_stick(work, &ang, &stroke);
     njOuterProduct(&record->contact->normal, &motion->speed, &normal);
+    PROBE_F("gn", 6, normal.x, normal.y, normal.z, record->speed.x, record->speed.y, record->speed.z);
 
     if (record->level < 0.1F && _builtin_fabsf(normal.y) > 0.6F &&
         record->speed.x > 1.16F) {
@@ -1068,6 +1092,7 @@ void player_accel_ground(struct task_work *work, struct task_motion *motion,
         acc.z *= 1.4F;
     }
 
+    PROBE_F("gc", 4, acc.x, acc.y, acc.z, record->consts.resist.z);
     if (!pushed && record->speed.x > record->consts.running_speed) {
         acc.x += record->consts.resist.x * record->speed.x;
     } else if (pushed && record->speed.x > record->consts.top_speed &&
@@ -1082,6 +1107,7 @@ void player_accel_ground(struct task_work *work, struct task_motion *motion,
     }
     acc.y += record->consts.resist.y * record->speed.y;
     acc.z += record->consts.resist.z * record->speed.z;
+    PROBE_F("gd", 3, acc.x, acc.y, acc.z);
 
     if (!pushed) {
         if (record->level < 0.71F) {
@@ -3402,9 +3428,11 @@ static void player_turn_toward(struct task_work *work,
     } else {
         goto stroke;
     }
+    PROBE_F("tt", 8, record->speed.x, record->speed.y, record->speed.z, speed.x, speed.y, speed.z, keep, rest);
     record->speed.x = (record->speed.x * keep) + (speed.x * rest);
     record->speed.y = (record->speed.y * keep) + (speed.y * rest);
     record->speed.z = (record->speed.z * keep) + (speed.z * rest);
+    PROBE_F("tu", 3, record->speed.x, record->speed.y, record->speed.z);
 /* @hack redundant: the label end, which nothing jumps to, keeps the blend of
  * record->speed above it from sharing its last product and store with the
  * blend after stroke (0x8c076230 to 0x8c07623a); without it, SHC joins
@@ -6822,7 +6850,36 @@ void player_turn_back(struct task_work *work, NJS_VECTOR *vector)
     TURN(njRotateY, work->ang.y);
     TURN(njRotateX, -work->ang.x);
     TURN(njRotateZ, -work->ang.z);
+#ifdef SA1_TRACE
+    {
+        NJS_MATRIX m;
+        unsigned w[18];
+        int i;
+
+        njGetMatrix(&m);
+        for (i = 0; i < 12; i++) {
+            __builtin_memcpy(&w[i], &((Float *)&m)[i], 4);
+        }
+        __builtin_memcpy(&w[12], &local.x, 4);
+        __builtin_memcpy(&w[13], &local.y, 4);
+        __builtin_memcpy(&w[14], &local.z, 4);
+        w[15] = (unsigned)work->ang.x;
+        w[16] = (unsigned)work->ang.y;
+        w[17] = (unsigned)work->ang.z;
+        trace_probe("tbk.in", 18, w);
+    }
+#endif
     njCalcVector(NULL, &local, vector);
+#ifdef SA1_TRACE
+    {
+        unsigned w[3];
+
+        __builtin_memcpy(&w[0], &vector->x, 4);
+        __builtin_memcpy(&w[1], &vector->y, 4);
+        __builtin_memcpy(&w[2], &vector->z, 4);
+        trace_probe("tbk.out", 3, w);
+    }
+#endif
     njPopMatrix(1);
 }
 
