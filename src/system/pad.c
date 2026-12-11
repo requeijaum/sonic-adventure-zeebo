@@ -10,6 +10,9 @@
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef SA1_TRACE
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+#endif
 
 /* a stick pushed further than this from center, in a pad's x1 or y1,
  * presses that direction */
@@ -348,6 +351,20 @@ static void pad_read_sticks(void)
         ang = (Uint16)ang;
         pad_sticks_read[i].ang = ang;
         pad_sticks_read[i].stroke = stroke;
+#ifdef SA1_TRACE
+        if (i == 0) {
+            unsigned w[6];
+            Float root = njSqrt(squared);
+
+            __builtin_memcpy(&w[0], &x, 4);
+            __builtin_memcpy(&w[1], &y, 4);
+            __builtin_memcpy(&w[2], &squared, 4);
+            __builtin_memcpy(&w[3], &root, 4);
+            __builtin_memcpy(&w[4], &stroke, 4);
+            w[5] = (unsigned)(Uint16)ang;
+            trace_probe("pad", 6, w);
+        }
+#endif
         /* @bug memory: for players 2 to 7, the test reads
          * player_pads_on[i] past its two bytes, by the MOV.B @(R0,R14),R3 at
          * 0x8c054548, 0x8c0546a8, 0x8c0547fc and 0x8c05495e. their sticks

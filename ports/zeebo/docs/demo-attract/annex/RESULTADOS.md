@@ -78,3 +78,32 @@ localizado. O passe de constantes do SHC (`NOSHC`) não mudou o primeiro desvio.
 - O PC com FMA do passo 30 ao fim não foi comparado com o Zeebo A2 passo a passo.
 - Imagens: o PC gera um PNG por quadro com `play --headless RAIZ --pictures DIR` (testado, uma imagem
   da Speed Highway conferida); o zeebx tem `--dump-gl=DIR`; o emparelhamento imagem-passo não foi feito.
+
+## Rodada de 11/12 (correcao no Zeebo, demo 1 / K_SONIC)
+
+Referencia: PC nativo (`d1_1`, com fusao) e PC sem fusao (`nf1_1`). Zeebo = build de investigacao
+`ZMAT=1 ZFLOATS=1 ZRZ=2 ZEXACT=2 TRACE=1 TRACE_DEMO=1` (o build de producao nao foi alterado por esta rodada).
+
+Cadeia de causas achadas, na ordem em que cada uma deslocou o primeiro desvio:
+
+1. Arredondamento a zero (FPSCR do SH-4) + fusao: `ZRZ=1/2` (zrz.c, soft-float RZ sem denormais) e `ZEXACT=2`
+   levam o primeiro desvio do passo 1 ao passo 30.
+2. `njCalcVector`/matrizes moram no applet, que nao passava pelo `--wrap` do ZRZ: o wrap entrou nos dois links do
+   applet (`game.mk`). O desvio de `vx`/`vz` do passo 30 sumiu; ficou so `py`.
+3. **Literais decimais dos dados da fase.** `build/gen/*/content.c` (212 arquivos) grava posicoes como `-1350.6219F`;
+   o SHC le o literal truncando para zero (`c4a8d3e6`, igual ao disco), o GCC ao mais proximo (`c4a8d3e7`).
+   Sondas `ob`/`t0..t5` (carga da malha) mostraram `pos.y` ja 1 ulp diferente. Com `content.c` compilado pelo passe
+   do SHC (`ZFLOATS=1`, `touch build/gen/**/*.c`), o passo 30 passa a bater por inteiro: o primeiro desvio vai
+   para o passo 31, campo `cy` da camera, classe NUMERICA (1 ulp; o Zeebo, `404a4a58`, coincide com o PC sem fusao).
+4. **Passo extra por tempo real.** `stage_run_action` (stage.c:2597) da um passo extra a um quadro quando
+   `timer_elapsed() >= limite`. No PC o TCNT1 e memoria so de escrita (nenhum tempo passa); no Zeebo
+   (`ztmu_tcnt1_ref`, zsys.c) o tempo real passa, entao a fase de `frame_step` na amostra era invertida
+   (sonda `fs`: PC 0,1,0,1; Zeebo 1,0,1,0) e o contador de bolhas (`bubbles_step`) decrementava um passo antes, o que
+   mudava o numero de `rand()` no passo 82. Na demo o contador agora fica no valor escrito, como no PC.
+   Resultado: a fase bate e o primeiro desvio de `rn` vai do passo 82 ao **passo 740** (`b77` PC, `b78` Zeebo).
+
+Estado apos o item 4 (contra PC sem fusao): primeiro desvio smp=92 `vx`/`vz` 1 ulp; contra PC com fusao: smp=31 `cy`.
+Ainda aberto: causa do `rn` no passo 740, 1 ulp em `vx` no passo 92, fusao em FMAC (camera), custo no ARM11.
+Cuidados: `JOBS=2` ao recompilar tudo (com `-j8` os `content.c` grandes estouram a memoria e o link e morto).
+Flags novas: `ZMAT=1` (njTranslate/njScale/njDetMatrix/njInvertMatrix do SDK no lugar das de zfpu.c; sem efeito
+no traco), `ZRZ=2` (RZ sempre ligado, so investigacao).

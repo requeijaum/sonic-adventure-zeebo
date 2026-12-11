@@ -18,7 +18,8 @@ OUT      := $(ROOT)/build/zeebo/game
 RB       := $(OUT)/rebased
 PT       := $(OUT)/patched
 VENDOR   ?= $(abspath $(ROOT)/../zeebo_demoscene/vendor)
-CC       := arm-none-eabi-gcc
+# ZFLOATS=1 (so investigacao das demos): cada fonte do jogo passa pelo passe de floats do SHC (tools/zcc.py) antes do GCC
+CC       := $(if $(ZFLOATS),python3 $(CURDIR)/tools/zcc.py )arm-none-eabi-gcc
 LD       := arm-none-eabi-ld
 NM       := arm-none-eabi-nm
 
@@ -75,6 +76,12 @@ ifneq ($(TRACE),)
 CFLAGS += -DSA1_TRACE -DSA1_TRACE_TARGET=\"ZEEBO\" -DSA1_TRACE_EMU=\"zeebx\" -DSA1_TRACE_COMMIT=\"$(shell git -C $(ROOT) rev-parse --short HEAD)\" -I$(UPSTREAM)/ports/trace
 ifneq ($(TRACE_DEMO),)
 CFLAGS += -DSA1_TRACE_DEMO=$(TRACE_DEMO)
+ifneq ($(TRACE_PROBE_STEPS),)
+CFLAGS += -DSA1_TRACE_PROBE_STEPS=$(TRACE_PROBE_STEPS)
+endif
+ifneq ($(TRACE_PROBE_FROM),)
+CFLAGS += -DSA1_TRACE_PROBE_FROM=$(TRACE_PROBE_FROM)
+endif
 endif
 endif
 # dependencias de cabecalho: sem isto, editar um .h nao recompilava nada e o .mod
@@ -227,6 +234,37 @@ $(OUT)/obj/src/system/sbinit.o: $(PT)/.done
 	@$(CC) $(CFLAGS) -c -o $@ $(PT)/src/system/sbinit.c 2>$(@:.o=.err) || { echo "FALHOU sbinit.c"; rm -f $@; exit 1; }
 
 OBJS := $(filter-out $(OUT)/obj/sdk/ninja/njSystem.o $(OUT)/obj/src/sound/stream.o $(patsubst %.c,$(OUT)/obj/%.o,$(DC_SET)),$(patsubst %.c,$(OUT)/obj/%.o,$(ALL_C))) $(OUT)/obj/content.o
+
+# ZRZ=1 (so investigacao das demos, annex/RESULTADOS.md): fadd/fsub/fmul/fdiv/i2f/ui2f arredondam para zero
+# enquanto demo_playing (ZRZ=2: sempre), como o FPSCR do console. zrz_wrap.S entra pelo ld --wrap do `link` (o jogo) e
+# do link final (o applet: njCalcVector e as matrizes moram nele, e arredondavam ao mais proximo)
+# ZFLOATS: -frounding-math como o make dc e o PC: GCC deixa para a execucao o que arredonda (a constante 1/R^3 de pad.c),
+# onde o arredondamento a zero de ZRZ a calcula, e nao dobra ao mais proximo na compilacao
+ifneq ($(ZFLOATS),)
+CFLAGS += -frounding-math
+endif
+comma := ,
+# ZMAT=1 (so investigacao): njTranslate/njScale/njDetMatrix/njInvertMatrix do SDK (FTRV/FIPR exatos, como o PC) no lugar das
+# de zfpu.c, que fazem a conta em float comum
+ifeq ($(ZMAT),1)
+CFLAGS += -DZEEBO_SDK_MATRIX
+ZWEAK_MATRIX :=
+else
+ZWEAK_MATRIX := njTranslate njTranslateV njScale njScaleV njDetMatrix njInvertMatrix
+endif
+ifeq ($(ZRZ),2)
+CFLAGS += -DZEEBO_EXACT_ALWAYS
+endif
+ifneq ($(ZRZ),)
+OBJS += $(OUT)/obj/zrz.o $(OUT)/obj/zrz_wrap.o
+ZRZ_WRAP := $(foreach f,fadd fsub frsub fmul fdiv i2f ui2f,--wrap=__aeabi_$(f)) --wrap=sqrtf
+endif
+$(OUT)/obj/zrz.o: $(CURDIR)/zrz.c
+	@mkdir -p $(@D)
+	@$(CC) -std=gnu99 -march=armv6 -mcpu=arm1136j-s -mfloat-abi=soft -marm -O2 -fno-builtin -ffreestanding -c -o $@ $<
+$(OUT)/obj/zrz_wrap.o: $(CURDIR)/zrz_wrap.S
+	@mkdir -p $(@D)
+	@$(CC) -mcpu=arm1136j-s -mfloat-abi=soft -marm $(if $(filter 2,$(ZRZ)),-Wa$(comma)--defsym$(comma)ZRZ_ALWAYS=1) -c -o $@ $<
 
 # shims do slice nativo que já compilam em ARM, e o asm do SH-4 em C (asm2c.py)
 SHIMS := engine/native/loads engine/native/names engine/native/vibration \
@@ -419,7 +457,7 @@ $(OUT)/obj/asm.o: $(UPSTREAM)/build/engine/native/asm.c $(CURDIR)/game.mk
 	@$(CC) $(filter-out -std=gnu89 -nostdinc,$(CFLAGS)) -std=gnu99 -D_GNU_SOURCE -DNATIVE_DOMAIN=0 -O2 \
 	    -include engine/native/prelude.h -c -o $@ $< 2>$(@:.o=.err) || { echo "FALHOU asm.c"; rm -f $@; exit 1; }
 	@# o desenho do asm (PVR) cede ao njDraw.c do sabor Dreamcast (DC_SET)
-	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,njDrawPolygon njDrawTexture njDrawTextureMemList njPushMatrix njPopMatrix njGetTranslation njTranslate njTranslateV njScale njScaleV njSin njCos njTan njFraction njRoundOff njSqrt njInvertSqrt njInnerProduct njScalor njScalor2 njUnitVector njDetMatrix njInvertMatrix njInitMatrix njProjectScreen njClipZ njInitView njSetPerspective njRotateViewXAbsolute njRotateViewXRelative njRotateViewYRelative njRotateViewZAbsolute njRotateViewZRelative njTranslateViewAbsolute njTranslateViewRelative njSetCameraAngle njRollCameraInterest njMirror njSetLightAngle njSetLightRange vector_inner_product vector_inner_product_across vector_magnitude vector_magnitude_across vector_unit vector_unit_across point_distance point_distance_across point_distance_squared point_distance_squared_across angle_arc_tan2 angle_arc_sin point_project_centered color_to_argb color_from_argb color_multiply color_to_argb_unit color_from_argb_unit vector_dot_from vector_length_squared mesh_point_distance2_across polygon_find_floor polygon_find_heights matrix_calc_point squared_length matrix_load_parent palette_get palette_mix weighted_sum weighted_sum_angles) --redefine-sym njCalcPoint=njCalcPoint_asm --redefine-sym njCalcVector=njCalcVector_asm $@
+	@arm-none-eabi-objcopy $(addprefix --weaken-symbol=,$(ZWEAK_MATRIX) njDrawPolygon njDrawTexture njDrawTextureMemList njPushMatrix njPopMatrix njGetTranslation njSin njCos njTan njFraction njRoundOff njSqrt njInvertSqrt njInnerProduct njScalor njScalor2 njUnitVector njInitMatrix njProjectScreen njClipZ njInitView njSetPerspective njRotateViewXAbsolute njRotateViewXRelative njRotateViewYRelative njRotateViewZAbsolute njRotateViewZRelative njTranslateViewAbsolute njTranslateViewRelative njSetCameraAngle njRollCameraInterest njMirror njSetLightAngle njSetLightRange vector_inner_product vector_inner_product_across vector_magnitude vector_magnitude_across vector_unit vector_unit_across point_distance point_distance_across point_distance_squared point_distance_squared_across angle_arc_tan2 angle_arc_sin point_project_centered color_to_argb color_from_argb color_multiply color_to_argb_unit color_from_argb_unit vector_dot_from vector_length_squared mesh_point_distance2_across polygon_find_floor polygon_find_heights matrix_calc_point squared_length matrix_load_parent palette_get palette_mix weighted_sum weighted_sum_angles) --redefine-sym njCalcPoint=njCalcPoint_asm --redefine-sym njCalcVector=njCalcVector_asm $@
 
 # os shims do host usam libc: headers do newlib (o SDK do jogo fica por último)
 SHIM_CFLAGS := $(filter-out -std=gnu89 -nostdinc -isystem%,$(CFLAGS)) -std=gnu99 -D_GNU_SOURCE \
@@ -587,9 +625,9 @@ mod: integrate $(OUT)/obj/zxmtrx.o $(OUT)/zeebo_b.x $(OUT)/prscomp
 	 $(CC) -mcpu=arm1136j-s -mfloat-abi=soft -marm -O2 -c -o $(OUT)/zstamp.o $(OUT)/zstamp.c
 	@python3 $(CURDIR)/tools/gen_traps.py $(NM) arm-none-eabi-readelf $(OUT)/ztraps.c $(APPLET_OBJS) $(OUT)/obj/njmodel_arm.o $(OUT)/obj/lt_arm.o $(OUT)/obj/zxmtrx.o $(OUT)/full_weak.o $(OUT)/zstamp.o
 	@$(CC) -mcpu=arm1136j-s -mfloat-abi=soft -marm -O1 -fno-common -w -c -o $(OUT)/ztraps.o $(OUT)/ztraps.c
-	@$(LD) --emit-relocs --unresolved-symbols=ignore-all $(GCS) -T $(OUT)/zeebo_a.x \
+	@$(LD) --emit-relocs --unresolved-symbols=ignore-all $(ZRZ_WRAP) $(GCS) -T $(OUT)/zeebo_a.x \
 	   -o $(ROOT)/build/zeebo/sa1g.elf $(APPLET_OBJS) $(OUT)/obj/njmodel_arm.o $(OUT)/obj/lt_arm.o $(OUT)/obj/zxmtrx.o $(OUT)/full_weak.o $(OUT)/ztraps.o $(OUT)/zstamp.o $$($(CC) -mcpu=arm1136j-s -mfloat-abi=soft -print-libgcc-file-name) 2>$(OUT)/mod.err || { head $(OUT)/mod.err; exit 1; }
-	@$(LD) --emit-relocs --unresolved-symbols=ignore-all $(GCS) -T $(OUT)/zeebo_b.x \
+	@$(LD) --emit-relocs --unresolved-symbols=ignore-all $(ZRZ_WRAP) $(GCS) -T $(OUT)/zeebo_b.x \
 	   -o $(OUT)/ovl_extract.elf $(APPLET_OBJS) $(OUT)/obj/njmodel_arm.o $(OUT)/obj/lt_arm.o $(OUT)/obj/zxmtrx.o $(OUT)/full_weak.o $(OUT)/ztraps.o $(OUT)/zstamp.o $$($(CC) -mcpu=arm1136j-s -mfloat-abi=soft -print-libgcc-file-name) 2>$(OUT)/mod_b.err || { head $(OUT)/mod.err; exit 1; }
 	@python3 tools/gen_ovl.py extract $(OUT)/ovl_extract.elf $(ROOT)/build/zeebo $(OUT)/prscomp "$$(cat $(OUT)/zstamp.hex)" $(OVL_GROUPS)
 	@rm -f $(ROOT)/build/zeebo/sa1g.mod
@@ -602,7 +640,7 @@ link:
 	 $(LD) -r -o $(OUT)/game.o $$(LC_ALL=C ls $(OBJS) 2>/dev/null) && \
 	 echo "game.o: $$(LC_ALL=C ls $(OBJS) 2>/dev/null | wc -l) de $(words $(OBJS)) objetos"
 	@LG=$$($(CC) -mcpu=arm1136j-s -mfloat-abi=soft -print-libgcc-file-name); \
-	 $(LD) -r --defsym=draw_palettes=draw_colors --defsym=big_kaeru_object=frog_object --defsym=pad_jump_buttons_signed=pad_jump_buttons -o $(OUT)/full.o $(OUT)/game.o $$LG && echo "full.o: game.o + libgcc"
+	 $(LD) -r $(ZRZ_WRAP) --defsym=draw_palettes=draw_colors --defsym=big_kaeru_object=frog_object --defsym=pad_jump_buttons_signed=pad_jump_buttons -o $(OUT)/full.o $(OUT)/game.o $$LG && echo "full.o: game.o + libgcc"
 	@for o in $(OBJS); do [ -f $$o ] || echo $${o#$(OUT)/obj/}; done > $(OUT)/falhas.txt; cat $(OUT)/falhas.txt
 
 indef:

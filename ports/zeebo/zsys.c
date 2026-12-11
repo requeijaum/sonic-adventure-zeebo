@@ -478,8 +478,18 @@ static Uint32 tcnt1_at;
 
 Uint32 *ztmu_tcnt1_ref(void)
 {
+    extern int demo_playing __attribute__((weak));
     Uint32 now = syTmrGetCount();
 
+    /* demo de gravacao: o PC nativo le o TCNT1 como memoria que so recebe escrita (nenhum tempo passa),
+     * entao stage_run_action nunca ganha o passo extra de timer_elapsed() >= limite. No Zeebo o tempo
+     * real passa e um quadro lento ganha esse passo, o que muda a fase de frame_step e o rand da demo.
+     * Na demo o contador fica no valor escrito, como no PC. */
+    if (&demo_playing != 0 && demo_playing != 0) {
+        tcnt1_written = tcnt1_value;
+        tcnt1_at = now;
+        return &tcnt1_value;
+    }
     if (tcnt1_value != tcnt1_written) { /* o jogo escreveu desde a última leitura */
         tcnt1_written = tcnt1_value;
         tcnt1_at = now;

@@ -11,6 +11,76 @@
 #include "stage/stage.h"
 #include "system/util.h"
 #include "system/vector.h"
+#ifdef SA1_TRACE
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+extern void trace_probe_load(const char *tag, int n, const unsigned *w);
+
+static void probe_contact(const char *t, const NJS_VECTOR *n, const NJS_POINT3 *p, const NJS_VECTOR *s,
+                          Float r, const NJS_POINT3 *v)
+{
+    unsigned w[13];
+    const Float *f[13] = {&n->x, &n->y, &n->z, &p->x, &p->y, &p->z, &s->x, &s->y, &s->z, &r,
+                          &v->x, &v->y, &v->z};
+    int i;
+
+    for (i = 0; i < 13; i++) {
+        __builtin_memcpy(&w[i], f[i], 4);
+    }
+    trace_probe(t, 13, w);
+}
+
+static void probe_matrix(const char *t)
+{
+    NJS_MATRIX m;
+    unsigned w[12];
+    int i;
+
+    njGetMatrix(&m);
+    for (i = 0; i < 12; i++) {
+        __builtin_memcpy(&w[i], &((Float *)&m)[i], 4);
+    }
+    trace_probe(t, 12, w);
+}
+
+static void probe_load_matrix(const char *t, const NJS_OBJECT *object)
+{
+    NJS_MATRIX m;
+    unsigned w[13];
+    int i;
+
+    njGetMatrix(&m);
+    for (i = 0; i < 12; i++) {
+        __builtin_memcpy(&w[i], &((Float *)&m)[i], 4);
+    }
+    w[12] = object->model != 0;
+    trace_probe_load(t, 13, w);
+}
+
+static void probe_load_obj(const NJS_OBJECT *object)
+{
+    unsigned w[9];
+
+    __builtin_memcpy(&w[0], &object->pos[0], 12);
+    w[3] = (unsigned)object->ang[0];
+    w[4] = (unsigned)object->ang[1];
+    w[5] = (unsigned)object->ang[2];
+    __builtin_memcpy(&w[6], &object->scl[0], 12);
+    trace_probe_load("ob", 9, w);
+}
+
+static void probe_at(const char *t, const NJS_POINT3 *part, const NJS_POINT3 *at)
+{
+    unsigned w[6];
+
+    __builtin_memcpy(&w[0], &part->x, 4);
+    __builtin_memcpy(&w[1], &part->y, 4);
+    __builtin_memcpy(&w[2], &part->z, 4);
+    __builtin_memcpy(&w[3], &at->x, 4);
+    __builtin_memcpy(&w[4], &at->y, 4);
+    __builtin_memcpy(&w[5], &at->z, 4);
+    trace_probe(t, 6, w);
+}
+#endif
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #include <kamui.h>
@@ -908,7 +978,14 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                                               ANGLE_PER_RADIAN);
                 contact->hit.ang_x =
                     (Angle)(asinf(contact->hit.normal.z) * ANGLE_PER_RADIAN);
+#ifdef SA1_TRACE
+                probe_contact("b1", &normal, &pos, &speed, radius, corner);
+                probe_matrix("b2");
+#endif
                 njInvertMatrix(NULL);
+#ifdef SA1_TRACE
+                probe_matrix("b3");
+#endif
                 foot.x = pos.x;
                 foot.y = 0.0F;
                 foot.z = pos.z;
@@ -921,6 +998,9 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                 contact->hit.pos.x = out.x + corner->x;
                 contact->hit.pos.y = out.y + corner->y;
                 contact->hit.pos.z = out.z + corner->z;
+#ifdef SA1_TRACE
+                probe_at("b4", &foot, &out);
+#endif
                 part = speed;
                 /* @hack redundant: the negation of part.y, which the store of
                  * 0.0F below overwrites (FMOV.S FR4,@(R0,R15) at 0x8c028a30
@@ -1410,11 +1490,30 @@ static NJS_OBJECT *mesh_add_tree(NJS_OBJECT *object, Sint32 flags,
     NJS_OBJECT *child;
 
     njPushMatrix(NULL);
+#ifdef SA1_TRACE
+    probe_load_obj(object);
+    probe_load_matrix("t0", object);
+#endif
     njTranslateV(NULL, (NJS_VECTOR *)object->pos);
+#ifdef SA1_TRACE
+    probe_load_matrix("t1", object);
+#endif
     TURN(njRotateZ, object->ang[2]);
+#ifdef SA1_TRACE
+    probe_load_matrix("t2", object);
+#endif
     TURN(njRotateY, object->ang[1]);
+#ifdef SA1_TRACE
+    probe_load_matrix("t3", object);
+#endif
     TURN(njRotateX, object->ang[0]);
+#ifdef SA1_TRACE
+    probe_load_matrix("t4", object);
+#endif
     njScaleV(NULL, (NJS_VECTOR *)object->scl);
+#ifdef SA1_TRACE
+    probe_load_matrix("t5", object);
+#endif
     child = object->child;
     while (child != NULL) {
         child = mesh_add_tree(child, flags, mesh);
@@ -3343,7 +3442,39 @@ static __attribute__((noinline)) Bool sweep_touch(const struct polygon *polygon,
         -(Angle)(atan2f(contact.hit.normal.x, contact.hit.normal.y) *
                  ANGLE_PER_RADIAN);
     contact.hit.ang_x = (Angle)(asinf(contact.hit.normal.z) * ANGLE_PER_RADIAN);
+#ifdef SA1_TRACE
+    {
+        NJS_MATRIX m0;
+        unsigned w[13];
+        int i;
+        const Float *f[13] = {&normal->x, &normal->y, &normal->z, &pos->x, &pos->y, &pos->z,
+                              &speed->x, &speed->y, &speed->z, &radius,
+                              &polygon->vertex[0].x, &polygon->vertex[0].y, &polygon->vertex[0].z};
+        for (i = 0; i < 13; i++) {
+            __builtin_memcpy(&w[i], f[i], 4);
+        }
+        trace_probe("st1", 13, w);
+        njGetMatrix(&m0);
+        for (i = 0; i < 12; i++) {
+            __builtin_memcpy(&w[i], &((Float *)&m0)[i], 4);
+        }
+        trace_probe("st2", 12, w);
+    }
+#endif
     njInvertMatrix(NULL);
+#ifdef SA1_TRACE
+    {
+        NJS_MATRIX m1;
+        unsigned w[12];
+        int i;
+
+        njGetMatrix(&m1);
+        for (i = 0; i < 12; i++) {
+            __builtin_memcpy(&w[i], &((Float *)&m1)[i], 4);
+        }
+        trace_probe("st3", 12, w);
+    }
+#endif
     part.x = pos->x;
     part.y = 0.0F;
     part.z = pos->z;
@@ -3354,6 +3485,19 @@ static __attribute__((noinline)) Bool sweep_touch(const struct polygon *polygon,
     part.y = radius;
     njCalcPoint(NULL, &part, &at);
     contact.hit.pos.x = at.x + polygon->vertex[0].x;
+#ifdef SA1_TRACE
+    {
+        unsigned w[6];
+
+        __builtin_memcpy(&w[0], &part.x, 4);
+        __builtin_memcpy(&w[1], &part.y, 4);
+        __builtin_memcpy(&w[2], &part.z, 4);
+        __builtin_memcpy(&w[3], &at.x, 4);
+        __builtin_memcpy(&w[4], &at.y, 4);
+        __builtin_memcpy(&w[5], &at.z, 4);
+        trace_probe("st4", 6, w);
+    }
+#endif
     contact.hit.pos.y = at.y + polygon->vertex[0].y;
     contact.hit.pos.z = at.z + polygon->vertex[0].z;
     part.x = speed->x;
@@ -3804,7 +3948,14 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
                          ANGLE_PER_RADIAN);
             contact.hit.ang_x =
                 (Angle)(asinf(contact.hit.normal.z) * ANGLE_PER_RADIAN);
+#ifdef SA1_TRACE
+            probe_contact("a1", &normal, &pos, &speed, radius, &(*near)->vertex[0]);
+            probe_matrix("a2");
+#endif
             njInvertMatrix(NULL);
+#ifdef SA1_TRACE
+            probe_matrix("a3");
+#endif
             stride.x = pos.x;
             stride.y = 0.0F;
             stride.z = pos.z;
@@ -3817,6 +3968,9 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             contact.hit.pos.x = at.x + (*near)->vertex[0].x;
             contact.hit.pos.y = at.y + (*near)->vertex[0].y;
             contact.hit.pos.z = at.z + (*near)->vertex[0].z;
+#ifdef SA1_TRACE
+            probe_at("a4", &stride, &at);
+#endif
             part = speed;
             /* @hack redundant: the negation of part.y, which the store of
              * 0.0F below overwrites (FMOV.S FR4,@(R0,R15) at 0x8c02ac9c and

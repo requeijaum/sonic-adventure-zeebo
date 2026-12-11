@@ -58,6 +58,41 @@
 #include "system/task.h"
 #include "system/util.h"
 #include "system/vector.h"
+#ifdef SA1_TRACE
+/* probes around the player's per-step stages (trace_probe, ports/trace): the stage's own body is _impl */
+#define player_accel_ground player_accel_ground_impl
+#define player_accel_air player_accel_air_impl
+#define player_turn_to_stick player_turn_to_stick_impl
+#define player_apply_accel player_apply_accel_impl
+#define player_collide player_collide_impl
+#define player_take_speed player_take_speed_impl
+void player_accel_ground_impl(struct task_work *work, struct task_motion *motion, struct player *record);
+void player_accel_air_impl(struct task_work *work, struct task_motion *motion, struct player *record);
+void player_turn_to_stick_impl(struct task_work *work, struct task_motion *motion, struct player *record);
+void player_apply_accel_impl(struct task_work *work, struct task_motion *motion, struct player *record);
+int player_collide_impl(struct task_work *work, struct task_motion *motion, struct player *record);
+void player_take_speed_impl(struct task_work *work, struct task_motion *motion, struct player *record);
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+
+static void probe_ball(const char *tag, struct polygon_ball *ball)
+{
+    unsigned w[19];
+    const Float *f[19];
+    int i;
+
+    f[0] = &ball->radius;
+    f[1] = &ball->pos.x, f[2] = &ball->pos.y, f[3] = &ball->pos.z;
+    f[4] = &ball->speed.x, f[5] = &ball->speed.y, f[6] = &ball->speed.z;
+    f[7] = &ball->normal.x, f[8] = &ball->normal.y, f[9] = &ball->normal.z;
+    f[10] = &ball->hit.pos.x, f[11] = &ball->hit.pos.y, f[12] = &ball->hit.pos.z;
+    f[13] = &ball->hit.speed.x, f[14] = &ball->hit.speed.y, f[15] = &ball->hit.speed.z;
+    f[16] = &ball->hit.normal.x, f[17] = &ball->hit.normal.y, f[18] = &ball->hit.normal.z;
+    for (i = 0; i < 19; i++) {
+        __builtin_memcpy(&w[i], f[i], 4);
+    }
+    trace_probe(tag, 19, w);
+}
+#endif
 
 /* 61.875 degrees: the most a surface's normal can turn from a direction
  * and still face it. a normal facing the player's up marks the surface as
@@ -4100,6 +4135,9 @@ static Uint32 player_collide_world(struct task_work *work,
     ball->radius = record->consts.height * 0.5F;
     ball->speed = motion->speed;
     old_pos = work->pos;
+#ifdef SA1_TRACE
+    probe_ball("cn.in", ball);
+#endif
     polygon_collect_near(ball);
     if (world_count == 0) {
         work->pos.x += motion->speed.x;
@@ -4132,7 +4170,13 @@ static Uint32 player_collide_world(struct task_work *work,
             !(world->owner->work->flags & WORLD_TESTED)) {
             continue;
         }
+#ifdef SA1_TRACE
+        probe_ball("s1.in", ball);
+#endif
         if (polygon_sweep(ball, world->object, world->flags)) {
+#ifdef SA1_TRACE
+            probe_ball("s1.out", ball);
+#endif
             if (record->last_flags & PLAYER_ON_GROUND) {
                 if (ball_stop_at_walls(work, motion, record, ball,
                                        world->flags) == TRUE) {
@@ -4215,9 +4259,15 @@ static Uint32 player_collide_world(struct task_work *work,
     for (i = 0; i < count; i++) {
         entry = &list[i];
         owner = entry->owner;
+#ifdef SA1_TRACE
+        probe_ball("sw.in", ball);
+#endif
         if (!polygon_sweep(ball, entry->object, entry->flags)) {
             continue;
         }
+#ifdef SA1_TRACE
+        probe_ball("sw.out", ball);
+#endif
         mask = 1;
         if ((work->flags & PLAYER_ON_LAND) && object != entry->object) {
             position.x =
@@ -6793,7 +6843,36 @@ void player_turn_to_world(struct task_work *work, NJS_VECTOR *vector)
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, -work->ang.y);
+#ifdef SA1_TRACE
+    {
+        NJS_MATRIX m;
+        unsigned w[18];
+        int i;
+
+        njGetMatrix(&m);
+        for (i = 0; i < 12; i++) {
+            __builtin_memcpy(&w[i], &((Float *)&m)[i], 4);
+        }
+        __builtin_memcpy(&w[12], &local.x, 4);
+        __builtin_memcpy(&w[13], &local.y, 4);
+        __builtin_memcpy(&w[14], &local.z, 4);
+        w[15] = (unsigned)work->ang.x;
+        w[16] = (unsigned)work->ang.y;
+        w[17] = (unsigned)work->ang.z;
+        trace_probe("ttw.in", 18, w);
+    }
+#endif
     njCalcVector(NULL, &local, vector);
+#ifdef SA1_TRACE
+    {
+        unsigned w[3];
+
+        __builtin_memcpy(&w[0], &vector->x, 4);
+        __builtin_memcpy(&w[1], &vector->y, 4);
+        __builtin_memcpy(&w[2], &vector->z, 4);
+        trace_probe("ttw.out", 3, w);
+    }
+#endif
     njPopMatrix(1);
 }
 
@@ -9583,3 +9662,95 @@ void player_give_invincibility(Uint8 player)
         }
     }
 }
+
+#ifdef SA1_TRACE
+#undef player_accel_ground
+#undef player_accel_air
+#undef player_turn_to_stick
+#undef player_apply_accel
+#undef player_collide
+#undef player_take_speed
+
+static unsigned pbits(Float f)
+{
+    unsigned u;
+
+    __builtin_memcpy(&u, &f, 4);
+    return u;
+}
+
+static void probe_player(const char *tag, struct task_work *work, struct task_motion *motion,
+                         struct player *record)
+{
+    unsigned w[21];
+
+    w[0] = pbits(work->pos.x);
+    w[1] = pbits(work->pos.y);
+    w[2] = pbits(work->pos.z);
+    w[3] = pbits(record->speed.x);
+    w[4] = pbits(record->speed.y);
+    w[5] = pbits(record->speed.z);
+    w[6] = (unsigned)work->ang.x;
+    w[7] = (unsigned)work->ang.y;
+    w[8] = (unsigned)work->ang.z;
+    w[9] = (unsigned)work->mode | ((unsigned)(Uint16)work->flags << 16);
+    w[10] = pbits(record->accel.x);
+    w[11] = pbits(record->accel.y);
+    w[12] = pbits(record->accel.z);
+    w[13] = pbits(motion->accel.x);
+    w[14] = pbits(motion->accel.y);
+    w[15] = pbits(motion->accel.z);
+    w[16] = pbits(record->level);
+    w[17] = pbits(world_gravity.y);
+    w[18] = pbits(record->consts.gravity);
+    w[19] = pbits(record->consts.ground_accel);
+    w[20] = pbits(pad_sticks[PLAYER_VARS(work)->player].stroke);
+    trace_probe(tag, 21, w);
+}
+
+void player_accel_ground(struct task_work *work, struct task_motion *motion, struct player *record)
+{
+    probe_player("accel_ground.in", work, motion, record);
+    player_accel_ground_impl(work, motion, record);
+    probe_player("accel_ground.out", work, motion, record);
+}
+
+void player_accel_air(struct task_work *work, struct task_motion *motion, struct player *record)
+{
+    probe_player("accel_air.in", work, motion, record);
+    player_accel_air_impl(work, motion, record);
+    probe_player("accel_air.out", work, motion, record);
+}
+
+void player_turn_to_stick(struct task_work *work, struct task_motion *motion, struct player *record)
+{
+    probe_player("turn_to_stick.in", work, motion, record);
+    player_turn_to_stick_impl(work, motion, record);
+    probe_player("turn_to_stick.out", work, motion, record);
+}
+
+void player_apply_accel(struct task_work *work, struct task_motion *motion, struct player *record)
+{
+    probe_player("apply_accel.in", work, motion, record);
+    player_apply_accel_impl(work, motion, record);
+    probe_player("apply_accel.out", work, motion, record);
+}
+
+int player_collide(struct task_work *work, struct task_motion *motion, struct player *record)
+{
+    probe_player("collide.in", work, motion, record);
+    {
+        int r = player_collide_impl(work, motion, record);
+
+        probe_player("collide.out", work, motion, record);
+        return r;
+    }
+}
+
+void player_take_speed(struct task_work *work, struct task_motion *motion, struct player *record)
+{
+    probe_player("take_speed.in", work, motion, record);
+    player_take_speed_impl(work, motion, record);
+    probe_player("take_speed.out", work, motion, record);
+}
+#endif

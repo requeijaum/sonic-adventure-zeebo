@@ -14,6 +14,11 @@ float exact_fipr(const float a[4], const float b[4]);
 void exact_ftrv(const float m[16], const float v[4], float out[4]);
 float exact_fsrra(float a);
 #define FAST(n) fast_##n
+#ifdef ZEEBO_EXACT_ALWAYS
+#define EXACT_ON() 1
+#else
+#define EXACT_ON() (demo_playing != 0)
+#endif
 #if ZEEBO_EXACT_DEMO >= 2
 /* A2: the vector helpers the game's SH-4 asm builds from FIPR, FTRV and FSRRA (sdk/ninja/*.c) take the
  * exact forms too while a demo plays */
@@ -21,7 +26,7 @@ float sa_fipr(const float a[4], const float b[4]);
 void sa_ftrv(const float m[16], const float v[4], float out[4]);
 float sa_fsrra(float a);
 float sa_fsqrt(float a);
-#define DEMO_EXACT2() (demo_playing != 0)
+#define DEMO_EXACT2() EXACT_ON()
 #endif
 #else
 #define FAST(n) sa_##n
@@ -293,6 +298,7 @@ void njGetTranslation(float (*m)[16], zp3_t *p)
     p->z = x[14];
 }
 
+#ifndef ZEEBO_SDK_MATRIX
 void njTranslate(float (*m)[16], float tx, float ty, float tz)
 {
     float *x = m != 0 ? *m : native_xmtrx();
@@ -321,6 +327,7 @@ void njScaleV(float (*m)[16], const zp3_t *v)
 {
     njScale(m, v->x, v->y, v->z);
 }
+#endif
 
 float njSin(int32_t n)
 {
@@ -986,6 +993,7 @@ void njSetLightRange(void *light, float nrang, float frang)
     *(float *)(b + 0x7c) = inv * frang;
 }
 
+#ifndef ZEEBO_SDK_MATRIX
 float njDetMatrix(float (*mat)[16])
 {
     const float *m = mat != 0 ? *mat : native_xmtrx();
@@ -1092,21 +1100,22 @@ int32_t njInvertMatrix(float (*mat)[16])
         return 1;
     }
 }
+#endif
 
 #ifdef ZEEBO_EXACT_DEMO
 float sa_fmac(float f0, float fm, float fn)
 {
-    return demo_playing ? exact_fmac(f0, fm, fn) : fast_fmac(f0, fm, fn);
+    return EXACT_ON() ? exact_fmac(f0, fm, fn) : fast_fmac(f0, fm, fn);
 }
 
 float sa_fipr(const float a[4], const float b[4])
 {
-    return demo_playing ? exact_fipr(a, b) : fast_fipr(a, b);
+    return EXACT_ON() ? exact_fipr(a, b) : fast_fipr(a, b);
 }
 
 void sa_ftrv(const float m[16], const float v[4], float out[4])
 {
-    if (demo_playing) {
+    if (EXACT_ON()) {
         exact_ftrv(m, v, out);
     } else {
         fast_ftrv(m, v, out);
@@ -1115,6 +1124,6 @@ void sa_ftrv(const float m[16], const float v[4], float out[4])
 
 float sa_fsrra(float a)
 {
-    return demo_playing ? exact_fsrra(a) : fast_fsrra(a);
+    return EXACT_ON() ? exact_fsrra(a) : fast_fsrra(a);
 }
 #endif

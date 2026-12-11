@@ -103,10 +103,20 @@ static void trace_header(void)
     emit(b, trace_format_kv(b, sizeof b, "controls", SA1_TRACE_CONTROLS));
 }
 
-/* S-level probe: "P seq=<step to come> tag=<name> v=<hex words>". Only the first PROBE_STEPS steps of a
- * session are probed, so a probe costs nothing in a long run. Meant for localising a divergence that
+/* S-level probe: "P seq=<step to come> tag=<name> v=<hex words>". Only PROBE_STEPS steps of a
+ * session, from trace_probe_from, are probed, so a probe costs nothing in a long run. Meant for localising a divergence that
  * the T lines already found: the same probes sit in every target's build of the same source. */
-#define PROBE_STEPS 4
+#ifndef SA1_TRACE_PROBE_STEPS
+#define SA1_TRACE_PROBE_STEPS 2
+#endif
+unsigned trace_probe_steps = SA1_TRACE_PROBE_STEPS;
+
+/* the first probed step: SA1_TRACE_PROBE_FROM at build time (ZEEBO: TRACE_PROBE_FROM=N), and on the PC the
+ * environment's SA1_TRACE_PROBE_FROM, which sa1_trace_native.c sets before the game starts */
+#ifndef SA1_TRACE_PROBE_FROM
+#define SA1_TRACE_PROBE_FROM 0
+#endif
+unsigned trace_probe_from = SA1_TRACE_PROBE_FROM;
 
 void trace_probe(const char *tag, int n, const unsigned *w)
 {
@@ -115,7 +125,7 @@ void trace_probe(const char *tag, int n, const unsigned *w)
     int len = 0, i, sh;
     unsigned seq = ts_seq;
 
-    if (ts_state != TS_RUN || seq >= PROBE_STEPS) {
+    if (ts_state != TS_RUN || seq < trace_probe_from || seq >= trace_probe_from + trace_probe_steps) {
         return;
     }
     line[len++] = 'P';
@@ -123,6 +133,38 @@ void trace_probe(const char *tag, int n, const unsigned *w)
     line[len++] = 's';
     line[len++] = '=';
     line[len++] = (char)('0' + seq % 10);
+    line[len++] = ' ';
+    for (i = 0; tag[i] && len < 40; i++) {
+        line[len++] = tag[i];
+    }
+    for (i = 0; i < n && len < TRACE_LINE_MAX - 12; i++) {
+        line[len++] = ' ';
+        for (sh = 28; sh >= 0; sh -= 4) {
+            line[len++] = hex[(w[i] >> sh) & 15];
+        }
+    }
+    line[len++] = '\n';
+    emit(line, len);
+}
+
+/* the same, for what a stage makes as it loads, before any step runs: "P s=L", the first 3000 only, so that the
+ * lines of the PC and of the Zeebo line up by order */
+void trace_probe_load(const char *tag, int n, const unsigned *w)
+{
+    static const char hex[] = "0123456789abcdef";
+    static unsigned count;
+    char line[TRACE_LINE_MAX];
+    int len = 0, i, sh;
+
+    if (count >= 3000) {
+        return;
+    }
+    count++;
+    line[len++] = 'P';
+    line[len++] = ' ';
+    line[len++] = 's';
+    line[len++] = '=';
+    line[len++] = 'L';
     line[len++] = ' ';
     for (i = 0; tag[i] && len < 40; i++) {
         line[len++] = tag[i];

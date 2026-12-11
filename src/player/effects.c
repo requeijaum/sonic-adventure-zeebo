@@ -53,6 +53,9 @@
 #define TEXT_28_LENGTH 9
 #define TEXT_29_LENGTH 9
 #include "player/effects/text.inc"
+#ifdef SA1_TRACE
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+#endif
 
 /* how many textures SON_EFF's texlist has */
 #define SON_EFF_TEXTURES 29
@@ -601,6 +604,23 @@ static void bubbles_step(struct task *task)
     Float limit;
     Float surface;
 
+#ifdef SA1_TRACE
+    {
+        unsigned w[6];
+
+        w[0] = (unsigned)work->submode;
+        w[1] = *(unsigned *)&work->timer;
+        w[2] = (unsigned)work->tick;
+        w[3] = (unsigned)(player_work[OWNER(work)] != NULL) | ((unsigned)player_work[OWNER(work)]->submode << 8) | ((unsigned)work->submode << 16);
+        w[4] = (unsigned)(SOURCE(work) != NULL);
+        w[5] = (unsigned)OWNER(work);
+        trace_probe("bs", 6, w);
+        w[0] = (unsigned)frame_step;
+        w[1] = (unsigned)frame_step_count;
+        w[2] = (unsigned)frame_interval;
+        trace_probe("fs", 3, w);
+    }
+#endif
     if (placement_editing(task)) {
         njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Z), "player");
         return;
