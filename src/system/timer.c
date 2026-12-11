@@ -25,6 +25,15 @@
 #define TCNT1 (*(Uint32 *)0xffd80018)
 #define TCR1 (*(Uint16 *)0xffd8001c)
 #endif
+#if defined(DREAMCAST) && defined(SA1_TRACE_DEMO)
+/* the trace's demo: the native build reads TCNT1 as memory that only takes writes, so no time passes in a frame and
+ * stage_run_action never takes the extra step of timer_elapsed() >= limit. on the console the counter runs and the
+ * step comes and goes with the frame's length, which changes the demo's frame_step phase and its rand: the trace's
+ * Dreamcast build holds TCNT1 as the native one does */
+static Uint32 sa1_trace_tcnt1;
+#undef TCNT1
+#define TCNT1 sa1_trace_tcnt1
+#endif
 /* TSTR's bit that runs timer 1 */
 #define STR1 0x02
 /* TCR's setting for a count at a quarter of the 50 MHz peripheral clock,
