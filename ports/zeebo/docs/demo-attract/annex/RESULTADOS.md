@@ -107,3 +107,15 @@ Ainda aberto: causa do `rn` no passo 740, 1 ulp em `vx` no passo 92, fusao em FM
 Cuidados: `JOBS=2` ao recompilar tudo (com `-j8` os `content.c` grandes estouram a memoria e o link e morto).
 Flags novas: `ZMAT=1` (njTranslate/njScale/njDetMatrix/njInvertMatrix do SDK no lugar das de zfpu.c; sem efeito
 no traco), `ZRZ=2` (RZ sempre ligado, so investigacao).
+
+## G3 – Dreamcast (2026-12-11): BLOQUEADO, sem traço DC
+
+Nenhum traço DC, nenhuma captura ST-8 foi produzida. Evidência do levantamento no ryzen (ssh ryzen.local, chave do usuário, acesso OK):
+
+- `df /mnt/200GB`: 188G, 174G usados, **4,3 GB livres** (antes e depois; nada foi escrito, nada apagado; CON-3 mantido).
+- **Flycast autônomo ausente**: `find / -xdev -iname 'flycast*'` só acha o núcleo libretro (`~/.config/retroarch/cores/flycast_libretro.so`, RetroArch 1.22.2) e configs. Não há binário `flycast` com `-config Debug:SerialConsoleEnabled=yes` (D-4/E-15); a afirmação do README de "Flycast já compilado" não se confirma. Via libretro não há saída do SCIF em stdout; o GDB do Flycast (alternativa E-15) também não está disponível. Compilar o Flycast exige download de fontes e dependências gráficas (rede, espaço).
+- **Toolchain SH-4**: não há `sh-elf-gcc` no PATH nem em `tools/sh-elf` do clone local; existe `sh-elf-gcc 16.2.0` em `/mnt/200GB/sonic-adventure-2-zeebo/tools/sh-elf` (1,2 GB, do projeto SA2), reutilizável via `SH_ELF=`. `tools/sh4zam/` ali está **vazio** (o `make dc` busca SH4ZAM por download).
+- **Transporte DC do traço não existe**: `ports/trace/sa1_trace.c` declara `sa1_trace_out` e só comenta "DC (SCIF)"; não há implementação SCIF (A-12/A-13 não testáveis) nem gancho de reprodução da gravação K_SONIC no build DC.
+- Sem Flycast+SCIF também não há captura do original (ST-8/LF-12 não decididos); A-4 (determinismo) e A-5 (GCC≡original) seguem **PARCIAL/não medidos**. AT-2 continua com o PC como referência.
+
+Próximos passos: (1) obter/compilar Flycast standalone fora do ZFS (< 1 GB de margem: liberar espaço com autorização); (2) baixar SH4ZAM; (3) implementar `sa1_trace_out` por SCIF sob `#ifdef SA1_TRACE` e o gancho de demo no DC; (4) rodar duas rodadas, trace_diff.py contra `d1_1`/`nf1_1`; (5) capturas nos marcos 300/900/1500/2100/2580.

@@ -9,3 +9,4 @@ G2 | ST-5 traco ligado x desligado | 2026-12-10 (hora nao anotada) | Zeebo | wor
 G4 | AT-2 primeira divergencia PC x ZEEBO demo 1 | 2026-12-10 (hora nao anotada) | PC x zeebx | commit 76d8ce1 | K_SONIC 0461acf634c43d14 | PASS | passo 1, campo cy, 411c127e x 411c1280, NUMERICA (annex/RESULTADOS.md R-2)
 G5 | AT-4 seis demos PC x ZEEBO | 2026-12-10 (hora nao anotada) | PC x zeebx | commit 76d8ce1 | 6 gravacoes | PASS | as seis divergem no passo 1; 4 NUMERICA, 2 PARCIAL (R-2)
 G4 | AT-6 ablacao | 2026-12-10 (hora nao anotada) | PC e zeebx | working tree | K_SONIC | PARTIAL | arredondamento+FMA explicam o passo 1, njUnitVector o passo 2; passo 30 sem localizar (R-4)
+G3 | AT-3/ST-8 DC demo 1 | 2026-12-11 (hora nao anotada) | DC GCC no Flycast (ryzen) | - | K_SONIC 0461acf634c43d14 | BLOCKED | sem Flycast autonomo (so nucleo libretro), sem transporte SCIF no codigo, sh4zam vazio, 4,3 GB livres; nenhum traco/captura produzido (annex G3)
