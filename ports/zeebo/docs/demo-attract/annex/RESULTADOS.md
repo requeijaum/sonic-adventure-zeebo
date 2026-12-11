@@ -174,3 +174,19 @@ Teste: `ZMOT=exact` (so investigacao; `game.mk` + `gen_patch.py` zeram os remend
 refaz os fontes remendados ao trocar o modo). Flags: `ZMOT=exact ZMAT=2 ZFMA=1 ZFLOATS=1 ZRZ=2 ZEXACT=2 TRACE=1 TRACE_DEMO=n`.
 - demo 9: 2038 passos identicos ao PC bit a bit; demo 11: 4362 passos identicos (1 tentativa cada, E=sim).
 Falta: demos 3/5/7 com ZMOT=exact, e a correcao de producao (caminho exato so durante a demo gravada) com custo no ARM11.
+### G3-E (ideapad+ryzen, 11/12): traço DC obtido pelo SCIF, demo 1 completa
+
+- Causa de "nenhum byte no stdout": o pipe do Flycast só repassa com SerialConsole/PTY; o jogo escreve no SCFTDR2 normalmente.
+  Patch de diagnóstico (`flycast-scif-dump.patch`, só no checkout Flycast do ryzen, b23179cf): com `SA1_SCIF_OUT=arq` grava
+  incondicionalmente cada byte de SCFTDR2; com `SA1_SCIF_LOG=arq` grava SCSMR2/SCBRR2/SCSCR2/SCFCR2 e contadores
+  (bytes descartados/TE=0/FIFO cheio = 0 em 1,3 M bytes; sem stalls detectados). Não foi preciso mexer em TDFE nem no baud.
+- Rodada: `g3/run4.sh SAIDA 150` (xvfb, disco de traço, binário strip `g3/flycast-diag`). A demo 1 completa (2580 passos, `E seq=2580`)
+  chega em <150 s.
+- Traços: `~/.hermes/cache/scratch/trace/dc/dc_1.trace` (+ `scif_run{1,2}.out`, `r13/`, `r14/`). `extract_serial.py`: 2580 T, E=sim, ok.
+- Determinismo (A-4): 2 rodadas, traços byte a byte IDÊNTICOS (`cmp`).
+- DC x PC (e x Zeebo, que é idêntico ao PC): DIVERGE no passo 0, campo `rl` (PC 0 / DC 0x5f55), classe ESTADO_INICIAL
+  (sem diferença de entrada). Primeiras divergências por campo: rn smp=82 (a5 vs a3); fl 752; cx/cy/cz/ca 650; px/py/pz/vx/vy/vz 661-663;
+  ax/ay/az 661-743; md 1029. on/l/r/x/y/rs/sm/cc iguais em todos os passos.
+- Leitura: entradas e fluxo iguais; `rl` já difere no passo 0 (estado inicial do DC, provavelmente semente/contador de relógio, não física);
+  a física só se afasta por volta do passo 650 (câmera primeiro). Confiança média: o traço DC é determinístico e íntegro (A-4 ok),
+  mas a causa de `rl`/`rn` (e se a divergência 650 vem dela ou de FPU SH-4 x x86) ainda não foi isolada (A-12/A-13 abertos).

@@ -1,0 +1,68 @@
+diff --git a/core/hw/sh4/modules/serial.cpp b/core/hw/sh4/modules/serial.cpp
+index a36d95b..8c89fab 100644
+--- a/core/hw/sh4/modules/serial.cpp
++++ b/core/hw/sh4/modules/serial.cpp
+@@ -19,6 +19,21 @@
+ #include "hw/sh4/sh4_sched.h"
+ #include "serialize.h"
+ 
++// SA1 diagnostic dump (G3-E): unconditional SCIF register/byte dump to files
++#include <cstdio>
++static void sa1_dump_out(u8 b)
++{
++	static FILE *f; static bool tried;
++	if (!tried) { tried = true; const char *n = getenv("SA1_SCIF_OUT"); if (n) f = fopen(n, "ab"); }
++	if (f) { fputc(b, f); fflush(f); }
++}
++static void sa1_dump_log(const char *fmt, u32 a, u32 b = 0, u32 c = 0)
++{
++	static FILE *f; static bool tried;
++	if (!tried) { tried = true; const char *n = getenv("SA1_SCIF_LOG"); if (n) f = fopen(n, "a"); }
++	if (f) { fprintf(f, fmt, a, b, c); fputc(10, f); fflush(f); }
++}
++
+ //#define DEBUG_SCIF
+ 
+ #ifdef DEBUG_SCIF
+@@ -140,6 +155,9 @@ void SCIFSerialPort::updateBaudRate()
+ // SCIF SCFTDR2 - Transmit FIFO Data Register
+ void SCIFSerialPort::SCFTDR2_write(u8 data)
+ {
++	sa1_dump_out(data);
++	{ static u32 n, bad; n++; if (SCIF_SCSCR2.TE == 0 || txFifo.size() >= 16 || SCIF_SCFCR2.TFRST == 1) bad++;
++	  if ((n & 0xfff) == 1 || bad == 1) sa1_dump_log("FTDR2 n=%u dropped_or_TEoff=%u fifo=%u", n, bad, (u32)txFifo.size()); }
+ 	SCIF_LOG("serial out %02x %c fifo_sz %d", data, data == '\0' ? ' ' : data, (int)txFifo.size());
+ 	if (SCIF_SCFCR2.TFRST == 1)
+ 		return;
+@@ -246,6 +264,7 @@ static u16 SCSCR2_read(u32 addr)
+ 
+ void SCIFSerialPort::SCSCR2_write(u16 data)
+ {
++	sa1_dump_log("SCSCR2=%04x", data);
+ 	SCIF_SCSCR2.full = data & 0x00fa;
+ 	if (SCIF_SCSCR2.TE == 0)
+ 	{
+@@ -311,6 +330,7 @@ u16 SCIFSerialPort::SCFCR2_read(u32 addr)
+ 
+ void SCIFSerialPort::SCFCR2_write(u16 data)
+ {
++	sa1_dump_log("SCFCR2=%04x", data);
+ 	if (SCIF_SCFCR2.TFRST == 1 && !(data & 4))
+ 	{
+ 		// when TFRST 1 -> 0
+@@ -340,6 +360,7 @@ void SCIFSerialPort::SCFCR2_write(u16 data)
+ // SCBRR2 - Bit Rate Register
+ void SCIFSerialPort::SCBRR2_write(u32 addr, u8 data)
+ {
++	sa1_dump_log("SCBRR2=%02x", data);
+ 	SCIF_SCBRR2 = data;
+ 	Instance().updateBaudRate();
+ }
+@@ -347,6 +368,7 @@ void SCIFSerialPort::SCBRR2_write(u32 addr, u8 data)
+ // SCSMR2 - Serial Mode Register
+ void SCIFSerialPort::SCSMR2_write(u32 addr, u16 data)
+ {
++	sa1_dump_log("SCSMR2=%04x", data);
+ 	SCIF_SCSMR2.full = data & 0x007b;
+ 	Instance().updateBaudRate();
+ }
