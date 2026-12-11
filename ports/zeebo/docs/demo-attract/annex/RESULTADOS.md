@@ -138,3 +138,16 @@ Medida contra o PC com fusão (`d1_1`), demo 1, build de investigação `ZMAT=2 
 - `fmaf` do `zrz_wrap.S`: exato durante a demo (ou sempre com ZRZ=2), `fmul`+`fadd` fora dela.
 - `ZMAT=2` (18 funções vetoriais do SDK/asm2c em vez das nativas sem FIPR/FSRRA) não mudou o traço sozinho; fica como opção de investigação.
 - Custo no ARM11 ainda não medido.
+
+## G3: trace do Dreamcast (Flycast)
+
+Executado no ideapad (11/12). **Sem traço DC: o build `TRACE=1 TRACE_DEMO=1` trava antes de emitir qualquer byte pelo SCIF.**
+
+- Binário: `flycast-bin` (b23179cf) copiado do ryzen; faltava `libminiupnpc.so.21` (só há `.so.18`): copiada do ryzen para `~/.hermes/cache/scratch/g3/lib` e usada via `LD_LIBRARY_PATH` (sem sudo). `1ST_READ_trace.BIN` sha256 conferido (c7a6d741...).
+- Disco: `make dc-disc` não foi usado (exige manifesto de todas as imagens). Usado `gdi rebuild` (`tools/gdi`, compilado em scratch) sobre `orig/sa1jp.gdi` com `--replace 1ST_READ.BIN <trace> --place 1ST_READ.BIN 545843` (mantém o último setor do original); disco em `~/.hermes/cache/scratch/g3/disc`.
+- Flycast sob Xvfb (`run.sh`; `emu.cfg` com `[Debug] SerialConsoleEnabled = yes`, BIOS do RetroArch). **Controle: o disco original boota** (logo SEGA, abertura com Amy), logo o Flycast/GL/BIOS funcionam.
+- Disco com o 1ST_READ de traço: logo "PRESENTED BY SEGA" e, em <10 s, tela de crash do próprio jogo: `CRASH 00000180 PC 8c61af00 PR 8c6b0044 SR 60000000 MODE 8`. Nenhuma escrita em SCIF_SCFTDR2 (log de debug do Flycast: só o SCIF_SCBRR2=ff do BIOS), nenhuma linha `#SA1TRACE`.
+- Causa (do ELF): `movie_play` (0x8c0e22cc) lê MOVIE.BIN em `r9=8c61af00` e faz `jsr @r9`; neste ELF 8c61af00 está dentro de `.data` (`_robo_shoulder_plus_x_normals`; `.data` 8c198000..8c63a408, `.bss` até 8c8f77e0), não no overlay livre do original. O overlay colide com os dados do build GCC (ou o MOVIE.BIN lido não é o esperado). Diagnóstico não confirmado em depuração; é um defeito do build DC, não do traço.
+- Tentativa de contorno só no binário em scratch (NOP no `jsr @r9`, `1ST_READ_trace_nomovie.BIN`): o console fica em reset do sistema a cada ~5 s (HOLLY system reset); sem traço.
+- Resultado: sem trace DC; sem diff DC x PC; determinismo (A-4) e DC≡Zeebo não medidos. Próximo: mover o buffer do overlay de filme (`movie_entry`/região de MOVIE.BIN) para fora de `.data`/`.bss` no build DC (ou pular o filme na demo), em `src/`/`ports/` (fora do escopo desta tarefa), e repetir `run.sh`.
+- Artefatos: `~/.hermes/cache/scratch/g3/{run.sh,run2.sh,disc,disc2,t0,t1,t2}` (logs, capturas).
