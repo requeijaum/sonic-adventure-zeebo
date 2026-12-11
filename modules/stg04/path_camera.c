@@ -167,6 +167,10 @@ static int highway_path_camera_find_flat(NJS_POINT3 *pos, NJS_POINT3 *nearest,
 static Bool highway_path_camera_take(struct highway_path_camera_work *work,
                                      struct task_work *player,
                                      struct task_work *camera);
+#ifdef DREAMCAST
+/* the DC trace has no probe binding in this image */
+#define PCPROBE(tag, ...) ((void)0)
+#else
 #ifdef SA1_TRACE
 extern void trace_probe(const char *tag, int n, const unsigned *w);
 #define PCPROBE(tag, ...) \
@@ -181,6 +185,7 @@ extern void trace_probe(const char *tag, int n, const unsigned *w);
     } while (0)
 #else
 #define PCPROBE(tag, ...) ((void)0)
+#endif
 #endif
 
 static Bool highway_path_camera_follow(struct highway_path_camera_work *work,
