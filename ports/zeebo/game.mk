@@ -604,7 +604,8 @@ INTEGRATE_DROP += fmaf
 endif
 # ZMAT=2: o njCalcVector do SDK (asm2c, FTRV/FIPR exatos) em vez do de SH4ZAM SW (njm-njCalcVector, float comum)
 ifeq ($(ZMAT),2)
-INTEGRATE_DROP += njm-njCalcVector
+INTEGRATE_DROP += njm-njCalcVector njm-njRotate njm-njRotateX njm-njRotateY njm-njRotateZ njm-njRotateXYZ njm-njRotateZXY \
+                  njm-njMultiMatrix njm-njOuterProduct njm-njUnitMatrix
 endif
 
 # os objetos do applet vêm da lista do Makefile (make objs), não de um wildcard:
