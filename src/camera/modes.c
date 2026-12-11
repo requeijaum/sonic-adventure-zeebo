@@ -1234,6 +1234,19 @@ static void camera_step_point(struct camera_view *view)
     if (!(Uint16)view->ang_x) {
         camera_sweep_unless_c(&camera, &camera_state->pos);
     }
+#ifdef SA1_TRACE
+    {
+        extern void trace_probe(const char *tag, int n, const unsigned *w);
+        float v[3] = {camera_state->pos.x, camera_state->pos.y, camera_state->pos.z};
+        unsigned w[3];
+        int k;
+
+        for (k = 0; k < 3; k++) {
+            w[k] = *(unsigned *)&v[k];
+        }
+        trace_probe("cpv", 3, w);
+    }
+#endif
     camera_roll_with_gravity(view);
 }
 

@@ -167,6 +167,22 @@ static int highway_path_camera_find_flat(NJS_POINT3 *pos, NJS_POINT3 *nearest,
 static Bool highway_path_camera_take(struct highway_path_camera_work *work,
                                      struct task_work *player,
                                      struct task_work *camera);
+#ifdef SA1_TRACE
+extern void trace_probe(const char *tag, int n, const unsigned *w);
+#define PCPROBE(tag, ...) \
+    do { \
+        float pf_[] = {__VA_ARGS__}; \
+        unsigned pw_[sizeof(pf_) / sizeof(pf_[0])]; \
+        int pk_; \
+        for (pk_ = 0; pk_ < (int)(sizeof(pf_) / sizeof(pf_[0])); pk_++) { \
+            pw_[pk_] = *(unsigned *)&pf_[pk_]; \
+        } \
+        trace_probe(tag, (int)(sizeof(pf_) / sizeof(pf_[0])), pw_); \
+    } while (0)
+#else
+#define PCPROBE(tag, ...) ((void)0)
+#endif
+
 static Bool highway_path_camera_follow(struct highway_path_camera_work *work,
                                        struct task_work *player,
                                        struct task_work *camera);
@@ -853,7 +869,9 @@ static int highway_path_camera_nearest_near(int from, int around,
         /* @hack type: the union's address converted to NJS_LINE *, which SHC
          * forms from R15 at each use; as &line.line, SHC keeps it in a saved
          * register, and 75 of 181 words differ */
+        PCPROBE("pn", line.coordinates[0], line.coordinates[1], line.coordinates[2], line.coordinates[3], line.coordinates[4], line.coordinates[5], pos->x, pos->y, pos->z, (float)index, (float)second);
         njDistanceP2L(pos, (NJS_LINE *)&line, nearest);
+        PCPROBE("po", nearest->x, nearest->y, nearest->z);
         if (direction) {
             *direction = line.split.direction;
         }
@@ -1250,6 +1268,7 @@ static Bool highway_path_camera_follow(struct highway_path_camera_work *work,
     njCalcVector(NULL, &way, &up);
     njCalcVector(NULL, &to, &ahead);
     njPopMatrix(1);
+    PCPROBE("pc1", followed.x, followed.y, followed.z, up.x, up.y, up.z, ahead.x, ahead.y, ahead.z, player->pos.x, player->pos.y, player->pos.z);
     /* the take and each follow clear camera_pose_taken, and camera_step_pose
      * sets it as it poses the camera. while camera_pose_taken is still FALSE,
      * follow searches the whole curve. that search sets the track's indexes
@@ -1304,6 +1323,7 @@ static Bool highway_path_camera_follow(struct highway_path_camera_work *work,
     /* turn direction toward way, the direction at the nearest sample, and
      * make it a unit vector. a reversed direction is negated for the blend,
      * and negated again after it */
+    PCPROBE("pc2", nearest.x, nearest.y, nearest.z, way.x, way.y, way.z);
     if (TRACK(work)->flags & TRACK_BACKWARD) {
         njUnitVector(&way);
         DIRECTION(work)[0] = -DIRECTION(work)[0];
@@ -1483,6 +1503,7 @@ static Bool highway_path_camera_follow(struct highway_path_camera_work *work,
     }
     ang.x = turn + camera->ang.x;
     ang.z = 0;
+    PCPROBE("pc3", place.x, place.y, place.z, sit.x, sit.y, sit.z, look.x, look.y, look.z, aim.x, aim.y, aim.z, offset.x, offset.y, offset.z, sit_from.x, sit_from.y, sit_from.z);
     camera_pose_pos = place;
     camera_pose_ang = ang;
     if (work->timer >= work->camera->wait) {

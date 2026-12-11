@@ -117,6 +117,17 @@ int path_curve_sample(struct path_curve *curve)
     size = offsets[fields];
     records = 0;
     for (key = 0; key < curve->count; key++) {
+#ifdef SA1_TRACE
+        {
+            extern void trace_probe_any(const char *tag, int n, const unsigned *w);
+            unsigned pw[5];
+
+            pw[0] = (unsigned)key;
+            pw[1] = (unsigned)curve->count;
+            __builtin_memcpy(&pw[2], (const char *)curve->keys + key * size, 12);
+            trace_probe_any("ck", 5, pw);
+        }
+#endif
         /* NOLINTNEXTLINE(bugprone-float-loop-counter) */
         for (part = 0.0F; part <= 1.0F - curve->step; part += curve->step) {
             switch (curve->kind) {
@@ -153,6 +164,21 @@ int path_curve_sample(struct path_curve *curve)
                 weight[2] = (-part_to[3] / 2.0F) + (part_to[2] / 2.0F) +
                             (part / 2.0F) + (1.0F / 6.0F);
                 weight[3] = part_to[3] * (1.0F / 6.0F);
+#ifdef SA1_TRACE
+                {
+                    extern void trace_probe_any(const char *tag, int n, const unsigned *w);
+                    float pf[6] = {part, weight[0], weight[1], weight[2], weight[3], curve->step};
+                    unsigned pw[6];
+                    int pk;
+
+                    for (pk = 0; pk < 6; pk++) {
+                        pw[pk] = *(unsigned *)&pf[pk];
+                    }
+                    if (records < 30) {
+                        trace_probe_any("cw", 6, pw);
+                    }
+                }
+#endif
                 break;
             }
             format = curve->format;
@@ -189,6 +215,17 @@ int path_curve_sample(struct path_curve *curve)
                     break;
                 }
             }
+#ifdef SA1_TRACE
+            {
+                extern void trace_probe_any(const char *tag, int n, const unsigned *w);
+                unsigned pw[5];
+
+                pw[0] = (unsigned)records;
+                pw[1] = (unsigned)key;
+                __builtin_memcpy(&pw[2], out, 12);
+                trace_probe_any("cs", 5, pw);
+            }
+#endif
             records++;
         }
     }

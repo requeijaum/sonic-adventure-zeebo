@@ -147,6 +147,38 @@ void trace_probe(const char *tag, int n, const unsigned *w)
     emit(line, len);
 }
 
+/* a probe outside the window, for what a stage computes once, before the step that shows a divergence: \"P s=A\",
+ * the first 3000 lines of a session. a probe of the build that localises a divergence, never in a long run */
+void trace_probe_any(const char *tag, int n, const unsigned *w)
+{
+    static const char hex[] = "0123456789abcdef";
+    static unsigned count;
+    char line[TRACE_LINE_MAX];
+    int len = 0, i, sh;
+
+    if (ts_state != TS_RUN || count >= 3000) {
+        return;
+    }
+    count++;
+    line[len++] = 'P';
+    line[len++] = ' ';
+    line[len++] = 's';
+    line[len++] = '=';
+    line[len++] = 'A';
+    line[len++] = ' ';
+    for (i = 0; tag[i] && len < 40; i++) {
+        line[len++] = tag[i];
+    }
+    for (i = 0; i < n && len < TRACE_LINE_MAX - 12; i++) {
+        line[len++] = ' ';
+        for (sh = 28; sh >= 0; sh -= 4) {
+            line[len++] = hex[(w[i] >> sh) & 15];
+        }
+    }
+    line[len++] = '\n';
+    emit(line, len);
+}
+
 /* the same, for what a stage makes as it loads, before any step runs: "P s=L", the first 3000 only, so that the
  * lines of the PC and of the Zeebo line up by order */
 void trace_probe_load(const char *tag, int n, const unsigned *w)
