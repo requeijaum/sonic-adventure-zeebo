@@ -119,9 +119,16 @@ PATCHED_SRC := src/collision/polygon.c src/system/frame.c sdk/ninja/njSystem.c s
                modules/stg04/group.c modules/stg04/street_plant_1.c \
                modules/stg08/snow_trail.c modules/stg08/snowfall.c \
                modules/stg09/flies.c modules/stg12/jellyfish.c
-$(PT)/.done: $(CURDIR)/tools/gen_patch.py $(addprefix $(UPSTREAM)/,$(PATCHED_SRC))
+# ZMOT=exact (so investigacao): a animacao esqueletica fica como o jogo original (angulos e 1/span em float, sem o ponto
+# fixo Q16 de zmotion.h), para a demo bater com o PC; o selo muda de nome com o modo e refaz os fontes remendados
+ZMOT_STAMP := $(OUT)/.zmot_$(if $(ZMOT),$(ZMOT),off)
+$(ZMOT_STAMP):
+	@mkdir -p $(OUT)
+	@rm -f $(OUT)/.zmot_*
+	@touch $@
+$(PT)/.done: $(CURDIR)/tools/gen_patch.py $(ZMOT_STAMP) $(addprefix $(UPSTREAM)/,$(PATCHED_SRC))
 	@mkdir -p $(PT)
-	@python3 $(CURDIR)/tools/gen_patch.py $(UPSTREAM) $(PT) >/dev/null
+	@ZMOT=$(ZMOT) python3 $(CURDIR)/tools/gen_patch.py $(UPSTREAM) $(PT) >/dev/null
 	@touch $@
 $(OUT)/obj/src/collision/polygon.o: $(PT)/.done
 	@mkdir -p $(@D)

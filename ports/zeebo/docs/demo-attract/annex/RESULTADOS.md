@@ -161,3 +161,16 @@ Cópia: `git worktree` em `~/.hermes/cache/scratch/g3/repo` (HEAD 9251cd1), tool
 - Também foi preciso `TRACE=1 make dc-order` (o `order.txt` do build normal não serve para o de traço; `order.txt`/`kernel.txt` regenerados não foram commitados) e `make dc-disc` com `TRACE=1 TRACE_DEMO=1`.
 - **Bloqueio real: nenhum byte do SCIF chega ao stdout do Flycast.** Com o disco completo, a demo roda (Speed Highway com HUD a partir de ~53 s), mas `serial.log` fica só com as 18 linhas de log do Flycast (1705 bytes), idêntico entre execuções. Provas de que não é o jogo: sondas temporárias (revertidas) `sa1_trace_out("DBGMAIN")` no `main`, a cada 600 `pad_scan` e a cada 120 `trace_step` também não saem; o disassembly de `sa1_trace_out` no ELF confere (SCSCR2 0xffe80008=0x20, SCFCR2, SCBRR2, SCFTDR2 0xffe8000c). Do lado do Flycast: com `Debug:SerialPTY=yes` (na linha de comando e no `emu.cfg`) o `strace` não mostra `open("/dev/ptmx")` nem a mensagem "Pseudoterminal is at", e `Debug:GDBEnabled=yes` não abre a porta 3263; ou seja, o `setupPtyPipe()` não instala o pipe neste binário (`flycast-bin`, b23179cf) ou as opções `Debug.*` não chegam a ele. Execução sob pty (python `pty`), `stdbuf -o0` e `Verbosity=0` não mudaram nada. O binário está sem símbolos, sem `sh-elf-gdb`. Próximo passo: compilar o Flycast do ryzen com `Debug.SerialConsoleEnabled` verificado (ou um `printf` em `PTYPipe::write`/`setupPtyPipe`), ou provar o SCIF com um programa mínimo de DC.
 - Resultado: sem traço DC; sem diff DC x PC; determinismo (A-4) e DC≡Zeebo não medidos. Artefatos: `~/.hermes/cache/scratch/g3/{t3..t12,run2.sh,run3.sh,ptyrun.py,gdbq.py,order_trace.txt,kernel_trace.txt}`.
+
+## ZMOT=exact: demos 9 e 11 identicas ao PC (11/12)
+
+Causa do desvio da demo 9 (E-102): o port Zeebo remenda a animacao esqueletica (`tools/gen_patch.py`: `njMotSrc.c`,
+`njMotLinkSrc.c`, `pose.c`, `action.c`, `action_link.c`) para o ponto fixo Q16 de `zmotion.h` (`zmot_lerp_i32`, tabela
+1/span), otimizacao do ARM11 sem VFP. Os angulos saem 1-2 unidades de `Angle` diferentes do float do jogo (passo 32 da
+demo 9: 6846 no PC, 6844 no Zeebo) e, no E-102, a matriz do no do canhao entra em `consts.height` (`e102.c:2647`), logo na
+colisao. Sondas `la/ca/sa/lk/lb/lc/lw` nas funcoes do SDK ficaram vazias porque o Zeebo nao as executa.
+
+Teste: `ZMOT=exact` (so investigacao; `game.mk` + `gen_patch.py` zeram os remendos desses 5 arquivos; selo `.zmot_*`
+refaz os fontes remendados ao trocar o modo). Flags: `ZMOT=exact ZMAT=2 ZFMA=1 ZFLOATS=1 ZRZ=2 ZEXACT=2 TRACE=1 TRACE_DEMO=n`.
+- demo 9: 2038 passos identicos ao PC bit a bit; demo 11: 4362 passos identicos (1 tentativa cada, E=sim).
+Falta: demos 3/5/7 com ZMOT=exact, e a correcao de producao (caminho exato so durante a demo gravada) com custo no ARM11.

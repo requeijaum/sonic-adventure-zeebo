@@ -2245,6 +2245,11 @@ PATCHES = {
 
 def main():
     root, out = sys.argv[1], sys.argv[2]
+    if os.environ.get('ZMOT') == 'exact':
+        # animacao esqueletica como o original: sem os remendos de ponto fixo (zmotion.h)
+        for f in ('sdk/ninja/njMotSrc.c', 'sdk/ninja/njMotLinkSrc.c', 'src/draw/pose.c', 'src/draw/action.c',
+                  'src/draw/action_link.c'):
+            PATCHES[f] = []
     # arquivos de desenho no sabor Dreamcast (game.mk DC_SET): os rótulos
     # __asm__("_nome") são do SHC (prefixo _); no ARM o símbolo C não tem
     for f in DC_SET:
