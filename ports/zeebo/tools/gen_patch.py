@@ -780,7 +780,7 @@ PATCHES = {
          '    rest = 1.0F;\n',
          '    (void)inverse;\n'
          '    span = (Sint32)next->keyframe - (Sint32)key->keyframe;\n'
-         '    if (__builtin_expect(zstrip_anim_mode() >= 2, 0)) {\n'
+         '    if (__builtin_expect(!zmot_exact() && zstrip_anim_mode() >= 2, 0)) {\n'
          '        out[0] = key->key[0]; out[1] = key->key[1]; out[2] = key->key[2];\n'
          '        return;\n'
          '    }\n'
@@ -812,7 +812,7 @@ PATCHES = {
          'static void cubic_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,\n'
          '                         Float *out)\n'
          '{\n'
-         '    if (__builtin_expect(zstrip_anim_mode() >= 1, 0)) {\n'
+         '    if (__builtin_expect(!zmot_exact() && zstrip_anim_mode() >= 1, 0)) {\n'
          '        linear_vector(keys, index, count, out);\n'
          '        return;\n'
          '    }\n'),
@@ -822,7 +822,7 @@ PATCHES = {
          'static void cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,\n'
          '                         Angle *out)\n'
          '{\n'
-         '    if (__builtin_expect(zstrip_anim_mode() >= 1, 0)) {\n'
+         '    if (__builtin_expect(!zmot_exact() && zstrip_anim_mode() >= 1, 0)) {\n'
          '        linear_angles(keys, index, count, out);\n'
          '        return;\n'
          '    }\n'),
@@ -842,7 +842,7 @@ PATCHES = {
          'static void draw_linear_shape(NJS_OBJECT *obj);\n'
          'static void draw_cubic_shape(NJS_OBJECT *obj)\n'
          '{\n'
-         '    if (__builtin_expect(zstrip_anim_mode() >= 1, 0)) {\n'
+         '    if (__builtin_expect(!zmot_exact() && zstrip_anim_mode() >= 1, 0)) {\n'
          '        draw_linear_shape(obj);\n'
          '        return;\n'
          '    }\n'),
@@ -908,15 +908,22 @@ PATCHES = {
          '            }\n',
          '            if (key->keyframe == walk->frames - 1) {\n'
          '                next = mdata->p[i];\n'
-         '                rate = zmot_calc_t_float(walk->frame, (Sint32)key->keyframe, 1);\n'
+         '                rate = zmot_exact() ? walk->frame - key->keyframe\n'
+         '                                    : zmot_calc_t_float(walk->frame, (Sint32)key->keyframe, 1);\n'
          '            } else {\n'
-         '                rate = zmot_calc_t_float(walk->frame, (Sint32)key->keyframe,\n'
+         '                rate = zmot_exact() ? (walk->frame - key->keyframe) /\n'
+         '                                      (Float)(next->keyframe - key->keyframe)\n'
+         '                                    : zmot_calc_t_float(walk->frame, (Sint32)key->keyframe,\n'
          '                                         (Sint32)(next->keyframe - key->keyframe));\n'
          '            }\n'),
         ('                ax = x + (Angle)(dx * rate);\n'
          '                ay = y + (Angle)(dy * rate);\n'
          '                az = z + (Angle)(dz * rate);\n',
-         '                {\n'
+         '                if (zmot_exact()) {\n'
+         '                    ax = x + (Angle)(dx * rate);\n'
+         '                    ay = y + (Angle)(dy * rate);\n'
+         '                    az = z + (Angle)(dz * rate);\n'
+         '                } else {\n'
          '                    int tq = zmot_float_to_q16(rate);\n'
          '                    ax = x + (Angle)(((long long)dx * tq) >> 16);\n'
          '                    ay = y + (Angle)(((long long)dy * tq) >> 16);\n'

@@ -9,6 +9,18 @@ extern int zmot_step_far;
 extern int zlive_hierarchy_in_view(const void *obj, const void *mot, float pad, int *out_step_far);
 extern int zlive_point_in_view(float x, float y, float z, float radius);
 
+extern int demo_playing __attribute__((weak));
+
+/* demo gravada (attract): a animacao segue o float do jogo (t por FSRRA ao quadrado, lerp de Angle em float), sem o
+ * Q16 e sem os saltos de passo por distancia, para a demo bater com o PC/Dreamcast. Fora da demo, o ponto fixo */
+static inline int zmot_exact(void)
+{
+    return &demo_playing != 0 && demo_playing != 0;
+}
+
+/* t exato do ultimo zmot_calc_t_q16 (modo exato): o lerp seguinte o le */
+static float zmot_t_ex;
+
 static const unsigned int zmot_inv_span_q16[65] = {
     0u,     65536u, 32768u, 21845u, 16384u, 13107u, 10923u, 9362u,
     8192u,  7282u,  6554u,  5958u,  5461u,  5041u,  4681u,  4369u,
@@ -63,6 +75,19 @@ static inline int zmot_calc_t_q16(float frame, int k0, int span)
 {
     int dt_q16;
 
+    if (zmot_exact()) {
+        float dt = frame - (float)k0;
+
+        if (span > 0) {
+            float inverse = (float)span;
+
+            inverse = _builtin_fsrra(inverse);
+            inverse *= inverse;
+            dt *= inverse;
+        }
+        zmot_t_ex = dt;
+        return 0;
+    }
     if (__builtin_expect(zstrip_anim_mode() >= 2 || zmot_step_far, 0)) {
         return 0;
     }
@@ -80,6 +105,17 @@ static inline float zmot_calc_t_float(float frame, int k0, int span)
 {
     float dt;
 
+    if (zmot_exact()) {
+        dt = frame - (float)k0;
+        if (span > 0) {
+            float inverse = (float)span;
+
+            inverse = _builtin_fsrra(inverse);
+            inverse *= inverse;
+            dt *= inverse;
+        }
+        return dt;
+    }
     if (__builtin_expect(zstrip_anim_mode() >= 2 || zmot_step_far, 0)) {
         return 0.0f;
     }
@@ -95,6 +131,11 @@ static inline float zmot_calc_t_float(float frame, int k0, int span)
 
 static inline int zmot_lerp_i32(int a0, int a1, int t_q16)
 {
+    if (zmot_exact()) {
+        float rest = 1.0F - zmot_t_ex;
+
+        return (int)(((float)a0 * rest) + ((float)a1 * zmot_t_ex));
+    }
     return a0 + (int)((((long long)a1 - (long long)a0) * t_q16) >> 16);
 }
 
