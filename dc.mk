@@ -37,6 +37,21 @@ $(call check_host,$(if $(filter %/sh-elf-gcc,$(DOWNLOADS)),$(call unpacker,liblz
 ifneq ($(DC_GOALS),)
 include config/gcc.mk config/dreamcast.mk
 endif
+# TRACE=1: traco SA1TRACE v1 da demo de pad gravado, por SCIF2 (ports/trace/sa1_trace_dc.c). TRACE_DEMO=N forca
+# a demo N (impar), como no PC (native.mk) e no Zeebo (ports/zeebo/game.mk). So para investigacao: o build normal
+# nao compila nada disto e nao tem simbolo trace_. O make nao rastreia estas flags: use TRACE=1 num checkout
+# (ou apague build/dc) proprio, para nao misturar objetos
+ifneq ($(TRACE),)
+ifneq ($(DC_GOALS),)
+GCCFLAGS += -Wno-error=maybe-uninitialized -DSA1_TRACE -DSA1_TRACE_TARGET=\"DC\" -DSA1_TRACE_EMU=\"flycast\" \
+	-DSA1_TRACE_COMMIT=\"$(or $(TRACE_COMMIT),$(shell git rev-parse --short HEAD 2>/dev/null))\" -Iports/trace \
+	$(if $(TRACE_DEMO),-DSA1_TRACE_DEMO=$(TRACE_DEMO)) \
+	$(if $(TRACE_PROBE_STEPS),-DSA1_TRACE_PROBE_STEPS=$(TRACE_PROBE_STEPS)) \
+	$(if $(TRACE_PROBE_FROM),-DSA1_TRACE_PROBE_FROM=$(TRACE_PROBE_FROM)) \
+	$(if $(TRACE_SCBRR),-DSA1_TRACE_SCBRR=$(TRACE_SCBRR))
+DC_ADDED += 1st_read:ports/trace/sa1_trace.c 1st_read:ports/trace/sa1_trace_core.c 1st_read:ports/trace/sa1_trace_dc.c
+endif
+endif
 
 # The toolchain make builds has a receipt, request.txt, which its recipe
 # writes last: the sources, their lines of tools/SHA256SUMS, the host and
