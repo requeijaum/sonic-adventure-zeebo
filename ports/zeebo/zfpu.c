@@ -209,6 +209,7 @@ void njCalcPoint(void *m, zp3_t *src, zp3_t *dst)
     dst->z = x[2] * px + x[6] * py + x[10] * pz + x[14];
 }
 
+#ifndef ZEEBO_SDK_VECTOR
 void matrix_calc_point(zp3_t *point)
 {
     const float *x = native_xmtrx();
@@ -230,6 +231,7 @@ void matrix_calc_point(zp3_t *point)
     point->y = x[1] * px + x[5] * py + x[9] * pz + x[13];
     point->z = x[2] * px + x[6] * py + x[10] * pz + x[14];
 }
+#endif
 
 int32_t matrix_load_parent(void)
 {
@@ -461,16 +463,21 @@ float njUnitVector(zp3_t *v)
 }
 
 /* Primitivas vetoriais e de distancia de math.src / vector.src / mesh.src */
+#ifndef ZEEBO_SDK_VECTOR
 float vector_inner_product(zp3_t *a, zp3_t *b)
 {
     return a->x * b->x + a->y * b->y + a->z * b->z;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_inner_product_across(zp3_t *a, zp3_t *b)
 {
     return a->x * b->x + a->z * b->z;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_dot_from(zp3_t *from, zp3_t *a, zp3_t *b)
 {
     float fx = from->x, fy = from->y, fz = from->z;
@@ -478,27 +485,37 @@ float vector_dot_from(zp3_t *from, zp3_t *a, zp3_t *b)
            (a->y - fy) * (b->y - fy) +
            (a->z - fz) * (b->z - fz);
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_length_squared(float x, float y, float z)
 {
     return x * x + y * y + z * z;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float squared_length(float x, float y, float z, float w)
 {
     return x * x + y * y + z * z + w * w;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_magnitude(zp3_t *v)
 {
     return sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_magnitude_across(zp3_t *v)
 {
     return sqrtf(v->x * v->x + v->z * v->z);
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_unit(zp3_t *v, zp3_t *out)
 {
     float vx = v->x, vy = v->y, vz = v->z;
@@ -509,7 +526,9 @@ float vector_unit(zp3_t *v, zp3_t *out)
     out->z = vz * scale;
     return scale;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float vector_unit_across(zp3_t *v, zp3_t *out)
 {
     float vx = v->x, vz = v->z;
@@ -520,7 +539,9 @@ float vector_unit_across(zp3_t *v, zp3_t *out)
     out->z = vz * scale;
     return scale;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float point_distance_squared(zp3_t *from, zp3_t *to)
 {
     float dx = from->x - to->x;
@@ -528,31 +549,41 @@ float point_distance_squared(zp3_t *from, zp3_t *to)
     float dz = to->z - from->z;
     return dx * dx + dy * dy + dz * dz;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float point_distance_squared_across(zp3_t *from, zp3_t *to)
 {
     float dx = from->x - to->x;
     float dz = to->z - from->z;
     return dx * dx + dz * dz;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float mesh_point_distance2_across(zp3_t *from, zp3_t *to)
 {
     float dx = from->x - to->x;
     float dz = from->z - to->z;
     return dx * dx + dz * dz;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float point_distance(zp3_t *from, zp3_t *to)
 {
     return sqrtf(point_distance_squared(from, to));
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 float point_distance_across(zp3_t *from, zp3_t *to)
 {
     return sqrtf(point_distance_squared_across(from, to));
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 void point_project_centered(zp3_t *pos, zp3_t *out)
 {
     float z = pos->z;
@@ -562,6 +593,7 @@ void point_project_centered(zp3_t *pos, zp3_t *out)
     out->y = _nj_scr_aspect_y_ * scale * pos->y;
     out->x = _nj_scr_aspect_x_ * scale * pos->x;
 }
+#endif
 
 void njProjectScreen(float (*m)[16], zp3_t *p3, zp2_t *p2)
 {
@@ -802,6 +834,7 @@ void palette_mix(uint32_t *out, uint32_t *from, uint32_t *to, float share)
 }
 
 /* Somas ponderadas Catmull-Rom (njMotSrc / njMotLinkSrc / njCameraMotion) */
+#ifndef ZEEBO_SDK_VECTOR
 void weighted_sum(float *a, float *b, float *c, float *d,
                   float wa, float wb, float wc, float wd, float *out)
 {
@@ -813,7 +846,9 @@ void weighted_sum(float *a, float *b, float *c, float *d,
     out[1] = y;
     out[2] = z;
 }
+#endif
 
+#ifndef ZEEBO_SDK_VECTOR
 void weighted_sum_angles(int32_t *a, int32_t *b, int32_t *c, int32_t *d,
                          float wa, float wb, float wc, float wd, int32_t *out)
 {
@@ -832,6 +867,7 @@ void weighted_sum_angles(int32_t *a, int32_t *b, int32_t *c, int32_t *d,
         out[2] = z;
     }
 }
+#endif
 
 /* View, Camera, Clip, Mirror e Light do Ninja */
 void njClipZ(float n, float f)

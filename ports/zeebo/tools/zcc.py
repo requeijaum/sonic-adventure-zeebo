@@ -79,4 +79,8 @@ for a in rest:
         skip = 1
     else:
         nodeps.append(a)
-sys.exit(subprocess.run(cc + nodeps + ['-c', '-x', 'cpp-output', '-o', out, tmp]).returncode)
+# ZFMA=1: onde o PC junta o produto na soma (as releases r26 e r32 do SHC; a r10 nao junta nenhum), o ARM11 nao tem FMAC e
+# o GCC deixa o produto e a soma separados. O plugin de tools/gcc-zfma refaz a juncao do -ffp-contract=on como `fmaf`.
+plug = os.environ.get('ZFMA_PLUGIN', '')
+extra = ['-fplugin=' + plug] if plug and route[0] in ('r26', 'r32') else []
+sys.exit(subprocess.run(cc + nodeps + extra + ['-c', '-x', 'cpp-output', '-o', out, tmp]).returncode)

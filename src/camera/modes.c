@@ -1190,8 +1190,47 @@ static void camera_step_point(struct camera_view *view)
         camera_state->pos.z =
             camera_state->target.z + (view->distance * direction.z);
     }
+#ifdef SA1_TRACE
+    {
+        extern void trace_probe(const char *tag, int n, const unsigned *w);
+        float v[11] = {direction.x, direction.y, direction.z, view->distance, camera_state->pos.x, camera_state->pos.y, camera_state->pos.z, target.x, target.y, target.z, camera_state->target.y};
+        unsigned w[11];
+        int k;
+
+        for (k = 0; k < 11; k++) {
+            w[k] = *(unsigned *)&v[k];
+        }
+        trace_probe("cps", 11, w);
+    }
+#endif
     camera_push_out(&camera_state->pos);
+#ifdef SA1_TRACE
+    {
+        extern void trace_probe(const char *tag, int n, const unsigned *w);
+        float v[3] = {camera_state->pos.x, camera_state->pos.y, camera_state->pos.z};
+        unsigned w[3];
+        int k;
+
+        for (k = 0; k < 3; k++) {
+            w[k] = *(unsigned *)&v[k];
+        }
+        trace_probe("cpt", 3, w);
+    }
+#endif
     camera_ease(&camera, &camera_state->pos);
+#ifdef SA1_TRACE
+    {
+        extern void trace_probe(const char *tag, int n, const unsigned *w);
+        float v[3] = {camera_state->pos.x, camera_state->pos.y, camera_state->pos.z};
+        unsigned w[3];
+        int k;
+
+        for (k = 0; k < 3; k++) {
+            w[k] = *(unsigned *)&v[k];
+        }
+        trace_probe("cpu", 3, w);
+    }
+#endif
     if (!(Uint16)view->ang_x) {
         camera_sweep_unless_c(&camera, &camera_state->pos);
     }
@@ -2276,6 +2315,21 @@ void camera_step_path(struct camera_view *view)
         position.y = camera_state->pos.y + (move.y * blend);
         position.z = camera_state->pos.z + (move.z * blend);
     }
+#ifdef SA1_TRACE
+    {
+        extern void trace_probe(const char *tag, int n, const unsigned *w);
+        const float *f[7] = {&position.x, &target.x, &sit.x, &look.x, &stretch_focus.x, &nearest.x, &stretch_back.x};
+        unsigned w[21];
+        int i;
+
+        for (i = 0; i < 7; i++) {
+            w[i * 3] = *(const unsigned *)&f[i][0];
+            w[i * 3 + 1] = *(const unsigned *)&f[i][1];
+            w[i * 3 + 2] = *(const unsigned *)&f[i][2];
+        }
+        trace_probe("cpz", 21, w);
+    }
+#endif
     x = position.x - target.x;
     z = position.z - target.z;
     angles.y = (Angle)(atan2f(x, z) * ANGLE_PER_RADIAN) & 0xffff;

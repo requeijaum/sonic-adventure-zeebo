@@ -1,7 +1,7 @@
 /* Host proof for ports/zeebo/zrz.c: its integer arithmetic against the SSE unit set as the game's FPSCR is
  * (round toward zero, flush a tiny result, denormal operands kept: engine/native/runner.c set_fpu).
  *
- *   cc -std=c17 -O2 -o test_zrz test_zrz.c ../../zrz.c && ./test_zrz [PAIRS]
+ *   cc -std=c17 -O2 -mfma -o test_zrz test_zrz.c ../../zrz.c && ./test_zrz [PAIRS]
  *
  * NaN results compare as NaN only. Operand mix: random bits, equal and near-equal exponents (the
  * cancellation cases), special values, denormals, and small integers. mutate.sh plants one-line defects in
@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <xmmintrin.h>
+#include <immintrin.h>
 
 uint32_t zrz_fadd(uint32_t, uint32_t);
 uint32_t zrz_fsub(uint32_t, uint32_t);
@@ -19,6 +19,7 @@ uint32_t zrz_fdiv(uint32_t, uint32_t);
 uint32_t zrz_i2f(int32_t);
 uint32_t zrz_ui2f(uint32_t);
 uint32_t zrz_fsqrt(uint32_t);
+uint32_t zrz_fmaf(uint32_t, uint32_t, uint32_t);
 
 static uint64_t rs = 0x9e3779b97f4a7c15ull;
 static uint32_t rnd(void)
@@ -103,6 +104,27 @@ int main(int argc, char **argv)
             b = a ^ 0x80000000u ^ (rnd() % 3 == 0 ? (rnd() & 7) : 0); /* a + (-a), a - a, nearly */
         }
         fa = f_of(a), fb = f_of(b);
+        {
+            /* fmaf: c is anything, the negated product's neighbourhood (cancellation), or a far-off exponent */
+            uint32_t c = operand((int)(i / 7 + rnd()));
+            volatile float fc, q;
+
+            if (i % 3 == 0) {
+                volatile float pr = fa * fb;
+
+                c = near_of(u_of(pr)) ^ (rnd() % 2 ? 0u : 0x80000000u);
+                if (i % 9 == 0) {
+                    c = u_of(pr) ^ 0x80000000u ^ (rnd() & 3);
+                }
+            }
+            fc = f_of(c);
+            q = _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(fa), _mm_set_ss(fb), _mm_set_ss(fc)));
+            if (zrz_fmaf(a, b, c) != u_of(q) && !(nan_bits(zrz_fmaf(a, b, c)) && nan_bits(u_of(q)))) {
+                if (bad++ < 12) {
+                    printf("FALHA fmaf(%08x, %08x, %08x) = %08x, o FMA deu %08x\n", a, b, c, zrz_fmaf(a, b, c), u_of(q));
+                }
+            }
+        }
         r = fa + fb;
         check("fadd", a, b, zrz_fadd(a, b), u_of(r));
         r = fa - fb;
@@ -126,6 +148,6 @@ int main(int argc, char **argv)
         }
     }
     _mm_setcsr(csr);
-    printf("%ld pares x 7 operacoes: %ld falhas\n", n, bad);
+    printf("%ld pares x 8 operacoes: %ld falhas\n", n, bad);
     return bad != 0;
 }

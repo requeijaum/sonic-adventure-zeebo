@@ -294,3 +294,86 @@ u32 zrz_fsqrt(u32 x)
     }
     return pack(0, e2 / 2 + 127, (u32)r);
 }
+
+/* a * b + c in one rounding (SH-4 FMAC; the PC's FMA under the same MXCSR): exact sum of the 48-bit product and
+ * the addend in a 64-bit window with a jammed sticky bit, then truncated. A zero sum is +0 (round toward zero) */
+u32 zrz_fmaf(u32 a, u32 b, u32 c)
+{
+    u32 sp = (a ^ b) >> 31, sc = c >> 31;
+    int a_inf = (a << 1) == 0xff000000u, b_inf = (b << 1) == 0xff000000u, c_inf = (c << 1) == 0xff000000u;
+    int a_zero = (a << 1) == 0, b_zero = (b << 1) == 0, c_zero = (c << 1) == 0;
+    u32 ma, mb, mc, sign, mant;
+    int ea, eb, ec, lp, lc, l, d, t, e, sign_big, sign_small;
+    u64 p, big, small, r;
+
+    if (is_nan(a) || is_nan(b) || is_nan(c)) {
+        return QNAN;
+    }
+    if (a_inf || b_inf) {
+        if (a_zero || b_zero || (c_inf && sc != sp)) {
+            return QNAN;
+        }
+        return (sp << 31) | 0x7f800000u;
+    }
+    if (c_inf) {
+        return c;
+    }
+    if (a_zero || b_zero) {
+        if (c_zero) {
+            return sp == sc ? sp << 31 : 0u;
+        }
+        return ((c >> 23) & 255) ? c : sc << 31;
+    }
+    if (c_zero) {
+        return zrz_fmul(a, b);
+    }
+    unpack(a, &ma, &ea);
+    unpack(b, &mb, &eb);
+    unpack(c, &mc, &ec);
+    p = (u64)ma * mb;
+    t = top_bit(p);
+    lp = ea + eb - 300 + t;
+    lc = ec - 150 + 23;
+    if (lp >= lc) {
+        l = lp;
+        d = lp - lc;
+        big = p << (62 - t);
+        small = (u64)mc << (62 - 23);
+        sign_big = (int)sp;
+        sign_small = (int)sc;
+    } else {
+        l = lc;
+        d = lc - lp;
+        big = (u64)mc << (62 - 23);
+        small = p << (62 - t);
+        sign_big = (int)sc;
+        sign_small = (int)sp;
+    }
+    if (d >= 64) {
+        small = small != 0;
+    } else if (d > 0) {
+        u64 lost = small & (((u64)1 << d) - 1);
+
+        small >>= d;
+        if (lost) {
+            small |= 1;
+        }
+    }
+    if (sign_big == sign_small) {
+        r = big + small;
+        sign = (u32)sign_big;
+    } else if (big >= small) {
+        r = big - small;
+        sign = (u32)sign_big;
+    } else {
+        r = small - big;
+        sign = (u32)sign_small;
+    }
+    if (r == 0) {
+        return 0;
+    }
+    t = top_bit(r);
+    mant = t >= 23 ? (u32)(r >> (t - 23)) : (u32)(r << (23 - t));
+    e = l + t + 65;
+    return pack(sign, e, mant);
+}

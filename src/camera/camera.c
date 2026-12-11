@@ -759,7 +759,7 @@ static void camera_run_mode(struct task_work *work)
         w[8] = (unsigned)camera_state->ang_x;
         w[9] = (unsigned)camera_state->ang_y;
         w[10] = (unsigned)camera_state->ang_z;
-        w[11] = 0;
+        w[11] = (unsigned)(unsigned long)camera_control->step;
         trace_probe("cm1", 12, w);
     }
 #endif

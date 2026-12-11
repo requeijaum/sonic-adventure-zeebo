@@ -31,3 +31,26 @@ __wrap_\name:
     WRAP __aeabi_i2f,   zrz_i2f
     WRAP __aeabi_ui2f,  zrz_ui2f
     WRAP sqrtf,         zrz_fsqrt
+
+/* fmaf(a, b, c): the call the zfma plugin (tools/gcc-zfma) makes for a product the console fuses into its sum.
+ * Under a demo: one rounding toward zero (zrz_fmaf). Otherwise: the product and the sum as the game ran them before
+ * the plugin, through __aeabi_fmul and __aeabi_fadd (wrapped as above), so that off a demo nothing changes. */
+    .global fmaf
+    .type   fmaf, %function
+fmaf:
+    .ifndef ZRZ_ALWAYS
+    ldr     ip, =demo_playing
+    ldr     ip, [ip]
+    cmp     ip, #0
+    beq     1f
+    .endif
+    b       zrz_fmaf
+1:
+    push    {r4, lr}
+    mov     r4, r2
+    bl      __aeabi_fmul
+    mov     r1, r4
+    pop     {r4, lr}
+    b       __aeabi_fadd
+    .ltorg
+    .size   fmaf, . - fmaf

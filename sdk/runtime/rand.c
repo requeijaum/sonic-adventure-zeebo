@@ -22,12 +22,13 @@ int rand(void)
     trace_rand_last = (unsigned)value;
     trace_rand_site = (unsigned)__builtin_return_address(0);
     {
-        unsigned w[3];
+        unsigned w[4];
 
         w[0] = trace_rand_calls;
         w[1] = (unsigned)value;
         w[2] = trace_rand_site;
-        trace_probe("rd", 3, w);
+        w[3] = (unsigned)(void *)rand;
+        trace_probe("rd", 4, w);
     }
     return value;
 #else

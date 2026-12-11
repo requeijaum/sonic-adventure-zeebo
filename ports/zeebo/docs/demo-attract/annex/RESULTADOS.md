@@ -119,3 +119,19 @@ Nenhum traço DC, nenhuma captura ST-8 foi produzida. Evidência do levantamento
 - Sem Flycast+SCIF também não há captura do original (ST-8/LF-12 não decididos); A-4 (determinismo) e A-5 (GCC≡original) seguem **PARCIAL/não medidos**. AT-2 continua com o PC como referência.
 
 Próximos passos: (1) obter/compilar Flycast standalone fora do ZFS (< 1 GB de margem: liberar espaço com autorização); (2) baixar SH4ZAM; (3) implementar `sa1_trace_out` por SCIF sob `#ifdef SA1_TRACE` e o gancho de demo no DC; (4) rodar duas rodadas, trace_diff.py contra `d1_1`/`nf1_1`; (5) capturas nos marcos 300/900/1500/2100/2580.
+
+## Rodada de 11/12 (tarde): fusão em FMAC (ZFMA) e ajudas vetoriais do SDK (ZMAT=2)
+
+Medida contra o PC com fusão (`d1_1`), demo 1, build de investigação `ZMAT=2 ZFMA=1 ZFLOATS=1 ZRZ=2 ZEXACT=2`:
+
+| Passo | Primeiro desvio | Causa |
+|---|---|---|
+| antes (ZRZ + literais + TCNT1) | smp=31, `cy` (1 ulp) | `camera_step_point`: `pos.y = target.y + distance*direction.y` é uma FMA no PC |
+| ZFMA com o `fmaf` antigo | smp=31 (igual) | o link usava `ninja/fmaf.c` (`a*b+c` separado): o `integrate.py` enfraquece o símbolo do jogo e vence o do applet |
+| `fmaf` exato (`INTEGRATE_DROP += fmaf` com ZRZ) | **smp=100**, `vx` (1 ulp) | a investigar |
+
+- Plugin GCC `ports/zeebo/tools/gcc-zfma/zfma.cc`: refaz o `-ffp-contract=on` do GCC como `fmaf`, só nas fontes r26/r32 do SHC. Contra o GCC com FMA de verdade (`-mfpu=vfpv4`): 205 `.i`, 1543 FMAs, 3 funções com contagem diferente (duas por duplicação do otimizador, `iron_ball_step` por hoist). Regras do front end reproduzidas: `Float*Float + 0.5F` não funde, `Float*Float + Float` funde; com dois produtos tenta-se o primeiro e depois o segundo; `x*1.0F` é dobrado antes.
+- `zrz_fmaf` (`zrz.c`): FMA exata com arredondamento a zero, resultado minúsculo a zero; 20M triplas contra o FMA do SSE com RZ+FTZ: 0 falhas; mutantes mortos (o sobrevivente é equivalente).
+- `fmaf` do `zrz_wrap.S`: exato durante a demo (ou sempre com ZRZ=2), `fmul`+`fadd` fora dela.
+- `ZMAT=2` (18 funções vetoriais do SDK/asm2c em vez das nativas sem FIPR/FSRRA) não mudou o traço sozinho; fica como opção de investigação.
+- Custo no ARM11 ainda não medido.
