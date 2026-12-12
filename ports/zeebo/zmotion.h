@@ -13,10 +13,18 @@ extern int demo_playing __attribute__((weak));
 
 /* demo gravada (attract): a animacao segue o float do jogo (t por FSRRA ao quadrado, lerp de Angle em float), sem o
  * Q16 e sem os saltos de passo por distancia, para a demo bater com o PC/Dreamcast. Fora da demo, o ponto fixo */
+#ifdef ZEEBO_EXACT_DEMO
 static inline int zmot_exact(void)
 {
     return &demo_playing != 0 && demo_playing != 0;
 }
+#else
+/* build sem ZEXACT (o normal): o caminho rapido de sempre, sem leitura de demo_playing */
+static inline int zmot_exact(void)
+{
+    return 0;
+}
+#endif
 
 /* t exato do ultimo zmot_calc_t_q16 (modo exato): o lerp seguinte o le */
 static float zmot_t_ex;
