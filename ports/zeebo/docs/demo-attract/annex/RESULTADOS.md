@@ -222,3 +222,13 @@ Armadilhas de build: o make nao rastreia ZMAT/ZFLOATS/ZFMA/ZRZ/TRACE: trocar qua
 (touch nos .c nao refaz `asm.o`, do integrate.py: "multiple definition of njTranslate"). `ZRZ=1` travava no boot: o desvio
 condicional de `sqrtf` ia para `__real_sqrtf`, que nao existe no link (apos --wrap) e resolvia para o proprio wrapper;
 `sqrtf` agora e sempre o de arredondamento a zero. `ZRZW=1/2` (so investigacao) isolou isso.
+
+### Builds de release (11/12, AUDIO=1, sem TRACE/PROF; 0 simbolos `trace_` nos dois)
+- normal (sem flags): `sa1g.normal.new.mod` `a1f967655fb8065f…`. O hash mudou em relacao a `4ecbf92492bdbef5…` (que segue
+  guardado em `sa1g.normal.mod`) por mudancas de producao desta investigacao: `zsys.c` segura o TCNT1 durante a demo
+  (`ztmu_tcnt1_ref`). Mesmo comportamento fora da demo: zeebx `bench` 45 s = 17593 M instrucoes, 1327 voltas, 1325 quadros GL nos dois.
+- demo exata: `sa1g.demoexact.mod` `e92d33fd7ad9cfea…` (`ZMAT=2 ZFMA=1 ZFLOATS=1 ZRZ=1 ZEXACT=2`). zeebx `bench` 120 s com o
+  titulo de depuracao: 49205 M contra 49203 M instrucoes do normal, mesmos 3556 quadros (a demo nao entra nessa janela).
+- `build/zeebo/sa1g.mod` restaurado para o normal novo. Pendente (nao feito): o `make dc` normal (`NONMATCHING && !DREAMCAST` em
+  `src/draw/model.c`), a comparacao DC x PC da demo 5 ignorando `rl`, o `TRACE_DEMO` que nao forca a demo no DC (7/9/11 no DC), e
+  as imagens de 0,5 s (opcao 2).
