@@ -199,3 +199,26 @@ Falta: demos 3/5/7 com ZMOT=exact, e a correcao de producao (caminho exato so du
 - Diff DC x PC (`--partial --classify --per-field`) e DC x Zeebo: **única divergência `rl` no passo 0** (PC/Zeebo 0, DC 0x2f5c); `rn rs md fl px..vz cx..cc ax..az` e entradas iguais nos 2580 passos. Classe ESTADO_INICIAL.
 - Causa de rn 82 / fl 752 / câmera 650 / física 661+ / md 1029: **o TCNT1 do console** (relógio livre em `timer_elapsed()` do `stage_run_action`: o passo extra `frame_step==1 && timer_elapsed()>=limit` ocorre conforme a duração do frame, muda a fase de `frame_step` e os `rand`). Pinado como memória (o que o PC/Zeebo fazem), toda a cascata some. Ou seja, nem FPU SH-4 (FMAC/FSRRA/denormais) nem conta: a física do Flycast bate bit a bit com o PC em 2580 passos. A diferença é de ambiente (tempo real do hardware).
 - `rl` = `trace_rand_last` (`sdk/runtime/rand.c`, último valor de `rand()` desde o boot, 16 bits); `sa1_trace.c` zera só `rs` (srand_calls) ao iniciar o traço, não `rl`. O PC inicia direto na demo (nenhum rand antes → 0); no DC o jogo passa por logo/título/filme e chama `rand()` antes (valor 0x5f55 no 1º disco, 0x2f5c neste: muda com o layout/duração do boot, é constante entre rodadas do mesmo disco). Estado de sessão do boot, não física: **diferença legítima de ambiente**; o `rn` (contagem desde o `srand(0)` da demo) e todos os `rand` seguintes são iguais. Sugestão (não aplicada): zerar `trace_rand_last` junto com `rs` no início do traço para o diff dar IGUAL.
+
+## Correcao no Zeebo: as 6 demos identicas ao PC, custo medido (11/12)
+
+Configuracao final (so durante a demo gravada; fora dela o jogo segue o caminho rapido):
+`ZMAT=2 ZFMA=1 ZFLOATS=1 ZRZ=1 ZEXACT=2` + animacao esqueletica exata em runtime (`zmot_exact()`, `zmotion.h`: t por FSRRA^2 e lerp de
+Angle em float; Q16 fora da demo). Validacao com `TRACE=1 TRACE_DEMO=n` contra os tracos do PC (`trace_diff --partial`):
+- demo 1: 2580 passos identicos; demo 3: 3277; demo 7: 2732; demo 9: 2038; demo 11: 4362 (1 tentativa, E=sim).
+- demo 5: sem diferenca em nenhum passo que existe nos dois tracos (14401 do PC, 19 tentativas completas + 418 passos da 20a);
+  o PC e o Zeebo cortam sem E (a demo 5 reinicia em loop), entao o veredito e "igual no trecho comparavel".
+
+Dreamcast (G3): demo 1 e demo 3 identicas ao PC bit a bit (so `rl`@0 na demo 1, rand do boot do console). A demo 5 do DC
+roda 83174 passos em 114 tentativas sem E (nao avanca para 7/9/11), e o `TRACE_DEMO=n` do DC tocou a demo 1: pendente.
+
+Achado do custo (`zeebx bench`, instrucoes ARM11 por quadro GL, mesmo conteudo nos dois lados):
+- fora da demo (300 s virtuais, 9091/9092 quadros): A (producao atual) 426 mil; corrigido (ZRZ=1) 457 mil: +7,3%.
+- ZRZ=2 (arredondamento a zero sempre): 686 mil vs 445 mil em 45 s: +54%; por isso a producao usa ZRZ=1 (RZ so na demo).
+- dentro da demo (TRACE_DEMO=1, 150 s, ambos com o overhead do traco): 16,6 M vs 9,8 M por quadro: ~+6,8 M instrucoes
+  por quadro (~13 ms a 528 MHz). Estimativa: o traco entra nos dois valores e a contagem de quadros mistura demo e pos-demo.
+
+Armadilhas de build: o make nao rastreia ZMAT/ZFLOATS/ZFMA/ZRZ/TRACE: trocar qualquer uma exige apagar `build/zeebo/game`
+(touch nos .c nao refaz `asm.o`, do integrate.py: "multiple definition of njTranslate"). `ZRZ=1` travava no boot: o desvio
+condicional de `sqrtf` ia para `__real_sqrtf`, que nao existe no link (apos --wrap) e resolvia para o proprio wrapper;
+`sqrtf` agora e sempre o de arredondamento a zero. `ZRZW=1/2` (so investigacao) isolou isso.
