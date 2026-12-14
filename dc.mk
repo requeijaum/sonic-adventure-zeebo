@@ -45,7 +45,7 @@ ifneq ($(TRACE),)
 ifneq ($(DC_GOALS),)
 GCCFLAGS += -Wno-error=maybe-uninitialized -DSA1_TRACE -DSA1_TRACE_TARGET=\"DC\" -DSA1_TRACE_EMU=\"flycast\" \
 	-DSA1_TRACE_COMMIT=\"$(or $(TRACE_COMMIT),$(shell git rev-parse --short HEAD 2>/dev/null))\" -Iports/trace \
-	$(if $(TRACE_DEMO),-DSA1_TRACE_DEMO=$(TRACE_DEMO)) \
+	$(if $(TRACE_DEMO),-DSA1_TRACE_DEMO=$(TRACE_DEMO) -DSA1_DEBUG_TITLE=0) \
 	$(if $(TRACE_PROBE_STEPS),-DSA1_TRACE_PROBE_STEPS=$(TRACE_PROBE_STEPS)) \
 	$(if $(TRACE_PROBE_FROM),-DSA1_TRACE_PROBE_FROM=$(TRACE_PROBE_FROM)) \
 	$(if $(TRACE_SCBRR),-DSA1_TRACE_SCBRR=$(TRACE_SCBRR))

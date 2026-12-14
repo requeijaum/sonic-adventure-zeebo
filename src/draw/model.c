@@ -250,12 +250,13 @@ Bool draw_in_view_any_step(Float x, Float y, Float z, Float radius)
      * the bottom test's y by the side tests' scale, and its FMUL FR7,FR3 at
      * 0x8c039d82 multiplies _nj_scr_aspect_y_ by cx for the top test's
      * scale */
-#ifdef NONMATCHING
+#if defined(NONMATCHING) && !defined(DREAMCAST)
     {
         /* o teste de z da esfera antes de transformar x e y: o que esta atras
          * da camera ou alem do far (a maioria dos objetos) sai com 3 produtos
          * em vez de 9. mesmas contas e mesma ordem do njCalcPoint, entao o
-         * mesmo z */
+         * mesmo z. so no PC nativo: native_xmtrx e do runner dele (make dc
+         * define NONMATCHING e DREAMCAST juntos e linka sem essa funcao) */
         extern float *native_xmtrx(void);
         const float *xm = native_xmtrx();
         Float cz =
