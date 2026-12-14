@@ -232,3 +232,36 @@ condicional de `sqrtf` ia para `__real_sqrtf`, que nao existe no link (apos --wr
 - `build/zeebo/sa1g.mod` restaurado para o normal novo. Pendente (nao feito): o `make dc` normal (`NONMATCHING && !DREAMCAST` em
   `src/draw/model.c`), a comparacao DC x PC da demo 5 ignorando `rl`, o `TRACE_DEMO` que nao forca a demo no DC (7/9/11 no DC), e
   as imagens de 0,5 s (opcao 2).
+
+### G3-G (14/12, ideapad+ryzen): DC demos 7, 9 e 11 pelo SCIF; imagens de 0,5 s (opcao 2)
+
+- **Causa do `TRACE_DEMO` nao forcar a demo no DC**: `dc.mk` passava `-DSA1_TRACE_DEMO=N` mas nao `-DSA1_DEBUG_TITLE=0`, e o
+  gancho fica em `title_setup()` (`src/progress/title.c:693`), que so e alcancado no caminho do titulo de depuracao. Corrigido
+  em `dc.mk`. Trocar a demo nao pede rebuild completo: apagar `build/dc/src/progress/title.o` e `build/dc/src/system/timer.o`,
+  `TRACE=1 TRACE_DEMO=N make dc-order` e `make dc-disc` (os ~7061 objetos ficam; `dc-order` refaz as tabelas de `1st_read` e o
+  `dc-disc` religa as 254 imagens, verifica e publica o BIN).
+- **Flycast no ryzen**: `run_flycast_until.sh` (para quando a linha `E` aparece; o Flycast ignora `TERM`, encerrar com `INT`).
+  ~4,4 passos/s nas demos 7 e 9 e ~10,5 na demo 11 (xvfb/llvmpipe, 640x480). Config 320x240 testada e descartada (mais lenta,
+  ~3/s). A captura da demo 7 em 600 s (`runs/dc_d7d`) gerou 4909 linhas T em 2 tentativas; a 1a (`dc7_1.trace`) tem 2732 passos
+  com `E=sim`.
+- **DC x PC (`trace_diff.py --ignore rl`)**:
+  - demo 7: `dc7_1.trace` 2732 passos, E ok, `#demo=7 #stage=12 #char=5 #rec_hash=d4f1053051ba1f78`;
+    `identicos: 2732 passos ... bit a bit (menos rl)`.
+  - demo 9: `dc9_1.trace` 2038 passos, E ok, `#demo=9 #stage=2 #char=6 #rec_hash=11e48d34b18a40a1`;
+    `identicos: 2038 passos ... (menos rl)`.
+  - demo 11: `dc11_1.trace` 4362 passos, E ok, `#demo=11 #stage=1 #char=7 #rec_hash=0a5b2f8e36f6b97d`; **DIVERGE no passo
+    3875** (tentativa 0): primeiro campo `ay` (DC `aefb`, PC `aefc`, -1 unidade), depois `vx/vy/vz` (3998/13/445 ulps);
+    contexto 3872..3874 iguais. Classe PARCIAL (`NUMERICA_OU_LOGICA`); demos 1, 3, 7 e 9 seguem identicas bit a bit.
+  - demo 5: `dc5_1.trace` 14410 passos em 20 tentativas, sem `E` (corte por tempo; ultima linha `T` parcial aparada em
+    `scif_clean.out`), `#demo=5 #stage=5 #char=3 #rec_hash=b1df276d235664a1`; nos 14410 passos comuns com o PC (17955
+    passos, 25 tentativas) nao ha diferenca ignorando `rl`; veredito "igual no trecho comparavel" (a demo reinicia em loop,
+    mesma ressalva do Zeebo).
+- **Imagens de 0,5 s (opcao 2)**: 86 pares PC x Zeebo em `SSD500/sa1-demo/images/demo1/` (`pc_XXXX.png`, `zb_XXXX.bmp`,
+  `index.tsv`), smp 0,30,...,2550 (2 passos por quadro, 30 fps). Mapeamento verificado em 7 pontos: arquivo do dump (1-based) =
+  246 + smp//2 (indice zero-based = 245 + smp//2); PC `pic-NNNN-tTICK.png` com NNNN=242+smp//2 e TICK=110+smp. Gerador:
+  `ports/zeebo/tools/demotrace/make_images.py` (base automatica por casamento em 80x60 cinza; sondas 300/900/1500/1800, vota
+  so as confiaveis; testes em `test_demotrace.py`). Dump: rodada zeebx de 80 s virtuais (`gl/zb_d1_force80`, 1949 BMPs) com o
+  build Zeebo forcando demo 1 via TRACE=1 TRACE_DEMO=1 DEBUG_TITLE=0 sobre os objetos do build demoexact (so title/main/trace
+  refeitos; `build/zeebo` restaurado do backup depois, demoexact sha `e92d33fd7ad9cfea…`). Conferido visualmente em smp
+  0/1200/2400: mesmos timers (1:53, 21:53, 41:53) e aneis; texto do HUD em PT-BR no Zeebo x JP no PC e pequenos deslocamentos
+  de camera sao esperados (diff cinza 80x60 mediana 17,5 nos 86 pares).
