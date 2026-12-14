@@ -18,6 +18,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import make_images  # noqa: E402
 import trace_diff  # noqa: E402
 import trace_parse as tp  # noqa: E402
 from trace_classify import classify  # noqa: E402
@@ -199,6 +200,25 @@ class DiffTests(unittest.TestCase):
         a, b = parsed(sa), parsed(sb)
         self.assertIsNone(trace_diff.first_divergence(a, b))
 
+    def test_ignore_field(self):
+        sa, sb = make_steps(), make_steps()
+        sb[0]['rl'] ^= 1  # rand do boot no passo 0, um campo so
+        a, b = parsed(sa), parsed(sb)
+        self.assertEqual(must_diverge(a, b).fields, ['rl'])
+        self.assertIsNone(trace_diff.first_divergence(a, b, frozenset({'rl'})))
+        with tempfile.TemporaryDirectory() as d:
+            pa, pb = os.path.join(d, 'a'), os.path.join(d, 'b')
+            for p, st in ((pa, sa), (pb, sb)):
+                with open(p, 'w') as f:
+                    f.write('\n'.join(render(st)) + '\n')
+            run = lambda *x: subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'trace_diff.py'), *x],
+                                            capture_output=True, text=True)
+            self.assertEqual(run(pa, pb).returncode, 1)
+            r = run(pa, pb, '--ignore', 'rl')
+            self.assertEqual(r.returncode, 0)
+            self.assertIn('menos rl', r.stdout)
+            self.assertEqual(run(pa, pb, '--ignore', 'zz').returncode, 2)
+
     def test_performance_and_determinism(self):
         sa, sb = make_steps(2580), make_steps(2580)
         sb[2500]['px'] ^= 4
@@ -346,6 +366,59 @@ class CParityTests(unittest.TestCase):
             with open(os.path.join(d, name.lower()), 'rb') as fh:
                 data = fh.read()
             self.assertEqual((len(data), f'{tp.fnv1a64(data):016x}'), (size, h), name)
+
+
+class ImagePairTests(unittest.TestCase):
+    """Alinhamento das imagens de 0,5 s: PC (passo smp) x dump do zeebx."""
+
+    def test_pc_picture_name(self):
+        self.assertEqual(make_images.pc_picture_name(0), 'pic-0242-t110.png')
+        self.assertEqual(make_images.pc_picture_name(30), 'pic-0257-t140.png')
+        self.assertEqual(make_images.pc_picture_name(600), 'pic-0542-t710.png')
+        self.assertEqual(make_images.pc_picture_name(2550), 'pic-1517-t2660.png')
+
+    def test_sample_steps_30(self):
+        self.assertEqual(list(make_images.sample_steps(2580, 30)),
+                         list(range(0, 2580, 30)))
+        self.assertEqual(len(list(make_images.sample_steps(2580, 30))), 86)
+
+    def test_zb_frame_for(self):
+        self.assertEqual(make_images.zb_frame_for(0, 245), 245)
+        self.assertEqual(make_images.zb_frame_for(300, 245), 395)
+        self.assertEqual(make_images.zb_frame_for(600, 245), 545)
+        self.assertEqual(make_images.zb_frame_for(2550, 245), 1520)
+
+    def test_find_base_with_synthetic_dump(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest('PIL ausente')
+
+        tmp = tempfile.mkdtemp(prefix='demotrace_img_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        pc = os.path.join(tmp, 'pc')
+        zb = os.path.join(tmp, 'zb')
+        os.makedirs(pc)
+        os.makedirs(zb)
+
+        def tile(seed):
+            im = Image.new('L', (16, 12))
+            px = im.load()
+            for y in range(12):
+                for x in range(16):
+                    px[x, y] = ((x * 7 + y * 13 + seed * 29) % 256)
+            return im
+
+        base = 20
+        # zb frames: 00001..00060; frame zero-based i == base + smp//2 tem a cena do smp
+        for i in range(60):
+            tile(i).save(os.path.join(zb, f'{i + 1:05d}.bmp'))
+        for smp in (30, 60):
+            f = smp // 2 + 1
+            name = f'pic-{242 + f - 1:04d}-t{110 + smp}.png'
+            tile(base + smp // 2).save(os.path.join(pc, name))
+        got = make_images.find_base(pc, zb, probes=(30, 60), guess=base)
+        self.assertEqual(got, base)
 
 
 if __name__ == '__main__':

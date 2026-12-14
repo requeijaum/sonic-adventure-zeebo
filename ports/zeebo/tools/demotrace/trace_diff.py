@@ -2,8 +2,10 @@
 """Diff de dois tracos SA1TRACE v1: alinha pelo indice da amostra (smp), compara so os campos de simulacao,
 bit a bit (tolerancia zero, D-3), e aponta o primeiro passo e campo que divergem, com contexto.
 
-  trace_diff.py A.trace B.trace [--context N] [--classify] [--partial] [--per-field]
+  trace_diff.py A.trace B.trace [--context N] [--classify] [--partial] [--per-field] [--ignore f1,f2]
 --partial aceita traco sem a linha E (corte por tempo); sem ela a sessao incompleta e INVALIDA.
+--ignore tira os campos listados da comparacao (ex.: rl, o rand do boot que fica no cabecalho nao;
+  so serve para isolar um campo ja explicado, e o texto diz que ele foi ignorado).
 Saida: 0 identicos, 1 divergentes, 2 sessao invalida (nao compara, D-6).
 """
 from __future__ import annotations
@@ -41,7 +43,7 @@ def _ulps(a: int, b: int) -> int:
     return abs(key(a) - key(b))
 
 
-def first_divergence(a: Trace, b: Trace) -> Divergence | None:
+def first_divergence(a: Trace, b: Trace, ignore: frozenset[str] = frozenset()) -> Divergence | None:
     """primeiro (tentativa, smp) em que os campos de simulacao diferem; so a primeira tentativa e a que a
     gravacao define sem ambiguidade, as seguintes dependem de onde a primeira terminou"""
     sa, sb = a.by_key, b.by_key
@@ -51,19 +53,22 @@ def first_divergence(a: Trace, b: Trace) -> Divergence | None:
             return Divergence(smp, [], {}, sb[key], 'passo_faltante_em_a', att)
         if key not in sb:
             return Divergence(smp, [], sa[key], {}, 'passo_faltante_em_b', att)
-        diff = [k for k in REPORT_ORDER if sa[key][k] != sb[key][k]]
+        diff = [k for k in REPORT_ORDER if k not in ignore and sa[key][k] != sb[key][k]]
         if diff:
             return Divergence(smp, diff, sa[key], sb[key], 'valor', att)
     return None
 
 
-def per_field_first(a: Trace, b: Trace, att: int = 0) -> dict[str, tuple[int, int, int] | None]:
+def per_field_first(a: Trace, b: Trace, att: int = 0,
+                    ignore: frozenset[str] = frozenset()) -> dict[str, tuple[int, int, int] | None]:
     """por campo de simulacao: (primeiro smp que difere, valor em a, valor em b) na tentativa att, ou None"""
     sa, sb = a.by_key, b.by_key
     keys = sorted(k for k in set(sa) & set(sb) if k[0] == att)
     out: dict[str, tuple[int, int, int] | None] = {}
     for f in REPORT_ORDER:
         out[f] = None
+        if f in ignore:
+            continue
         for k in keys:
             if sa[k][f] != sb[k][f]:
                 out[f] = (k[1], sa[k][f], sb[k][f])
@@ -112,6 +117,7 @@ def main(argv: list[str]) -> int:
     classify = False
     partial = False
     per_field = False
+    ignore: frozenset[str] = frozenset()
     args = []
     it = iter(argv)
     for x in it:
@@ -123,6 +129,13 @@ def main(argv: list[str]) -> int:
             partial = True
         elif x == '--per-field':
             per_field = True
+        elif x == '--ignore':
+            fields = [f for f in next(it).split(',') if f]
+            bad = [f for f in fields if f not in SIM_FIELDS or f == 'smp']
+            if bad:
+                print(f'INVALIDA: campo ignorado desconhecido: {", ".join(bad)}')
+                return 2
+            ignore = frozenset(fields)
         else:
             args.append(x)
     if len(args) != 2:
@@ -136,15 +149,20 @@ def main(argv: list[str]) -> int:
         return 2
     for w in compare_headers(a, b):
         print('AVISO:', w)
-    d = first_divergence(a, b)
+    if ignore:
+        print(f'AVISO: campos ignorados na comparacao: {", ".join(sorted(ignore))}')
+    d = first_divergence(a, b, ignore)
     if d is None:
-        print(f'identicos: {len(a.steps)} passos de simulacao iguais bit a bit ({a.header["target"]} x {b.header["target"]})')
+        print(f'identicos: {len(a.steps)} passos de simulacao iguais bit a bit ({a.header["target"]} x {b.header["target"]})'
+              + (f' (menos {", ".join(sorted(ignore))})' if ignore else ''))
         return 0
     print(describe(d, a, b, ctx))
     if per_field:
         print('  primeiro passo em que cada campo diverge (tentativa 0):')
-        for f, v in per_field_first(a, b).items():
-            print(f'    {f:<3} ' + ('igual em todos os passos comparados' if v is None else f'smp={v[0]:<5} {v[1] & 0xffffffff:08x} vs {v[2] & 0xffffffff:08x}'))
+        for f, v in per_field_first(a, b, ignore=ignore).items():
+            shown = 'ignorado' if f in ignore else ('igual em todos os passos comparados' if v is None else
+                                                    f'smp={v[0]:<5} {v[1] & 0xffffffff:08x} vs {v[2] & 0xffffffff:08x}')
+            print(f'    {f:<3} ' + shown)
     if classify:
         from trace_classify import classify as cl
         r = cl(d, a, b)
