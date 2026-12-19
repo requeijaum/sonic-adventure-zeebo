@@ -174,6 +174,17 @@ void zstrip_viewport_size(int *w, int *h)
     *h = vp_h;
 }
 
+/* o plano de fundo do Kamui (njSetBackColor -> kmSetBackGroundPlane): tres cores
+ * ARGB nos cantos cima-esq, cima-dir e baixo-esq; o quarto canto sai do plano */
+static unsigned zback_col[3] = {0, 0, 0};
+
+void zstrip_set_back_colors(unsigned c0, unsigned c1, unsigned c2)
+{
+    zback_col[0] = c0 & 0xffffffu;
+    zback_col[1] = c1 & 0xffffffu;
+    zback_col[2] = c2 & 0xffffffu;
+}
+
 void zstrip_render3d_size(int *w3d, int *h3d, int *is_auto)
 {
     *w3d = sub3d_w > 0 ? sub3d_w : vp_w;
@@ -3437,6 +3448,67 @@ void zscene_init(void)
  * profundidade da janela é (1 - z) / 2: maior 1/w dá menor profundidade, então
  * o teste é LEQUAL com clear em 1. */
 
+/* o plano de fundo do quadro, antes de qualquer geometria: c0 no canto superior
+ * esquerdo, c1 no superior direito, c2 no inferior esquerdo; o inferior direito
+ * e a soma dos dois menos o superior esquerdo, como o Scene::back_plane do PC */
+static void draw_back_plane(unsigned c0, unsigned c1, unsigned c2)
+{
+    static const GLfixed qxyz[12] = {
+        0, 0, 0,
+        640 << 16, 0, 0,
+        0, 480 << 16, 0,
+        640 << 16, 480 << 16, 0,
+    };
+    GLubyte col[16];
+    unsigned corner = 0;
+    int shift;
+    int i;
+
+    for (shift = 0; shift < 24; shift += 8) {
+        int left = (int)((c0 >> shift) & 255u);
+        int right = (int)((c1 >> shift) & 255u);
+        int below = (int)((c2 >> shift) & 255u);
+        int sum = right + below - left;
+
+        if (sum < 0) {
+            sum = 0;
+        } else if (sum > 255) {
+            sum = 255;
+        }
+        corner |= (unsigned)sum << shift;
+    }
+    {
+        const unsigned cs[4] = {c0, c1, c2, corner};
+
+        for (i = 0; i < 4; i++) {
+            col[i * 4 + 0] = (GLubyte)((cs[i] >> 16) & 255u);
+            col[i * 4 + 1] = (GLubyte)((cs[i] >> 8) & 255u);
+            col[i * 4 + 2] = (GLubyte)(cs[i] & 255u);
+            col[i * 4 + 3] = 255;
+        }
+    }
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_BLEND);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_FOG);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrthox(0, 640 << 16, 480 << 16, 0, SCREEN_NEAR, SCREEN_FAR);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glVertexPointer(3, GL_FIXED, 0, qxyz);
+    glColorPointer(4, GL_UNSIGNED_BYTE, 0, col);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+}
+
 void zscene_game_frame(void)
 {
     if (zdraw_config_once) {
@@ -3478,6 +3550,17 @@ void zscene_game_frame(void)
     glClearDepthx(1 << 16);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (zback_col[0] != 0 || zback_col[1] != 0 || zback_col[2] != 0) {
+        if (zback_col[0] == zback_col[1] && zback_col[0] == zback_col[2]) {
+            glClearColor((float)((zback_col[0] >> 16) & 255u) / 255.0f,
+                         (float)((zback_col[0] >> 8) & 255u) / 255.0f,
+                         (float)(zback_col[0] & 255u) / 255.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+        } else {
+            draw_back_plane(zback_col[0], zback_col[1], zback_col[2]);
+            gl_shadow_reset();
+        }
+    }
     glDepthFunc(GL_LEQUAL);
 }
 

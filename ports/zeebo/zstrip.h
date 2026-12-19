@@ -79,6 +79,9 @@ int zninja_scene_tex_count(void);
 void zscene_init(void);
 void zscene_gl_init(void);
 void zscene_game_frame(void);
+/* cor de fundo do quadro vinda de kmSetBackGroundPlane (ARGB, azul no byte baixo):
+ * tres cantos como o njSetBackColor do original (cima-esq, cima-dir, baixo-esq) */
+void zstrip_set_back_colors(unsigned c0, unsigned c1, unsigned c2);
 void zscene_frame(uint32_t tick);
 void zninja_frame(uint32_t tick);
 
@@ -122,6 +125,8 @@ void zaudio_frame(uint32_t tick);
 int zfile_open(struct _IShell *shell);
 void zfile_close(void);
 int zfile_is_loose(const char *path);
+/* caminho a passar ao IMedia se o arquivo é solto (no app ou no cartão SD) */
+int zfile_loose_path(const char *path, char *out, int cap);
 int zfile_size(const char *path);
 int zfile_read(const char *path, void *dst, int cap);
 int zfile_write(const char *path, const void *src, int len);
@@ -136,6 +141,14 @@ void *zfile_handle_open(const char *path);
 void zfile_handle_close(void *h);
 int zfile_handle_read(void *h, void *dst, int len);
 int zfile_handle_seek(void *h, int offset);
+/* diagnostico do teste fisico (fs:/card0/sa1_diag.log; fallback udata/) */
+void zdiag_ev(const char *tag, const char *name, int a, int b, int c, int d);
+void zdiag_probe(void);
+void zdiag_tick(unsigned now_ms);
+void zdiag_close(void);
+void zdiag_mp3(const char *kind, const char *name, const char *path, int mode, int code, int ms);
+void zdiag_mp3_done(const char *name, const char *path, int mode, int ms);
+void zdiag_mp3_err(const char *kind, const char *name, int cmd, int status);
 int zdc_selftest(void);
 void zsys_frame(void);
 int zsys_pad_x(void);

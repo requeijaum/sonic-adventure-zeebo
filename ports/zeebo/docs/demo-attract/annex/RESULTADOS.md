@@ -265,3 +265,73 @@ condicional de `sqrtf` ia para `__real_sqrtf`, que nao existe no link (apos --wr
   refeitos; `build/zeebo` restaurado do backup depois, demoexact sha `e92d33fd7ad9cfea…`). Conferido visualmente em smp
   0/1200/2400: mesmos timers (1:53, 21:53, 41:53) e aneis; texto do HUD em PT-BR no Zeebo x JP no PC e pequenos deslocamentos
   de camera sao esperados (diff cinza 80x60 mediana 17,5 nos 86 pares).
+
+### G3-H (15/12, madrugada): attract natural do GDI JP original vs PC/Zeebo; causa do fundo preto (kmSetBackGroundPlane)
+
+- **Referencia original capturada**: Flycast com o GDI JP original (`orig/sa1jp.gdi`, sem patch de trace) + `flycast-capture`,
+  `record:rawvid` via FIFO para x264 CRF20 e audio emulado (`SA1_AUDIO_DUMP`, `SA1_VIDEO_MARKERS`). Saida em
+  `SSD500/sa1-demo/videos/orig_jp/run1/`: `capture_video.mp4` (640x480, 30 fps, 39142 quadros, 1304.733 s), `audio.raw`,
+  `video_markers.tsv`; amostras JPG 2 fps em `live_ref/` (ate 00:23). O capture foi encerrado com SIGINT as 00:23:54 (rc=137 no
+  wrapper `timeout`, mp4 finalizado e ffprobe valido).
+- **Sequencia natural do original JP (vista nas amostras e por casamento de imagem com os videos PC)**:
+  1. boot + evento 0 (dialogo Tails/Sonic/Amy na Egg Carrier) -> demo 1 (Sonic, Speed Highway) ~24-67 s da captura live;
+     os quadros casam com `pc/demo1.mp4` (faixa PC 0..1244; MAD mediano ~7,5, minimo 2,6, picos ate 22 em
+     transicoes/particulas).
+  2. logo/titulo ~84-90 s; evento 2 (Mystic Ruins) ~100-176 s; demo 3 (Tails, Ice Cap snowboard) **178.5-233 s**.
+     Casamento quadro a quadro com `pc/demo3.mp4`: live 178.5 s -> PC frame 0, live 233 s -> PC frame 1625; MAD mediano
+     6,3 (min 1,2; picos ate 24 em transicoes de nevoa/particulas). O trecho final da Tails junto a cerca (44-54 s) e
+     igual no original: nao e regressao.
+  3. logo/titulo ~242-255 s; evento 4 (Mystic Ruins) e demo 5 (Knuckles, Red Mountain) a partir de ~305 s.
+     O original **entra em loop de GAME OVER**: Knuckles cai, aparece GAME OVER, a demo reinicia e repete indefinidamente
+     (305-1070 s+), sem nunca avancar para as demos 7/9/11. Os quadros casam com `pc/demo5.mp4` nos varios ciclos
+     (MAD mediano 2,5; min 0,4; picos ate 8,7 nas trocas de tentativa); bate com `engine/tests/dreamcast.md`
+     ("Knuckles restarted after 1,046, 654 and 654 samples on both the release build and the original disc"). Portanto o
+     "Knuckles caindo toda hora" e comportamento do disco original, nao regressao do decomp/port. Consequencia: demo 7
+     (Amy), demo 9 (E-102) e demo 11 (Big) nao sao alcancaveis pelo attract natural; foram verificadas a parte
+     no run_skip5 (abaixo).
+  4. A demo 11 no PC e uma pescaria normal: linha 25 m -> 4 m, peixe aparece ~20 s, termina ~60 s e Big anda; nao ha
+     teleporte no trace (posicao constante de 8-59 s e o estado de pesca, md=21/23/24).
+- **Bug real do Zeebo (demo 3, fundo preto no lugar do claro)**: `ports/zeebo/zkamui.c` tinha `STUB(kmSetBackGroundPlane)` e
+  `zscene_game_frame()` em `zstrip.c` sempre limpava `glClearColor(0,0,0,1)`. A Ice Cap act 2 chama
+  `njSetBackColor(0xcccccc,0xdddddd,0xeeeeee)` no SKY_START e, quando o sky object e omitido na transicao de nevoa
+  (`player_work[0]->pos.y > -FOG_CLOSING || player_work[0]->pos.y < -FOG_OPENED`, ou seja, fora da faixa
+  [-FOG_OPENED, -FOG_CLOSING]; ~44-50 s da demo), o original/PC mostra o back color claro; o Zeebo mostrava preto.
+- **Correcao (uncommitted, working tree)**: `zstrip_set_back_colors(c0,c1,c2)` guarda as 3 cores ARGB; `kmSetBackGroundPlane`
+  em `zkamui.c` le `uBaseRGB.dwPacked` (offset 24 do KMVERTEX0) dos 3 vertices e chama o setter; `zscene_game_frame` usa
+  `glClearColor` se as 3 cores sao iguais ou desenha um quad de tela cheia com gradiente (3 cantos + canto inferior direito
+  = direita+baixo-esquerda-esquerda, saturado, como `Scene::back_plane` do PC), com depth/blend/textura/fog desligados e
+  `gl_shadow_reset()` ao final. Vale para qualquer estagio que use `njSetBackColor` (stg01 beach act2 `0x444cff`, stg02 Windy
+  modo branco `0xffffff`, stg04 highway, stg08 icecap, etc.), nao so a demo 3.
+- **Validacao do fix**: build `make -C ports/zeebo` (7 s) + `game.mk mod` demo 3 (756/756 objetos, 58 s) com
+  `TRACE=1 TRACE_DEMO=3 ZMAT=2 ZFMA=1 ZFLOATS=1 ZRZ=1 ZEXACT=2 AUDIO=1`; captura `zeebx-headless` GPU (155 s) e encode
+  `_gpu`/`_sync_gpu`; comparacao ORIGINAL/PC/ZEEBO em 20,30,44,46,48,50,51,52,53 s: o fundo claro agora aparece no ZEEBO em
+  44-50 s, sem pretos indevidos (restam diferencas sutis de tom/neve). Videos antigos da demo 3 preservados em
+  `~/.hermes/cache/scratch/videos_tmp/old_zeebo_demo3/`; demos Zeebo 1,5,7,9,11 foram recapturadas com o fix (log em
+  `~/.hermes/cache/scratch/videos_tmp/zb_gpu_bgfix_job.log`; backup dos antigos em `old_zeebo_bgfix_all/`).
+- **Verificacao das demos 7, 9 e 11 no original JP (skip5)**: como a demo 5 original entra em loop, foi feita uma copia do GDI
+  JP em `~/.hermes/cache/scratch/videos_tmp/orig_skip5/` com o primeiro sample de `K_KNUCK.BIN` trocado por `0xffffffff`
+  (end marker; o GDI original nao foi tocado). Isso encerra a demo 5 no primeiro passo e o attract avanca: demo 7 (Amy/Shelter)
+  em ~720-765 s da captura live, demo 9 (E-102/Windy) em ~882-920 s, demo 11 (Big/Beach) em ~993-1065 s. Captura em
+  `SSD500/sa1-demo/videos/orig_jp/run_skip5/` (`capture_video.mp4` 640x480, 30 fps, 37330 quadros, 1244.333 s; `live_ref/`).
+  Casamento de imagem 32x24 cinza contra `pc/demoN.mp4`:
+  - demo 7: live 720->PC frame 40 ... live 766->PC frame 1341, MAD mediano 2,5 (min 1,1; max 9,8); Amy parada depois
+    dos ~10 s e igual no original JP.
+  - demo 9: live 882->PC frame 0 ... live 920->PC frame 1015, MAD mediano 9,6 (min 1,1; picos ate 22,8 em HUD/efeitos);
+    progressao de quadros identica.
+  - demo 11: live 993->PC frame 19 ... live 1064->PC frame 2132, MAD mediano 3,3 (min 1,3; max 14,3); a pescaria
+    (linha 25->4 m, peixe ~20 s, Big andando depois) e igual no original JP.
+  Com 1/3 (live_ref do run1), 5 (loop original) e 7/9/11 (run_skip5), **todas as 6 demos gravadas batem com o disco JP
+  original**; nao ha regressao de logica do decomp/port. As diferencas visiveis apontadas (Tails na cerca, Knuckles caindo,
+  Amy parada, Big "pulando") sao comportamento do proprio jogo original.
+- **Zeebo com o fix, todos os videos**: as 6 demos foram recapturadas em GPU com o applet corrigido e reencodadas
+  (`demoN_gpu.mp4`/`demoN_sync_gpu.mp4` no SSD; backups dos antigos em `scratch/videos_tmp/old_zeebo_demo3/` e
+  `old_zeebo_bgfix_all/`); `_sync_gpu` mantem os mesmos 1290/1639/3600/1366/1019/2181 quadros do PC; os `_gpu` teem audio.
+  A montagem `videos/side_by_side/demoN_3up.mp4` foi refeita com o Zeebo corrigido (backup antigo em `old_side_by_side_bgfix/`).
+  Conferido visualmente em amostras de 1/3/5/7/9/11: sem tela preta/fundo cobrindo cena; demo 3 com o fundo claro em 44-50 s.
+- **Gates executados** (working tree, sem commit): `make -C ports/zeebo` OK, `ports/zeebo/check.sh` OK (applet swaps=173,
+  texturas=9; pad e timer OK), `make -C ports/zeebo host-selftest` PASSED, `novfp.sh build/zeebo/sa1g.elf` 0 VFP. O
+  `hash_ref check`/`CHECK_GAME=1` e o rebuild de release normal nao foram rodados (build atual e TRACE demo11 + flags de
+  investigacao; fullset intocado com `sa1n.mod` `4ecbf924...`). Evidencias em `SSD500/sa1-demo/videos/orig_jp/evidence/`.
+- **Pendente neste bloco**: rodar `hash_ref check`/gates de release num build normal `AUDIO=1` com o fix e decidir com o Rafael
+  se publica/instala; manter a limpeza pendente ate o OK dele (nada de `/mnt/200GB/dctmp_av`, `build/zeebo` ou logs foi
+  apagado).

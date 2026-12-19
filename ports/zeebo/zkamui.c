@@ -11,6 +11,7 @@
  * ignorados, então a assinatura exata não importa para a ABI do ARM. */
 
 void zlog(const char *what, const char *name, int value);
+void zstrip_set_back_colors(unsigned c0, unsigned c1, unsigned c2);
 #define STUB(name) int name() { zlog("km", #name, (int)__builtin_return_address(0)); return 0; }
 
 /* fim de frame e estado de render */
@@ -50,7 +51,28 @@ STUB(kmStopDisplayFrameBuffer)
 STUB(kmAdjustDisplayCenter)
 STUB(kmSetStrideWidth)
 STUB(kmSetBorderColor)
-STUB(kmSetBackGroundPlane)
+/* njSetBackColor -> kmSetBackGroundPlane: os tres vertices guardam a cor ARGB de
+ * cada canto do plano de fundo (cima-esq, cima-dir, baixo-esq) no KMVERTEX0 */
+struct zkmvertex0 {
+    unsigned ctrl;
+    float x, y, z;
+    unsigned r0, r1;
+    unsigned color;
+    unsigned r2;
+};
+int kmSetBackGroundPlane(void *pVertex[3], int type, int size)
+{
+    unsigned c[3];
+    int i;
+
+    (void)type;
+    (void)size;
+    for (i = 0; i < 3; i++) {
+        c[i] = (pVertex && pVertex[i]) ? ((struct zkmvertex0 *)pVertex[i])->color : 0u;
+    }
+    zstrip_set_back_colors(c[0], c[1], c[2]);
+    return 0;
+}
 STUB(kmSetBackGroundRenderState)
 STUB(kmfGetInternalSystemMetrics)
 STUB(kmfSetFatalErrorCallback)

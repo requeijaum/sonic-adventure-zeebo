@@ -282,6 +282,9 @@ warm     src/collision/collision.c collision_register
 warm     sdk/ninja/njMultiMatrix.c njMultiMatrix
 warm     sdk/shinobi/mpdrv.c       mpdrv_make_devicedata
 warm     src/player/player.c       player_accel_ground
+warm     src/collision/polygon.c   sweep_touch
+warm     src/system/pad.c          pad_scan
+warm     src/player/player.c       player_turn_to_world
 warm     src/draw/sprite.src       sprite_send_facing
 warm     src/collision/world.c     world_list_near
 warm     src/player/tails.c        tails_sway_step
@@ -339,12 +342,10 @@ warm     src/player/tails.c        tails_step
 warm     sdk/ninja/njMem.c         njMemCopy
 warm     src/enemy/spina.c         spina_c_step
 warm     src/player/player.c       player_step_up
-warm     src/system/pad.c          pad_scan
 warm     src/system/present.c      marks_first
 warm     src/system/task.c         heap_alloc
 warm     src/draw/action_link.c    action_link_transform
 warm     sdk/ninja/njDetMatrix.c   njDetMatrix
-warm     src/player/player.c       player_turn_to_world
 warm     src/collision/collision.c shape_get_center
 warm     src/draw/action.c         action_sample_vector
 warm     sdk/runtime/memcpy.c      memcpy
@@ -362,7 +363,6 @@ warm     src/collision/polygon.c   strip_next
 warm     src/player/sonic.c        sonic_sway_step
 warm     src/collision/polygon.c   box_walk_start
 warm     src/object/ring.c         ring_step
-warm     src/collision/polygon.c   sweep_touch
 warm     sdk/ninja/njGenerateFogTable3.c njGenerateFogTable3
 warm     src/effect/particle.c     particle_draw_all
 warm     src/collision/mesh.src    mesh_find_heights
@@ -376,7 +376,6 @@ warm     src/draw/model.src        bake_admit
 warm     src/object/common.c       model_draw
 warm     src/system/present.c      state_put
 warm     src/camera/camera.c       camera_task_step
-warm     src/player/player.c       player_collide_world
 warm     sdk/shinobi/pdmain.c      pdExecPeripheralServer
 warm     sdk/ninja/njUnitMatrix.c  njUnitMatrix
 warm     sdk/ninja/njCalcVector.c  transform_by
@@ -402,6 +401,7 @@ warm     sdk/ninja/kmvertex_kamui_lib.c kmSetVertexRenderState
 warm     sdk/ninja/njModelE.c      _njEasyDrawModel
 warm     sdk/ninja/njNearClippingLine.c njNearClippingLine
 warm     src/collision/polygon.c   collision_mesh_update
+warm     src/player/player.c       player_collide_world
 
 # the last code: the Ninja forms E-101 mkII's blur and arm trails draw by,
 # then collision's index of the static meshes, which their sides' and
