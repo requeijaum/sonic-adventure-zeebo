@@ -278,15 +278,138 @@ def build_voices_zva(src_dir: str, dst_zva: str, jobs: int, target_hz: int = 160
                 fh.write(w)
 
 
+SPLIT_SD_DIR = "games/sa1"
+CARD0_ACCESS = 0x0101414E
+
+
+def mif_has_dependency(path: str, clsid: int) -> bool:
+    """1 se o .mif tem o class record de 8 bytes (clsid, 0) que o BREW le como dependencia."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return False
+    if len(data) < 0x20:
+        return False
+    table, count = struct.unpack_from("<II", data, 0x10)
+    if table + (count + 1) * 4 > len(data):
+        return False
+    bounds = struct.unpack_from(f"<{count + 1}I", data, table)
+    for start, end in zip(bounds, bounds[1:]):
+        if end - start == 8 and end <= len(data):
+            cls, zero = struct.unpack_from("<II", data, start)
+            if cls == clsid and zero == 0:
+                return True
+    return False
+
+
+def write_split_readme(dst_root: str, mod_id: str, mod_names: list[str]) -> None:
+    mods = "\n".join(
+        f"     mod/{mod_id}/{name}   (+ {name[:-4]}.sig)" for name in mod_names
+    ) or f"     mod/{mod_id}/<modulo>.mod"
+    text = f"""Sonic Adventure 1 - pacote dividido (instalacao no console + assets no cartao SD/USB)
+
+1) INSTALAR NO CONSOLE (~23 MiB)
+   As pastas mif/ e mod/ ficam na raiz do cartao SD (ou pendrive USB) de instalacao:
+     mif/{mod_id}.mif
+{mods}
+   No Zeebo (porta de diagnostico ativa):
+     EMAPPLET > Field Test > Memory Copy  e reinicie.
+   So mif/ e mod/ sao copiados para a eNAND; e o tamanho que passa pelo ZeeboMCP
+   se o jogo for aberto pela Z-Wheel (os 30-60 MB livres da NAND aguentam ~23 MiB).
+   O Memory Copy le fs:/card0/ fixo (mif/mod/lctsys); se o pendrive USB cair em
+   outro fs:/cardN, ele nao aparece na lista dele.
+
+2) CARTAO/PENDRIVE DE JOGO (fica no console o tempo todo)
+   A pasta games/ fica na raiz do mesmo volume (ou copie sd/games/ gerado por
+   --layout split-sd para a raiz do cartao/pendrive):
+     games/sa1/  (paks, mp3 grandes, zva)
+   O Memory Copy ignora games/; ele nao vai para a eNAND.
+
+3) COMO O JOGO ACHA OS ARQUIVOS
+   Ao abrir um asset, o port procura primeiro em fs:/mod/{mod_id}/ (pacote unificado)
+   e, se nao achar, em fs:/cardN/games/sa1/ no volume removivel. No boot o
+   zcard_pick() experimenta N=0..7 (fs:/card0/games/sa1/sa1_ovl.pak ou o diretorio
+   games/sa1/) e usa o primeiro que existir; sem nada, fica card0. O .mif traz a
+   dependencia 0x0101414E (AEECLSID_CARD0_ACCESS) no recurso (0x5000,3) e o modulo
+   pede privilegios 0xFFFF (formato do Zeebo Backup v0.12).
+
+4) OPCIONAL (abrir pela Z-Wheel)
+   Cadastrar o applet no catalogo (tt_game_info) e, se recusar por memoria,
+   acrescentar 0x0BE07003 = 35403000 em mod/274755/minmemnode.dat
+   (valor copiado do Ridge Racer, nao medido para o SA1).
+
+5) DIAGNOSTICO
+   O port procura o pacote em fs:/card0..card7 (o pendrive USB pode nao cair no
+   card0) e grava fs:/cardN/sa1_diag.log na raiz do volume escolhido (medidas de
+   leitura, sonda de escrita, slots, streams de MP3 e RAM); se o firmware negar
+   escrita no volume, cai para udata/sa1_diag.log. Apague o arquivo antes de um
+   teste limpo e traga o pendrive/cartao para ler o log no PC. Detalhes da build
+   em ports/zeebo/docs/split-sd-e-mif-card0.md.
+"""
+    with open(os.path.join(dst_root, "LEIA-ME-split-sd.txt"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def split_sd_layout(dst_root: str, mod_id: str) -> None:
+    """Reorganiza o pacote unificado montado em dst_root no layout dividido.
+
+    install/: mif/<id>.mif e mod/<id>/<mod>.mod (+ .sig vazio se faltar, + capa .png)
+    sd/: games/sa1/ com todo o resto (paks, mp3 soltos, zva, ...).
+    """
+    install = os.path.join(dst_root, "install")
+    mif_dir = os.path.join(dst_root, "mif")
+    mod_root = os.path.join(dst_root, "mod")
+    mod_dir = os.path.join(mod_root, mod_id)
+    install_mif = os.path.join(install, "mif")
+    install_mod = os.path.join(install, "mod", mod_id)
+    sd_games = os.path.join(dst_root, "sd", *SPLIT_SD_DIR.split("/"))
+    for d in (install_mif, install_mod, sd_games):
+        os.makedirs(d, exist_ok=True)
+    for fn in sorted(os.listdir(mif_dir)):
+        src = os.path.join(mif_dir, fn)
+        if os.path.isfile(src):
+            shutil.move(src, os.path.join(install_mif, fn))
+    for fn in sorted(os.listdir(mod_dir)):
+        src = os.path.join(mod_dir, fn)
+        if not os.path.isfile(src):
+            continue
+        low = fn.lower()
+        if low.endswith((".mod", ".png", ".sig")):
+            shutil.move(src, os.path.join(install_mod, fn))
+        else:
+            shutil.move(src, os.path.join(sd_games, fn))
+    for fn in os.listdir(install_mod):
+        if fn.endswith(".mod"):
+            sig = os.path.join(install_mod, fn[:-4] + ".sig")
+            if not os.path.exists(sig):
+                open(sig, "wb").close()
+    mod_names = sorted(fn for fn in os.listdir(install_mod) if fn.endswith(".mod"))
+    shutil.rmtree(mif_dir, ignore_errors=True)
+    shutil.rmtree(mod_root, ignore_errors=True)
+    mif_path = os.path.join(install_mif, f"{mod_id}.mif")
+    if not mif_has_dependency(mif_path, CARD0_ACCESS):
+        sys.exit(
+            f"ERRO: {mif_path} nao tem a dependencia 0x{CARD0_ACCESS:08X} "
+            "(rode ports/zeebo/tools/gen_mif.py atual e copie o .mif gerado)"
+        )
+    write_split_readme(dst_root, mod_id, mod_names)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src_mod_dir")
     ap.add_argument("dst_game_dir")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--bgm-max-pak-kb", type=int, default=512)
+    ap.add_argument("--layout", choices=("unified", "split-sd"), default="unified",
+                    help="unified: tudo em mod/<id>/ (eNAND/zeebx); split-sd: install/ minima "
+                         "(mif+mod) + sd/games/sa1/ com os assets para o cartao SD frontal")
     ap.add_argument("--sync-code", action="store_true",
                     help="Atualiza apenas .mod, .mif, sa1_ovl.pak e sa1_bin.pak (ptbr.ztx) em <1 s")
     args = ap.parse_args()
+    if args.sync_code and args.layout != "unified":
+        sys.exit("ERRO: --sync-code so vale com --layout unified")
 
     src_mod = os.path.abspath(args.src_mod_dir)
     mod_id = os.path.basename(src_mod)
@@ -461,6 +584,23 @@ def main():
 
     # Remove pasta temporaria de trabalho apos gerar tudo
     shutil.rmtree(work_dir, ignore_errors=True)
+
+    if args.layout == "split-sd":
+        split_sd_layout(dst_root, mod_id)
+        print()
+        for label, sub in (
+            ("instalar no console (mif+mod)", "install"),
+            ("cartao SD (sd/games/sa1)", os.path.join("sd", *SPLIT_SD_DIR.split("/"))),
+        ):
+            base = os.path.join(dst_root, sub)
+            files = [os.path.join(dp, f) for dp, _, fns in os.walk(base) for f in fns]
+            size = sum(os.path.getsize(p) for p in files)
+            print(f"{label:30s}: {len(files):4d} arquivos, {size / (1024 * 1024):6.2f} MiB -> {base}")
+            if sub == "install" and size > 32 * 1024 * 1024:
+                print("AVISO: install/ passou de 32 MiB; o heap do console e o ZeeboMCP podem nao aguentar")
+        print(f"\n=== PACOTE SPLIT-SD PRONTO: {dst_root} ===")
+        print("Instrucoes em LEIA-ME-split-sd.txt")
+        return
 
     # Relatorio final da distribuicao
     final_files = [os.path.join(dp, f) for dp, _, fns in os.walk(dst_root) for f in fns]

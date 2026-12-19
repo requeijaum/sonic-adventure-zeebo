@@ -68,6 +68,7 @@ static void sa1z_Parar(TSa1Z *me)
     me->rodando = FALSE;
     zaudio_shutdown();
     zhid_close();
+    zdiag_close();
     zfile_close();
     ISHELL_CancelTimer(me->a.m_pIShell, NULL, (void *)me);
     if (me->tem_gl) {
@@ -83,6 +84,7 @@ static void sa1z_Iniciar(TSa1Z *me)
         return;
     }
     zfile_open(me->a.m_pIShell);
+    zdiag_probe();
     me->tem_gl = sa1_egl_iniciar(&me->egl, me->a.m_pIShell, me->tela);
     if (!me->tem_gl) {
         sa1z_Parar(me);
@@ -96,11 +98,14 @@ static void sa1z_Iniciar(TSa1Z *me)
         /* orçamento do heap do app: no console, o número que falta medir */
         DBGPRINTF("sa1z: ram livre=%u total=%u maior bloco=%u", livre, total,
                   maior);
+        zdiag_ev("boot", "ram livre/total/maior", (int)livre, (int)total, (int)maior, 0);
     }
     /* o som depende de flag de compilacao (AUDIO=1); o log diz qual dos dois este .mod tem */
 #ifdef ZAUDIO_OFF
+    zdiag_ev("boot", "audio_ligado", 0, 0, 0, 0);
     DBGPRINTF("sa1z: audio DESLIGADO (ZAUDIO_OFF; AUDIO=1 liga)");
 #else
+    zdiag_ev("boot", "audio_ligado", 1, 0, 0, 0);
     DBGPRINTF("sa1z: audio ligado");
 #endif
     syTmrInit();
@@ -421,6 +426,7 @@ static void sa1z_Timer(IApplet *pi)
     if (!me->rodando) {
         return;
     }
+    zdiag_tick((unsigned)t_cb);
     if (ZGAME_PRESENT) {
         static int need_clear = 1;
         static int idle;

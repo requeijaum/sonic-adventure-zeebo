@@ -177,6 +177,7 @@ As frentes abaixo podem ser trabalhadas em paralelo quando não disputarem o dir
 - [ ] Auditar o relatório local `relatorio-qualidade-audio-e-sdcard-2026-12-04.md` contra fontes primárias. Media/channel sharing, custo de CPU, conversão ADX→IMA, privilégios, caminhos e comportamento de ZeeboMCP precisam de comprovação; ausência de strings ou mesma taxa de amostragem não prova compatibilidade nem áudio sem perdas.
 - [ ] O orçamento do estudo subestima o pak PT: `2,96 MiB` previstos contra `~9,59 MiB` reais. Mantidas as demais premissas, a projeção sobe para `~614,5–631,0 MiB`; recalcular com os arquivos finais e medir, não apresentar como pacote construído.
 - [ ] Antes de propor implementação/instalação, validar layout, limites de NAND, streaming e escrita de saves em ambiente seguro e hardware. `.tmp → Remove → Rename` não é atomicidade garantida: definir recuperação para interrupção entre cada etapa. Não editar firmware, MIF, Z-Wheel ou o cartão sem autorização apropriada.
+- [x] (19/12/2026) Layout dividido implementado e validado no zeebx: `install/` ≈23,1 MiB (`mif` de 13.396 B no formato do Zeebo Backup v0.12 — título id 20, ícones 21/23, privilégios `0xFFFF`, dependência `0x0101414E` em `(0x5000,3)` — e `.mod` 23,07 MiB) e `sd/games/sa1/` com os assets; `zfile.c` com fallback local→cartão, `zaudio.c` com `fname` 96 B, `pack_enand.py --layout split-sd`. Falta validar no console físico (leitura de `fs:/card0`, streaming de MP3 do cartão, velocidade); ver `split-sd-e-mif-card0.md`.
 
 ### F. Aceitação em Zeebo físico
 

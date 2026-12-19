@@ -610,9 +610,10 @@ static int vol_to_gain(int v)
 
 typedef struct {
     IMedia *m;
-    char loopfile[48];
-    char fname[48];
-    int loop;           /* ao acabar, tocar loopfile para sempre */
+    char fname[96];     /* caminho que o IMedia abre: relativo ou fs:/card0/games/sa1/... */
+    char loopsrc[48];   /* nome original do laço (para zfile_size/zfile_read) */
+    char src[48];       /* nome original da faixa */
+    int loop;           /* ao acabar, tocar o laço para sempre */
     int gain;           /* 0..256 */
     unsigned char *buf; /* voz/efeito: o .wav em memória */
     int key;            /* efeito: canal MIDI ou porta de sequência dono */
@@ -621,6 +622,7 @@ typedef struct {
     int looped;         /* repete até a nota acabar */
     unsigned char *buf2; /* efeito sustentado: o trecho de laço, em memória */
     int len2;
+    int zmode;          /* diagnostico: 0 nenhum, 1 ZMM_FILE_NAME (file), 2 ZMM_BUFFER (buf) */
     uint32 start_ms;    /* instante do IMEDIA_Play (para zADXT_GetTime) */
     uint32 dur_ms;      /* duracao estimada do WAV em memoria (fallback de fim) */
     unsigned int rate;  /* Hz da faixa (44100 MP3; WAV lido do cabeçalho) */
@@ -661,6 +663,7 @@ static void nat_free(ZNat *n)
     n->done = 0;
     n->looped = 0;
     n->dur_ms = 0;
+    n->zmode = 0;
 }
 
 /* Corrige tamanhos 0xffffffff gravados por pipe do ffmpeg nos WAVs (.zva/.zsf)
@@ -748,7 +751,14 @@ static void nat_notify(void *user, AEEMediaCmdNotify *c)
 {
     ZNat *n = (ZNat *)user;
 
+    if (n != 0 && n->m != 0 && c != 0 && c->nCmd == ZMM_CMD_PLAY &&
+        c->nStatus != ZMM_STATUS_DONE && c->nStatus != 0 && c->nStatus != 1) {
+        zdiag_mp3_err("notify", n->src, (int)c->nCmd, (int)c->nStatus);
+    }
     if (n != 0 && c != 0 && c->nCmd == ZMM_CMD_PLAY && c->nStatus == ZMM_STATUS_DONE) {
+        if (n->zmode != 0 && n->start_ms != 0) {
+            zdiag_mp3_done(n->src, n->fname, n->zmode - 1, (int)(GETUPTIMEMS() - n->start_ms));
+        }
         n->done = 1;
     }
     if (n != 0 && n->m != 0 && n->loop == 2 && n->buf2 != 0 && c != 0 &&
@@ -781,36 +791,47 @@ static void nat_notify(void *user, AEEMediaCmdNotify *c)
         n->loop = 0;
         n->done = 0;
         n->looped = 1;
-        for (i = 0; n->loopfile[i] != 0 && i < 47; i++) {
-            n->fname[i] = n->loopfile[i];
+        for (i = 0; n->loopsrc[i] != 0 && i < 47; i++) {
+            n->src[i] = n->loopsrc[i];
         }
-        n->fname[i] = 0;
-        if (zfile_is_loose(n->fname)) {
+        n->src[i] = 0;
+        if (zfile_loose_path(n->src, n->fname, (int)sizeof n->fname)) {
             md.clsData = ZMM_FILE_NAME;
             md.pData = (void *)n->fname;
             md.dwSize = 0;
+            n->zmode = 1;
         } else {
-            int lsz = zfile_size(n->fname);
+            int lsz = zfile_size(n->src);
 
             if (n->buf != 0) {
                 FREE(n->buf);
                 n->buf = 0;
             }
             if (lsz <= 0 || (n->buf = (unsigned char *)MALLOC((uint32)lsz)) == 0 ||
-                zfile_read(n->fname, n->buf, lsz) != lsz) {
+                zfile_read(n->src, n->buf, lsz) != lsz) {
                 if (n->buf != 0) {
                     FREE(n->buf);
                     n->buf = 0;
                 }
+                zdiag_mp3("loop", n->src, n->fname, 1, -5, 0);
                 return;
             }
             md.clsData = ZMM_BUFFER;
             md.pData = n->buf;
             md.dwSize = (uint32)lsz;
+            n->zmode = 2;
         }
-        if (IMEDIA_SetMediaData(n->m, &md) == AEE_SUCCESS) {
-            IMEDIA_SetMediaParm(n->m, ZMM_PARM_PLAY_REPEAT, 0, 0); /* 0: sem fim */
-            IMEDIA_Play(n->m);
+        {
+            Sint32 rc = IMEDIA_SetMediaData(n->m, &md);
+
+            if (rc == AEE_SUCCESS) {
+                IMEDIA_SetMediaParm(n->m, ZMM_PARM_PLAY_REPEAT, 0, 0); /* 0: sem fim */
+                rc = IMEDIA_Play(n->m);
+            }
+            zdiag_mp3("loop", n->src, n->fname, n->zmode - 1, (int)rc, 0);
+            if (rc == AEE_SUCCESS) {
+                n->start_ms = GETUPTIMEMS();
+            }
         }
     }
 }
@@ -841,58 +862,73 @@ static int native_name(const char *name, const char *ext, char *out, int cap)
 }
 
 /* toca file (MP3 do disco) em n; loopname != 0: depois dele, o laço */
-static int nat_start_file(ZNat *n, const char *file, const char *loopname, int gain)
+static int nat_start_file(ZNat *n, const char *file, const char *loopname, int gain, const char *kind)
 {
     AEEMediaData md;
     int i;
+    int rc;
+    uint32 t0 = GETUPTIMEMS();
 
     nat_free(n);
-    if (audio_shell == 0 ||
-        ISHELL_CreateInstance(audio_shell, AEECLSID_MEDIA, (void **)&n->m) != AEE_SUCCESS ||
-        n->m == 0) {
+    if (audio_shell == 0) {
+        zdiag_mp3(kind, file, 0, 0, -1, (int)(GETUPTIMEMS() - t0));
+        return 0;
+    }
+    rc = ISHELL_CreateInstance(audio_shell, AEECLSID_MEDIA, (void **)&n->m);
+    if (rc != AEE_SUCCESS || n->m == 0) {
         n->m = 0;
+        zdiag_mp3(kind, file, 0, 0, (int)rc, (int)(GETUPTIMEMS() - t0));
         return 0;
     }
     n->gain = gain;
+    n->loopsrc[0] = 0;
     if (loopname != 0) {
         for (i = 0; loopname[i] != 0 && i < 47; i++) {
-            n->loopfile[i] = loopname[i];
+            n->loopsrc[i] = loopname[i];
         }
-        n->loopfile[i] = 0;
+        n->loopsrc[i] = 0;
         n->loop = 1;
     }
     for (i = 0; file[i] != 0 && i < 47; i++) {
-        n->fname[i] = file[i];
+        n->src[i] = file[i];
     }
-    n->fname[i] = 0;
-    if (zfile_is_loose(n->fname)) {
+    n->src[i] = 0;
+    if (zfile_loose_path(n->src, n->fname, (int)sizeof n->fname)) {
         md.clsData = ZMM_FILE_NAME;
         md.pData = (void *)n->fname; /* o IMedia pode ler depois do retorno */
         md.dwSize = 0;
+        n->zmode = 1;
     } else {
-        int fsz = zfile_size(n->fname);
+        int fsz = zfile_size(n->src);
 
         if (fsz <= 0 || (n->buf = (unsigned char *)MALLOC((uint32)fsz)) == 0 ||
-            zfile_read(n->fname, n->buf, fsz) != fsz) {
+            zfile_read(n->src, n->buf, fsz) != fsz) {
+            zdiag_mp3(kind, file, n->src, 1, fsz <= 0 ? -2 : -3, (int)(GETUPTIMEMS() - t0));
             nat_free(n);
             return 0;
         }
         md.clsData = ZMM_BUFFER;
         md.pData = n->buf;
         md.dwSize = (uint32)fsz;
+        n->zmode = 2;
     }
     IMEDIA_RegisterNotify(n->m, nat_notify, n);
-    if (IMEDIA_SetMediaData(n->m, &md) != AEE_SUCCESS) {
+    rc = IMEDIA_SetMediaData(n->m, &md);
+    if (rc != AEE_SUCCESS) {
+        zdiag_mp3(kind, file, n->fname, n->zmode - 1, (int)rc, (int)(GETUPTIMEMS() - t0));
         nat_free(n);
         return 0;
     }
     nat_volume(n);
-    if (IMEDIA_Play(n->m) != AEE_SUCCESS) {
+    rc = IMEDIA_Play(n->m);
+    if (rc != AEE_SUCCESS) {
+        zdiag_mp3(kind, file, n->fname, n->zmode - 1, (int)rc, (int)(GETUPTIMEMS() - t0));
         nat_free(n);
         return 0;
     }
     n->start_ms = GETUPTIMEMS();
     n->rate = 44100u;
+    zdiag_mp3(kind, file, n->fname, n->zmode - 1, 0, (int)(GETUPTIMEMS() - t0));
     return 1;
 }
 
@@ -909,7 +945,7 @@ int zaudio_play_movie(const char *name)
     if (!native_name(name, ".mp3", mp3, sizeof mp3)) {
         return 0;
     }
-    if (nat_start_file(&nat_movie, mp3, 0, 256)) {
+    if (nat_start_file(&nat_movie, mp3, 0, 256, "filme")) {
         zst.filme_nat++;
         return 1;
     }
@@ -1545,11 +1581,12 @@ void zaudio_play_file(const char *name)
         int has_lp = native_name(name, "_lp.mp3", lp, sizeof lp);
         const char *loop_target = has_lp ? lp : (is_base_stage_loop(mp3) ? mp3 : 0);
 
-        if (nat_start_file(&nat_music, mp3, loop_target, music_gain)) {
+        if (nat_start_file(&nat_music, mp3, loop_target, music_gain, "musica")) {
             zst.mus_nat++;
             return;
         }
     }
+    zdiag_mp3("musica", name, 0, 1, -4, 0);
     /* sem o MP3: o ADX pelo mixer por software */
     zst.mus_mix++;
     h = open_disc_file(name, &size);
