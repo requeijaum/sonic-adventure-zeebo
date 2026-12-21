@@ -223,7 +223,8 @@ serve com `--layout unified`; o pacote do cartão usa o layout dividido). Valida
   `fs:/card0/mod`, `fs:/card0/lctsys`. Com pendrive USB no lugar do SD, a instalação via
   Memory Copy só funciona se o pendrive for montado como `card0`; senão precisa de SD ou outra via.
 - **Build instalada não é a release normal**: usa as flags da árvore `ZMAT=2 ZFMA=1 ZEXACT=2
-  ZFLOATS=1 ZRZ=2 AUDIO=1` (o `.build_manifest` não registra `ZFLOATS`/`ZRZ`); `hash_ref`/`check.sh`
+  ZFLOATS=1 ZRZ=2 AUDIO=1` (o `.build_manifest` passou a registrar `ZDIAGFLUSH`, `ZFLOATS` e `ZRZ`
+  em `tools/build.sh`, 21/12/2026; até então não registrava); `hash_ref`/`check.sh`
   de release normal não foram rodados.
 - **Console físico**: ler `fs:/cardN/games/sa1/` de um applet real (dependência + privs no `.mif`),
   streaming `MMD_FILE_NAME` de `fs:/cardN/games/sa1/*.mp3` e a velocidade do cartão/pendrive
