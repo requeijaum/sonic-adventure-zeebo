@@ -16,6 +16,9 @@ void Sa1Hello_Resize(int w, int h);
 void Sa1Log(const char *fmt, ...);
 int zfile_read(const char *path, void *dst, int cap);
 extern void (*eglGetProcAddress(const char *procname))();
+/* Sonda de diagnostico (zfile.c): cada passo do EGL vai para o sa1_diag.log,
+ * para o console fisico dizer em qual deles trava. */
+extern void zdiag_ev(const char *tag, const char *name, int a, int b, int c, int d);
 
 #ifndef Z_DYNRES
 #define Z_DYNRES 0
@@ -172,10 +175,13 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
     IBitmap*   bitmapDDB = NULL;
     IDIB*      dib = NULL;
     AEEDeviceInfo di;
+    int        passo = 0;
+    int        r;
 
     if (!g || !shell || !tela)
         return FALSE;
 
+    zdiag_ev("egl", "passo", passo, 0, 0, 0);
     g->display  = 0;
     g->surface  = 0;
     g->contexto = 0;
@@ -183,59 +189,88 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
     g->altura   = 0;
 
     /* Nesta ordem (o guia e explicito); falha no segundo desfaz o primeiro. */
-    if (EGL_Init(shell) != SUCCESS)
+    passo = 1; zdiag_ev("egl", "EGL_Init", passo, 0, 0, 0);
+    r = (int)EGL_Init(shell);
+    zdiag_ev("egl", "EGL_Init ret", passo, r, 0, 0);
+    if (r != SUCCESS)
         return FALSE;
-    if (GLES_Init(shell) != SUCCESS)
+    passo = 2; zdiag_ev("egl", "GLES_Init", passo, 0, 0, 0);
+    r = (int)GLES_Init(shell);
+    zdiag_ev("egl", "GLES_Init ret", passo, r, 0, 0);
+    if (r != SUCCESS)
     {
         EGL_Release();
         return FALSE;
     }
 
+    passo = 3; zdiag_ev("egl", "eglGetDisplay", passo, 0, 0, 0);
     g->display = eglGetDisplay((NativeDisplayType)tela);
+    zdiag_ev("egl", "display", passo, g->display != EGL_NO_DISPLAY, 0, 0);
     if (g->display == EGL_NO_DISPLAY)
         goto falhou;
 
-    if (!eglInitialize(g->display, NULL, NULL))
+    passo = 4; zdiag_ev("egl", "eglInitialize", passo, 0, 0, 0);
+    r = (int)eglInitialize(g->display, NULL, NULL);
+    zdiag_ev("egl", "eglInitialize ret", passo, r, 0, 0);
+    if (!r)
         goto falhou;
 
-    if (!eglChooseConfig(g->display, eglAttrib, &eglConfig, 1, &numConfigs)
-        || numConfigs < 1)
+    passo = 5; zdiag_ev("egl", "eglChooseConfig", passo, 0, 0, 0);
+    r = (int)eglChooseConfig(g->display, eglAttrib, &eglConfig, 1, &numConfigs);
+    zdiag_ev("egl", "eglChooseConfig ret/num", passo, r, numConfigs, 0);
+    if (!r || numConfigs < 1)
         goto falhou;
 
     /* A janela e o DIB do bitmap do painel: o Zeebo nao expoe framebuffer
      * proprio; o EGL quer um NativeWindowType, que e o IDIB. */
-    if (IDISPLAY_GetDeviceBitmap(tela, &bitmapDDB) != SUCCESS)
+    passo = 6; zdiag_ev("egl", "GetDeviceBitmap", passo, 0, 0, 0);
+    r = (int)IDISPLAY_GetDeviceBitmap(tela, &bitmapDDB);
+    zdiag_ev("egl", "GetDeviceBitmap ret", passo, r, 0, 0);
+    if (r != SUCCESS)
         goto falhou;
 
-    if (IBITMAP_QueryInterface(bitmapDDB, AEECLSID_DIB, (void**)&dib) != SUCCESS)
+    passo = 7; zdiag_ev("egl", "QueryInterface DIB", passo, 0, 0, 0);
+    r = (int)IBITMAP_QueryInterface(bitmapDDB, AEECLSID_DIB, (void**)&dib);
+    zdiag_ev("egl", "QueryInterface DIB ret", passo, r, 0, 0);
+    if (r != SUCCESS)
     {
         IBITMAP_Release(bitmapDDB);
         goto falhou;
     }
 
+    passo = 8; zdiag_ev("egl", "eglCreateWindowSurface", passo, 0, 0, 0);
     g->surface = eglCreateWindowSurface(g->display, eglConfig,
                                         (NativeWindowType)dib, 0);
     IDIB_Release(dib);
     IBITMAP_Release(bitmapDDB);
     dib = NULL;
     bitmapDDB = NULL;
+    zdiag_ev("egl", "surface", passo, g->surface != EGL_NO_SURFACE, 0, 0);
 
     if (g->surface == EGL_NO_SURFACE)
         goto falhou;
 
     /* Contexto unico, sem compartilhar: o driver nao suporta multiplos. */
+    passo = 9; zdiag_ev("egl", "eglCreateContext", passo, 0, 0, 0);
     g->contexto = eglCreateContext(g->display, eglConfig, 0, 0);
+    zdiag_ev("egl", "contexto", passo, g->contexto != EGL_NO_CONTEXT, 0, 0);
     if (g->contexto == EGL_NO_CONTEXT)
         goto falhou;
 
-    if (!eglMakeCurrent(g->display, g->surface, g->surface, g->contexto))
+    passo = 10; zdiag_ev("egl", "eglMakeCurrent", passo, 0, 0, 0);
+    r = (int)eglMakeCurrent(g->display, g->surface, g->surface, g->contexto);
+    zdiag_ev("egl", "eglMakeCurrent ret", passo, r, 0, 0);
+    if (!r)
         goto falhou;
+    passo = 11; zdiag_ev("egl", "contexto ativo", passo, 0, 0, 0);
 
     /* Tamanho medido do device (ISHELL_GetDeviceInfo retorna void neste
      * SDK: confere o que ele preencheu, com fallback 640x480). */
+    passo = 12; zdiag_ev("egl", "GetDeviceInfo", passo, 0, 0, 0);
     ISHELL_GetDeviceInfo(shell, &di);
     g->largura = (int)di.cxScreen;
     g->altura  = (int)di.cyScreen;
+    zdiag_ev("egl", "deviceinfo w/h", passo, g->largura, g->altura, 0);
     if (g->largura <= 0 || g->altura <= 0)
     {
         g->largura = 640;
@@ -244,6 +279,7 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
 
     s_active_egl = g;
     s_dynres_pct = 100;
+    passo = 13; zdiag_ev("egl", "set_swap_interval", passo, s_swap_interval, 0, 0);
     sa1_egl_set_swap_interval(s_swap_interval);
     /* Resolucao dinamica pelo hardware: EGL_QUALCOMM_surface_scale (Zeebo
      * Developer Guide 0.97, 8.3) configuravel em udata/dynres.cfg (ex: 50 -> 320x240,
@@ -251,10 +287,12 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
     {
         int dynres = read_dynres_cfg();
 
+        passo = 14; zdiag_ev("egl", "dynres cfg", passo, dynres, 0, 0);
         if (dynres > 0)
         {
             if (sa1_egl_set_dynres(dynres))
             {
+                zdiag_ev("egl", "iniciar ok (dynres)", passo, g->largura, g->altura, 0);
                 Sa1Log("sa1z: surface_scale %dx%d -> %dx%d",
                        g->largura * dynres / 100, g->altura * dynres / 100,
                        g->largura, g->altura);
@@ -264,10 +302,13 @@ boolean sa1_egl_iniciar(TSa1Egl* g, IShell* shell, IDisplay* tela)
         }
     }
     /* Informa o motor uma vez (sem resize dinamico nesta fase minima). */
+    passo = 15; zdiag_ev("egl", "Sa1Hello_Resize", passo, g->largura, g->altura, 0);
     Sa1Hello_Resize(g->largura, g->altura);
+    zdiag_ev("egl", "iniciar ok", passo, 0, 0, 0);
     return TRUE;
 
 falhou:
+    zdiag_ev("egl", "FALHOU no passo", passo, 0, 0, 0);
     sa1_egl_encerrar(g);
     return FALSE;
 }

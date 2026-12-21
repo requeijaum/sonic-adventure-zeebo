@@ -72,6 +72,11 @@ CFLAGS := -std=gnu89 -march=armv6 -mcpu=arm1136j-s -mfloat-abi=soft $(OPT) \
 ifneq ($(ZEXACT),)
 CFLAGS += -DZEEBO_EXACT_DEMO=$(ZEXACT)
 endif
+# ZDIAGFLUSH=1: build de investigacao do console fisico; zdiag_ev() descarrega
+# cada linha no volume, entao o sa1_diag.log para na ultima sonda antes do travamento.
+ifneq ($(ZDIAGFLUSH),)
+CFLAGS += -DZDIAG_EVFLUSH
+endif
 ifneq ($(TRACE),)
 CFLAGS += -DSA1_TRACE -DSA1_TRACE_TARGET=\"ZEEBO\" -DSA1_TRACE_EMU=\"zeebx\" -DSA1_TRACE_COMMIT=\"$(shell git -C $(ROOT) rev-parse --short HEAD)\" -I$(UPSTREAM)/ports/trace
 ifneq ($(TRACE_DEMO),)

@@ -94,7 +94,9 @@ ifeq ($(AUDIO),0)
 CFLAGS_AUDIO := -DZAUDIO_OFF
 endif
 CFLAGS_TRACE := $(if $(TRACE),-DSA1_TRACE)
-CFLAGS := $(CFLAGS_TRACE) $(CFLAGS_BENCH) $(CFLAGS_AUDIO) $(CFLAGS_DYNRES) $(CFLAGS_FPSHUD) $(CFLAGS_STATECACHE) $(CFLAGS_TEX16) $(CFLAGS_MENU30) -c -Os -fno-builtin -ffreestanding -nostdinc -fno-common \
+# ZDIAGFLUSH=1: build de investigacao do console fisico; o log sai linha a linha
+CFLAGS_ZDIAGFLUSH := $(if $(ZDIAGFLUSH),-DZDIAG_EVFLUSH)
+CFLAGS := $(CFLAGS_TRACE) $(CFLAGS_BENCH) $(CFLAGS_AUDIO) $(CFLAGS_DYNRES) $(CFLAGS_FPSHUD) $(CFLAGS_STATECACHE) $(CFLAGS_TEX16) $(CFLAGS_MENU30) $(CFLAGS_ZDIAGFLUSH) -c -Os -fno-builtin -ffreestanding -nostdinc -fno-common \
           -ffunction-sections \
           -march=armv6 -mcpu=arm1136j-s -mapcs-frame -mno-thumb-interwork \
           -DDYNAMIC_APP -DBREW_STATIC_APP -DAEE_SIMULATOR=0 \

@@ -355,6 +355,12 @@ static void zd_commit(const char *line, int n)
         dbg[n] = 0;
         DBGPRINTF("%s", dbg);
     }
+#ifdef ZDIAG_EVFLUSH
+    /* Build de investigacao: descarrega no volume a cada linha, para o log
+     * terminar na ultima sonda ANTES do travamento (o buffer de 2 KiB e o
+     * flush a cada 5 s perdem tudo o que ficou em RAM). */
+    zd_flush();
+#endif
 }
 
 void zdiag_ev(const char *tag, const char *name, int a, int b, int c, int d)

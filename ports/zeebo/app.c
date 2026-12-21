@@ -83,9 +83,13 @@ static void sa1z_Iniciar(TSa1Z *me)
     if (me->rodando) {
         return;
     }
+    zdiag_ev("init", "zfile_open", 0, 0, 0, 0);
     zfile_open(me->a.m_pIShell);
+    zdiag_ev("init", "zdiag_probe", 0, 0, 0, 0);
     zdiag_probe();
+    zdiag_ev("init", "zdiag_probe ok, egl_iniciar", 0, 0, 0, 0);
     me->tem_gl = sa1_egl_iniciar(&me->egl, me->a.m_pIShell, me->tela);
+    zdiag_ev("init", "egl_iniciar ret", (int)me->tem_gl, 0, 0, 0);
     if (!me->tem_gl) {
         sa1z_Parar(me);
         return;
@@ -108,34 +112,58 @@ static void sa1z_Iniciar(TSa1Z *me)
     zdiag_ev("boot", "audio_ligado", 1, 0, 0, 0);
     DBGPRINTF("sa1z: audio ligado");
 #endif
+    zdiag_ev("init", "syTmrInit", 0, 0, 0, 0);
     syTmrInit();
+    zdiag_ev("init", "pdInitPeripheral", 0, 0, 0, 0);
     pdInitPeripheral(0, 0, 0);
+    zdiag_ev("init", "zstrip_gfx_init", 0, 0, 0, 0);
     zstrip_gfx_init();
+    zdiag_ev("init", "zhud_init", 0, 0, 0, 0);
     zhud_init();
-    if (!zdc_selftest() || !zthreads_selftest()) {
-        sa1z_Parar(me);
-        return;
+    zdiag_ev("init", "zdc_selftest", 0, 0, 0, 0);
+    {
+        int okdc = zdc_selftest();
+        int okth;
+
+        zdiag_ev("init", "zdc_selftest ret", okdc, 0, 0, 0);
+        zdiag_ev("init", "zthreads_selftest", 0, 0, 0, 0);
+        okth = zthreads_selftest();
+        zdiag_ev("init", "zthreads_selftest ret", okth, 0, 0, 0);
+        if (!okdc || !okth) {
+            sa1z_Parar(me);
+            return;
+        }
     }
     if (ZGAME_PRESENT) {
         /* o jogo: só o estado GL; sem a cena e o áudio de teste do applet */
+        zdiag_ev("init", "zscene_gl_init", 0, 0, 0, 0);
         zscene_gl_init();
+        zdiag_ev("init", "zscene_gl_init ok", 0, 0, 0, 0);
     } else {
+        zdiag_ev("init", "zscene_init", 0, 0, 0, 0);
         zscene_init();
     }
     if (ZGAME_PRESENT) {
         if (native_asm_init != 0) {
+            zdiag_ev("init", "native_asm_init", 0, 0, 0, 0);
             native_asm_init();
         }
+        zdiag_ev("init", "zgame_start", 0, 0, 0, 0);
         zgame_start(main);
+        zdiag_ev("init", "zgame_start ok", 0, 0, 0, 0);
     }
     zaudio_set_shell(me->a.m_pIShell);
+    zdiag_ev("init", "zhid_open", 0, 0, 0, 0);
     zhid_open(me->a.m_pIShell);
     if (!ZGAME_PRESENT) {
+        zdiag_ev("init", "zaudio_start", 0, 0, 0, 0);
         zaudio_start(me->a.m_pIShell);
     }
     me->tick = 0;
     me->rodando = TRUE;
+    zdiag_ev("init", "SetTimer (fim do iniciar)", SA1Z_MS_FRAME, 0, 0, 0);
     ISHELL_SetTimer(me->a.m_pIShell, SA1Z_MS_FRAME, (PFNNOTIFY)sa1z_Timer, me);
+    zdiag_ev("init", "iniciar completo", 0, 0, 0, 0);
 }
 
 int AEEClsCreateInstance(AEECLSID ClsId, IShell *pIShell, IModule *po,

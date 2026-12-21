@@ -170,6 +170,36 @@ path=fs:/card0/games/sa1/sah448_6.mp3`, `0 gdFsOpen MISS` e `0 TRAP`. Com `--dri
 casos). No zeebx as leituras de 1 MiB dão 0 ms (host), então `spd` só terá KB/s útil no console
 físico.
 
+## Build de diagnóstico com flush por linha (21/12/2026)
+
+O primeiro log do console físico (build de 19/12) parou em `spderr local .mod`, no fim de
+`zdiag_probe()`. Isso não localiza o travamento: `zdiag_probe()` termina com `zd_flush()`, e dali em
+diante as linhas só saem do buffer de 2 KiB do `zd_commit()` quando ele enche, quando há erro de MP3
+ou no `zdiag_tick()` de 5 s — tudo o que acontece entre o fim da sonda e o primeiro tique se perde
+se o applet morre antes. Para separar isso foi criado o flag de build **`ZDIAGFLUSH=1`**
+(`game.mk` e `Makefile` -> `-DZDIAG_EVFLUSH`), que faz `zd_commit()` chamar `zd_flush()` depois de
+cada linha: o `sa1_diag.log` termina exatamente na última sonda executada.
+
+Somado a isso, o boot ganhou sondas de passo (`tag` `init` em `app.c`, `tag` `egl` em
+`platform/brew_egl.c`): `zfile_open`, `zdiag_probe`, `egl_iniciar ret`, `syTmrInit`,
+`pdInitPeripheral`, `zstrip_gfx_init`, `zhud_init`, `zdc_selftest`, `zthreads_selftest`,
+`zscene_gl_init`, `native_asm_init`, `zgame_start`, `zhid_open`, `SetTimer`, `iniciar completo`; e
+os 15 passos de `sa1_egl_iniciar()` (`EGL_Init`, `GLES_Init`, `eglGetDisplay`, `eglInitialize`,
+`eglChooseConfig`, `GetDeviceBitmap`, `QueryInterface DIB`, `eglCreateWindowSurface`,
+`eglCreateContext`, `eglMakeCurrent`, `contexto ativo`, `GetDeviceInfo`, `swap_interval`,
+`dynres cfg`, `Sa1Hello_Resize`), com `FALHOU no passo` no `goto falhou`. Os valores de retorno vão
+em `a`/`b`/`c`. `eglGetError` não é usado: o `GL.c` do SDK40 que o define não entra no link do
+applet (o símbolo não existe no `.elf`).
+
+Build de investigação: `ZMAT=2 ZFMA=1 ZEXACT=2 ZFLOATS=1 ZRZ=2 AUDIO=1 ZDIAGFLUSH=1
+OPT='-O2 -fno-tree-vectorize'`. O applet precisa ser refeito (`make -f Makefile AUDIO=1
+ZDIAGFLUSH=1`) porque o `Makefile` não rastreia flags: apague `build/zeebo/{app,zfile,
+platform-brew_egl}.o` antes. O `gen_ovl`/`elf2mod` muda o `zovl_build_stamp` (aqui `0x81d24a76`
+x249), então `sa1_ovl.pak` tem de ser regerado do mesmo build (`pack_enand.py --sync-code` só
+serve com `--layout unified`; o pacote do cartão usa o layout dividido). Validado no zeebx: 253
+`SwapBuffers` em 6 s, `0 TRAP`, e o log mostra os 15 passos de `egl` e todos os `init` até
+`iniciar completo`.
+
 ## Pendências / não verificado
 
 - **`.mif` novo no console físico (19/12/2026)**: no primeiro teste físico o SD passou no
