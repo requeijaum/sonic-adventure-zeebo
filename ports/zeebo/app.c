@@ -97,11 +97,21 @@ static void sa1z_Iniciar(TSa1Z *me)
     {
         uint32 total = 0;
         uint32 maior = 0;
-        uint32 livre = GETRAMFREE(&total, &maior);
+        uint32 livre;
 
+        /* Sondas do intervalo imediatamente apos sa1_egl_iniciar(): no console
+         * fisico o log parava em "egl_iniciar ret" sem chegar ao 'boot ram livre'. */
+        zdiag_ev("init", "helper/GetRAMFREE ptr",
+                 (int)(unsigned long)GET_HELPER(),
+                 (int)(unsigned long)GET_HELPER()->GetRAMFree, 0, 0);
+        zdiag_ev("init", "GetRAMFREE in", 0, 0, 0, 0);
+        livre = GETRAMFREE(&total, &maior);
+        zdiag_ev("init", "GetRAMFREE out", (int)livre, (int)total, (int)maior, 0);
+        zdiag_ev("init", "DBGPRINTF in", 0, 0, 0, 0);
         /* orçamento do heap do app: no console, o número que falta medir */
         DBGPRINTF("sa1z: ram livre=%u total=%u maior bloco=%u", livre, total,
                   maior);
+        zdiag_ev("init", "DBGPRINTF out", 0, 0, 0, 0);
         zdiag_ev("boot", "ram livre/total/maior", (int)livre, (int)total, (int)maior, 0);
     }
     /* o som depende de flag de compilacao (AUDIO=1); o log diz qual dos dois este .mod tem */
@@ -112,14 +122,18 @@ static void sa1z_Iniciar(TSa1Z *me)
     zdiag_ev("boot", "audio_ligado", 1, 0, 0, 0);
     DBGPRINTF("sa1z: audio ligado");
 #endif
-    zdiag_ev("init", "syTmrInit", 0, 0, 0, 0);
+    zdiag_ev("init", "syTmrInit in", 0, 0, 0, 0);
     syTmrInit();
-    zdiag_ev("init", "pdInitPeripheral", 0, 0, 0, 0);
+    zdiag_ev("init", "syTmrInit out", 0, 0, 0, 0);
+    zdiag_ev("init", "pdInitPeripheral in", 0, 0, 0, 0);
     pdInitPeripheral(0, 0, 0);
-    zdiag_ev("init", "zstrip_gfx_init", 0, 0, 0, 0);
+    zdiag_ev("init", "pdInitPeripheral out", 0, 0, 0, 0);
+    zdiag_ev("init", "zstrip_gfx_init in", 0, 0, 0, 0);
     zstrip_gfx_init();
-    zdiag_ev("init", "zhud_init", 0, 0, 0, 0);
+    zdiag_ev("init", "zstrip_gfx_init out", 0, 0, 0, 0);
+    zdiag_ev("init", "zhud_init in", 0, 0, 0, 0);
     zhud_init();
+    zdiag_ev("init", "zhud_init out", 0, 0, 0, 0);
     zdiag_ev("init", "zdc_selftest", 0, 0, 0, 0);
     {
         int okdc = zdc_selftest();
@@ -145,16 +159,20 @@ static void sa1z_Iniciar(TSa1Z *me)
     }
     if (ZGAME_PRESENT) {
         if (native_asm_init != 0) {
-            zdiag_ev("init", "native_asm_init", 0, 0, 0, 0);
+            zdiag_ev("init", "native_asm_init in", 0, 0, 0, 0);
             native_asm_init();
+            zdiag_ev("init", "native_asm_init out", 0, 0, 0, 0);
         }
-        zdiag_ev("init", "zgame_start", 0, 0, 0, 0);
+        zdiag_ev("init", "zgame_start in", 0, 0, 0, 0);
         zgame_start(main);
-        zdiag_ev("init", "zgame_start ok", 0, 0, 0, 0);
+        zdiag_ev("init", "zgame_start out", 0, 0, 0, 0);
     }
+    zdiag_ev("init", "zaudio_set_shell in", 0, 0, 0, 0);
     zaudio_set_shell(me->a.m_pIShell);
-    zdiag_ev("init", "zhid_open", 0, 0, 0, 0);
+    zdiag_ev("init", "zaudio_set_shell out", 0, 0, 0, 0);
+    zdiag_ev("init", "zhid_open in", 0, 0, 0, 0);
     zhid_open(me->a.m_pIShell);
+    zdiag_ev("init", "zhid_open out", 0, 0, 0, 0);
     if (!ZGAME_PRESENT) {
         zdiag_ev("init", "zaudio_start", 0, 0, 0, 0);
         zaudio_start(me->a.m_pIShell);

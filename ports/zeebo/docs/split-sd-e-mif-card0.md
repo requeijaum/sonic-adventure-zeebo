@@ -193,14 +193,28 @@ os 15 passos de `sa1_egl_iniciar()` (`EGL_Init`, `GLES_Init`, `eglGetDisplay`, `
 em `a`/`b`/`c`. `eglGetError` não é usado: o `GL.c` do SDK40 que o define não entra no link do
 applet (o símbolo não existe no `.elf`).
 
+### Resultado no console físico (21/12/2026, ZeeLoader Direct com VFS)
+
+O log do console passou por **todos os 15 passos do EGL** (`contexto ativo`, superfície 640x480,
+`Sa1Hello_Resize`, `iniciar ok`) e terminou em `init egl_iniciar ret a=1` — o retorno TRUE chegou
+ao applet, e a linha seguinte (`boot ram livre/total/maior`) nunca foi gravada. Ou seja, o
+travamento está no intervalo entre o retorno de `sa1_egl_iniciar()` e a sonda de RAM, que são só
+duas coisas: `GETRAMFREE(&total, &maior)` (`GET_HELPER()->GetRAMFree`, campo da tabela helper do
+BREW) e o `DBGPRINTF` seguinte; depois vêm `syTmrInit()` e o resto. O v3 do diag põe sonda em cada
+um desses passos, inclusive nos pares `in`/`out` de `syTmrInit`, `pdInitPeripheral`,
+`zstrip_gfx_init`, `zhud_init`, `native_asm_init`, `zgame_start`, `zaudio_set_shell` e `zhid_open`,
+e imprime o ponteiro da tabela helper e o do `GetRAMFree` (`init helper/GetRAMFREE ptr`) — se a
+tabela do console não tiver esse campo, o ponteiro sai nulo/lixo e o log para entre `GetRAMFREE in`
+e `GetRAMFREE out`.
+
 Build de investigação: `ZMAT=2 ZFMA=1 ZEXACT=2 ZFLOATS=1 ZRZ=2 AUDIO=1 ZDIAGFLUSH=1
 OPT='-O2 -fno-tree-vectorize'`. O applet precisa ser refeito (`make -f Makefile AUDIO=1
 ZDIAGFLUSH=1`) porque o `Makefile` não rastreia flags: apague `build/zeebo/{app,zfile,
-platform-brew_egl}.o` antes. O `gen_ovl`/`elf2mod` muda o `zovl_build_stamp` (aqui `0x81d24a76`
-x249), então `sa1_ovl.pak` tem de ser regerado do mesmo build (`pack_enand.py --sync-code` só
-serve com `--layout unified`; o pacote do cartão usa o layout dividido). Validado no zeebx: 253
-`SwapBuffers` em 6 s, `0 TRAP`, e o log mostra os 15 passos de `egl` e todos os `init` até
-`iniciar completo`.
+platform-brew_egl}.o` antes. O `gen_ovl`/`elf2mod` muda o `zovl_build_stamp` (0x81d24a76 em 16:46;
+0xcaebce0b em 20:24 do mesmo dia), então `sa1_ovl.pak` tem de ser regerado do mesmo build
+(`pack_enand.py --sync-code` só serve com `--layout unified`; o pacote do cartão usa o layout
+dividido). Validado no zeebx: 253 `SwapBuffers` em 6 s, `0 TRAP`, e o log mostra os 15 passos de
+`egl` e todos os `init` até `iniciar completo`.
 
 ## Pendências / não verificado
 
