@@ -29,6 +29,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pvr_encode as E  # noqa: E402
 from extract_en_assets import TEX_EXCLUDE, ZPAK_MAGIC, build_pvm, parse_pvm, write_zpak  # noqa: E402
 
+# O disco JP pede alguns PVRs por nomes que nao existem no atlas (que foi montado pelo disco US):
+# mission_s_2min.pvr (Sonic) x mission_s_box2min_e; mission_a_afin x mission_a_fin_e;
+# mission_g_aeme x mission_g_eme_e; etc. Sem o alias o arquivo nao entra no pak PT e o jogo cai
+# no PVR JP solto (mission card em japones mesmo com lang=pt). Cada id abaixo foi conferido
+# visualmente contra o PVR JP correspondente (texto/imagem). Os mission_g_b* (50 aneis) usam
+# cartoes PT gerados localmente a partir da arte do mod PT, com texto novo em portugues.
+ALIASES = {
+    'mission_s_2min.pvr': 'mission_s_box2min_e__s000',
+    'mission_s_2minh.pvr': 'mission_s_box25min_e__s000',
+    'mission_s_3min.pvr': 'mission_s_box3min_e__s000',
+    'mission_s_4min.pvr': 'mission_s_box4min_e__s000',
+    'mission_s_4minh.pvr': 'mission_s_box45min_e__s000',
+    'mission_s_5min.pvr': 'mission_s_box5min_e__s000',
+    'mission_a_afin.pvr': 'mission_a_fin_e__s000',
+    'mission_a_ahot.pvr': 'mission_a_hot_e__s000',
+    'mission_a_atwi.pvr': 'mission_a_twin_e__s000',
+    'mission_g_aeme.pvr': 'mission_g_eme_e__s000',
+    'mission_g_afin.pvr': 'mission_g_fin_e__s000',
+    'mission_g_ahot.pvr': 'mission_g_hot_e__s000',
+    'mission_g_ared.pvr': 'mission_g_red_e__s000',
+    'mission_g_awin.pvr': 'mission_g_win_e__s000',
+    'mission_g_beme.pvr': 'mission_g_beme_e__s000',
+    'mission_g_bfin.pvr': 'mission_g_bfin_e__s000',
+    'mission_g_bhot.pvr': 'mission_g_bhot_e__s000',
+    'mission_g_bred.pvr': 'mission_g_bred_e__s000',
+    'mission_g_bwin.pvr': 'mission_g_bwin_e__s000',
+}
+
 
 def read_zpak(path: str) -> dict[str, bytes]:
     b = open(path, 'rb').read()
@@ -95,9 +123,21 @@ def main() -> int:
     for x in atlas:
         if x.get('jp_container'):
             groups.setdefault(x['jp_container'], []).append(x)
+    by_id = {x['id']: x for x in atlas}
+    aliases_used = {}
+    for jp_file, atlas_id in ALIASES.items():
+        x = by_id.get(atlas_id)
+        if x is None:
+            print('AVISO: alias %s -> %s nao existe no atlas' % (jp_file, atlas_id), file=sys.stderr)
+            continue
+        key = jp_file.upper()
+        if key in groups:
+            continue
+        groups[key] = [x]
+        aliases_used[jp_file] = atlas_id
 
     items: list[tuple[str, bytes]] = []
-    report = {'containers': {}, 'skipped_containers': {}}
+    report = {'containers': {}, 'skipped_containers': {}, 'aliases': aliases_used}
     # AVA_GTITLE0: a versao EN tem outro layout de logo; com o codigo JP o titulo sai corrompido (visto no zeebx)
     excl = set(TEX_EXCLUDE) | {e.strip().lower() for e in a.exclude.split(',') if e.strip()}
     for jp_name, xs in groups.items():

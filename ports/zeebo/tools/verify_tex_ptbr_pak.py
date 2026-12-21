@@ -64,6 +64,9 @@ def main() -> int:
         for label, pak in (('sa1_tex_ptbr.pak', pt), ('sa1_tex_en.pak', en)):
             if name in pak:
                 errs.append('%s contem %s, que deve ficar fora (%s)' % (label, name, why))
+    for jp_file in rep.get('aliases', {}):
+        if jp_file.lower() not in pt:
+            errs.append('alias %s ausente do sa1_tex_ptbr.pak' % jp_file)
 
     def gbix_diffs(blob, key):
         """Indices dos slots cujo GBIX difere do PVM JP do mesmo container (a regra do builder:
