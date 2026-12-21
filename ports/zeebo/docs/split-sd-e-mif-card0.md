@@ -153,6 +153,8 @@ Formato: `<ms> <tag> <nome> a=<n> b=<n> c=<n> d=<n>` (ou `<ms> mp3 ...`), onde `
 | `mp3` | `filme`/`musica`/`loop` | `name=<mp3>` | `mode=file|buf` | `src=card|local` | `code=<AEE>`, `ms=<custo do start>`, `path=...` |
 | `mp3done` | `name=` | moda/source/ms desde o `Play` até `ZMM_STATUS_DONE` | | | |
 | `mp3err` | `notify`/... | `cmd` | `nStatus` | | |
+| `init` | passo do boot (ver a seção do diag de 21/12) | retorno, quando houver | 0 | 0 | 0 |
+| `egl` | passo de `sa1_egl_iniciar()` | nº do passo (1..15) | retorno/valor | valor | 0 |
 
 `mp3` com `mode=file src=card path=fs:/card0/games/sa1/...` e `code=0` prova o streaming
 `MMD_FILE_NAME` a partir do cartão; `mode=buf` é leitura para RAM (pak ou fallback). `sum` a cada
