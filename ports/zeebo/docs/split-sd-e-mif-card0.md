@@ -207,6 +207,30 @@ e imprime o ponteiro da tabela helper e o do `GetRAMFree` (`init helper/GetRAMFR
 tabela do console não tiver esse campo, o ponteiro sai nulo/lixo e o log para entre `GetRAMFREE in`
 e `GetRAMFREE out`.
 
+### Maratona attract: tudo carrega, mas havia objetos de traço no build (21/12 23:00)
+
+Rodada de 600 s no zeebx (`zeebx run build/zeebo/sa1g.mod --seconds=600`) para ver o boot
+completo e as demos attract: `12.897` `SwapBuffers` (~21,5 q/s), boot → LOGO (165 ms) → MOVIE
+(3,3 s a 115 s, FMV) → MENU → MENU_RUN → FIELD (`game_mode 5`, `demo attract 1`, estágio 7426) →
+ACTION (estágio 1024) → FIELD (8448, estágio 8448) → ... → LOGO/ MENU de novo em 559 s; nenhum
+erro de leitura (`sum open loc=378`), os 10 paks montados, os `init`/`egl` todos OK, RAM livre
+60.659 KB estável. Das músicas, 11 `mp3 musica ... code=-4` = o fallback normal (o disco tem
+`.adx`, não `.mp3`); `miss` só em opcionais (`movie.ovl`, `sa1vmu_*.bin`, `slh448_1.mp3`).
+
+**Achado:** duas linhas `sa1z: trap trace_probe` e `sa1z: trap trace_probe_load` no log — o
+`check.sh` conta `sa1z: trap ` e exige 0 (`GAME_TRAPS_MAX`). Causa: `build/zeebo/game/obj` tinha
+`src/camera/camera.o`, `src/player/player.o`, `src/system/pad.o` e `src/collision/polygon.o` de
+**14/12 20:55–20:58**, compilados com `TRACE=1` (`-DSA1_TRACE`) nas rodadas das demos; o `.mod`
+levou as sondas de traço dentro, e como `ports/trace/sa1_trace.c` não entra no build normal, os
+símbolos `trace_probe`/`trace_probe_load` ficaram indefinidos e viraram armadilha (`ztraps.c`).
+Corrigido apagando os quatro `.o` (e o `ztraps.o`/`ztraps.c`), refazendo `make -f game.mk mod`
+com as mesmas flags; `ztraps.c` não lista mais `trace_probe` e a maratona de 150 s ficou com
+**0 armadilhas** (`4.360` SwapBuffers, mesmo caminho LOGO→MOVIE→MENU→FIELD demo 1).
+
+**Lição:** o `Makefile`/`game.mk` não rastreiam *flags*: mudar `TRACE`, `ZDIAGFLUSH`, `ZFLOATS`,
+`ZRZ` etc. exige apagar os objetos afetados (`rm` dos `.o` ou `make clean`); senão o `.mod` sai
+misturando builds (foi assim que sondas de traço entraram num build "normal").
+
 Build de investigação: `ZMAT=2 ZFMA=1 ZEXACT=2 ZFLOATS=1 ZRZ=2 AUDIO=1 ZDIAGFLUSH=1
 OPT='-O2 -fno-tree-vectorize'`. O applet precisa ser refeito (`make -f Makefile AUDIO=1
 ZDIAGFLUSH=1`) porque o `Makefile` não rastreia flags: apague `build/zeebo/{app,zfile,
